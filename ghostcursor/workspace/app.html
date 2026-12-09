@@ -508,6 +508,9 @@ function renderWork() {
     if (page) openFileAsk(page);
   };
   head.append(linkAsk);
+  const check = el("button", "secondary", "Check a document"); check.dataset.workFocus = "check"; check.disabled = !!S.busy; check.onclick = openCheck;
+  const reword = el("button", "secondary", "Rewrite"); reword.dataset.workFocus = "rewrite"; reword.disabled = !!S.busy; reword.onclick = openRewrite;
+  head.append(check, reword); head.style.flexWrap = "wrap";
   const fresh = el("button", "pill go", "New task");
   fresh.dataset.workFocus = "newtask";
   fresh.onclick = () => { setTab("chat"); $("input").focus(); };
@@ -865,6 +868,115 @@ function workStage() {
   return stage;
 }
 
+// A chosen file's text: plain text here, PDF and Word read by Orbyn on this computer.
+const FILE_KINDS = ".txt,.md,.csv,.json,.py,.js,.ts,.yaml,.yml,.html,.css,.log,.pdf,.docx";
+async function fileText(file) {
+  let material;
+  if (/\.(pdf|docx)$/i.test(file.name)) {
+    if (file.size > 8 * 1024 * 1024) throw new Error("Choose a PDF or Word file under 8 MB.");
+    const url = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => fail(new Error("That file could not be read.")); r.readAsDataURL(file); });
+    material = (await api("file_text", { name: file.name, data: url.slice(url.indexOf(",") + 1) })).material;
+  } else {
+    if (file.size > 400 * 1024) throw new Error("Choose a text file under 400 KB.");
+    material = await file.text();
+  }
+  if (!material.trim() || material.length > 100000 || material.includes("\0")) throw new Error("Choose a file with under 100,000 characters of text.");
+  return material;
+}
+
+function saveMarkdown(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
+  const link = document.createElement("a"); link.href = url; link.download = name; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// A long sheet's start: its title, what it does, and an empty form.
+function sheetForm(title, sub) {
+  sheetOpener = document.activeElement;
+  const sheet = $("sheet"), heading = el("h3", "", title); heading.id = "sheetTitle";
+  sheet.setAttribute("aria-labelledby", heading.id);
+  const form = el("div", "fileask");
+  sheet.replaceChildren(heading, el("p", "", sub), form);
+  return form;
+}
+
+// Permits, benefits, claims: a document against a checklist (a draft to confirm).
+let checkRules = "";  // this session's checklist, so the next document starts with it
+function openCheck() {
+  const form = sheetForm("Check a document", "Orbyn checks one document against your rules and quotes the words that show each answer. Anything it cannot show is left for you. The document's text may go to your model provider; nothing is saved.");
+  const file = el("input"); file.type = "file"; file.accept = FILE_KINDS;
+  const label = el("label", "", "Document (PDF, Word or text)"); label.append(file);
+  const rules = el("textarea"); rules.rows = 5; rules.value = checkRules; rules.setAttribute("aria-label", "Rules, one per line");
+  rules.placeholder = "One rule per line, for example:\nThe applicant has signed and dated the form\nProof of address is under three months old";
+  const team = el("button", "secondary", "Use our reviewed facts"); team.title = "Fill the list with your Company Brain's reviewed facts, to edit down";
+  team.onclick = async () => {
+    try {
+      const r = await api("check_rules");
+      if (!r.rules.length) return toast("No reviewed facts yet. Add them in Settings, Company.");
+      rules.value = r.rules.join("\n");
+      if (r.rules.length > 30) toast("That is " + r.rules.length + " rules; keep at most 30.");
+    } catch (e) { toast(e.message); }
+  };
+  const out = el("div", "mem"); out.hidden = true; out.tabIndex = -1; out.setAttribute("role", "status");
+  const row = el("div", "sheetrow");
+  const close = el("button", "secondary", "Close"); close.onclick = closeSheet;
+  const stop = el("button", "secondary", "Stop"); stop.hidden = true; stop.onclick = () => api("stop").catch((e) => toast(e.message));
+  const go = el("button", "pill go", "Check"); go.style.marginLeft = "auto";
+  go.onclick = async () => {
+    checkRules = rules.value;
+    if (!file.files[0]) return toast("Choose a document.");
+    if (!rules.value.trim()) return toast("Write at least one rule.");
+    go.disabled = true; go.textContent = "Checking\u2026"; stop.hidden = false;
+    try {
+      const name = file.files[0].name, material = await fileText(file.files[0]);
+      const r = await api("check_document", { name, material, rules: rules.value });
+      const words = { met: "Met", not_met: "Not met", missing: "Missing", unclear: "Check yourself" };
+      out.replaceChildren(el("p", "note", "A draft for you to confirm, not a decision."));
+      for (const f of r.findings) {
+        const item = el("div"); item.style.marginTop = "10px";
+        const head = el("div"); head.append(el("b", "", words[f.verdict] + ": "), document.createTextNode(f.rule)); item.append(head);
+        if (f.quote) item.append(el("div", "note", "\u201c" + f.quote + "\u201d"));
+        if (f.why) item.append(el("div", "note", f.why));
+        out.append(item);
+      }
+      const save = el("button", "secondary", "Download report"); save.style.marginTop = "10px";
+      save.onclick = () => saveMarkdown("orbyn-check.md", r.markdown); out.append(save);
+      out.hidden = false; out.focus();
+    } catch (e) { toast(e.message); }
+    finally { go.disabled = false; go.textContent = "Check"; stop.hidden = true; poll(true); }
+  };
+  row.append(close, stop, go);
+  form.append(label, rules, team, out, row); openSheet(); rules.focus();
+}
+
+let writingSample = "";
+try { writingSample = localStorage.getItem("orbyn-writing-sample") || ""; } catch {}
+function openRewrite() {
+  const form = sheetForm("Rewrite in my voice", "Paste a draft, and a little of your own writing to match. Orbyn warns you if a number changed. The text goes to your model provider with emails, phone numbers and keys hidden; the sample is remembered on this computer.");
+  const draft = el("textarea"); draft.rows = 6; draft.maxLength = 6000; draft.placeholder = "The draft"; draft.setAttribute("aria-label", "Draft to rewrite");
+  const sample = el("textarea"); sample.rows = 4; sample.maxLength = 3000; sample.value = writingSample; sample.placeholder = "Something you wrote yourself (optional)"; sample.setAttribute("aria-label", "A sample of your own writing");
+  const out = el("div", "mem"); out.hidden = true; out.tabIndex = -1; out.setAttribute("role", "status");
+  const row = el("div", "sheetrow");
+  const close = el("button", "secondary", "Close"); close.onclick = closeSheet;
+  const go = el("button", "pill go", "Rewrite"); go.style.marginLeft = "auto";
+  go.onclick = async () => {
+    if (!draft.value.trim()) return toast("Paste a draft first.");
+    writingSample = sample.value;
+    try { localStorage.setItem("orbyn-writing-sample", writingSample); } catch {}
+    go.disabled = true; go.textContent = "Rewriting\u2026";
+    try {
+      const r = await api("rewrite", { draft: draft.value, sample: sample.value });
+      const body = el("div", "", r.text); body.style.whiteSpace = "pre-wrap";
+      const copy = el("button", "secondary", "Copy"); copy.style.marginTop = "10px";
+      copy.onclick = () => navigator.clipboard.writeText(r.text).then(() => toast("Copied", true), () => toast("Select the text and copy it."));
+      out.replaceChildren(...r.warnings.map((w) => el("p", "note", w)), body, copy);
+      out.hidden = false; out.focus();
+    } catch (e) { toast(e.message); }
+    finally { go.disabled = false; go.textContent = "Rewrite"; poll(true); }
+  };
+  row.append(close, go); form.append(draft, sample, out, row); openSheet(); draft.focus();
+}
+
 async function takeOfferedFile() {
   if ($("sheet").open) return;  // never over an open sheet
   let offered;
@@ -879,10 +991,10 @@ function openFileAsk(offered) {
   const sheet = $("sheet");
   const heading = el("h3", "", "Ask about a file"); heading.id = "fileAskTitle";
   sheet.setAttribute("aria-labelledby", heading.id);
-  sheet.replaceChildren(heading, el("p", "", "Choose a small text file and ask one question. Its text may go to your configured model provider; Orbyn does not save the question or file contents."));
+  sheet.replaceChildren(heading, el("p", "", "Choose a text, PDF or Word file and ask one question. Its text may go to your configured model provider; Orbyn does not save the question or file contents."));
   const form = el("div", "fileask");
-  const file = el("input"); file.type = "file"; file.accept = ".txt,.md,.csv,.json,.py,.js,.ts,.yaml,.yml,.html,.css";
-  const fileLabel = el("label", "", "Text file"); fileLabel.append(file);
+  const file = el("input"); file.type = "file"; file.accept = FILE_KINDS;
+  const fileLabel = el("label", "", "File"); fileLabel.append(file);
   if (offered) { fileLabel.replaceChildren((offered.link ? "Page: " : "File: ") + offered.name); }
   const question = el("textarea"); question.rows = 3; question.maxLength = 500; question.placeholder = "What do you want to know?"; question.setAttribute("aria-label", "Question about the file");
   const answer = el("div", "mem"); answer.hidden = true; answer.tabIndex = -1; answer.setAttribute("role", "status");
@@ -891,12 +1003,11 @@ function openFileAsk(offered) {
   const ask = el("button", "pill go", "Ask file"); ask.style.marginLeft = "auto";
   ask.onclick = async () => {
     const selected = offered ? null : file.files[0], text = question.value.trim();
-    if (!offered && (!selected || selected.size > 400 * 1024)) return toast("Choose a text file under 400 KB.");
+    if (!offered && !selected) return toast("Choose a file.");
     if (!text) return toast("Ask a question about the file.");
     ask.disabled = true; ask.textContent = "Asking…";
     try {
-      const material = offered ? offered.material : await selected.text();
-      if (!material.trim() || material.length > 100000 || material.includes("\0")) throw new Error("Choose a text file under 100,000 characters.");
+      const material = offered ? offered.material : await fileText(selected);
       const result = await api("ask_file", { text, material });
       answer.hidden = false; answer.textContent = result.answer;
       form.querySelector("details.sent")?.remove(); answer.after(sentDetails(result.sent, material.length)); answer.focus();
@@ -1439,16 +1550,18 @@ function companyBrainCard() {
   skB.onclick = () => act("skills_export", {}).then((r) => r && toast("Saved " + r.path + " (" + r.facts + " facts, " + r.workflows + " workflows)", true));
   const evB = el("button", "secondary", "Test cases"); evB.style.marginLeft = "6px"; evB.title = "Saved workflows as test cases (JSONL) for checking whether a model knows how your team works.";
   evB.onclick = () => act("evals_export", {}).then((r) => r && toast("Saved " + r.path + " (" + r.cases + " cases)", true));
-  const fileIn = el("input"); fileIn.type = "file"; fileIn.accept = ".txt,.md,.log,.csv"; fileIn.title = "A text or Markdown document, or a ticket or CRM export (.csv, one fact per row)"; fileIn.hidden = true;
-  const exIn = el("input"); exIn.type = "file"; exIn.accept = ".txt,.md,.log"; exIn.hidden = true;
+  const tmB = el("button", "secondary", "Test a model"); tmB.style.marginLeft = "6px"; tmB.title = "Asks the model on this computer, and your accounts if you have any, how to do each saved workflow and compares the steps. Up to 20 requests each.";
+  tmB.onclick = async () => { const r = await act("evals_run", {}); if (r) await askConfirm(r.text, "OK"); };
+  const fileIn = el("input"); fileIn.type = "file"; fileIn.accept = ".txt,.md,.log,.csv,.pdf,.docx"; fileIn.title = "A text, PDF or Word document, or a ticket or CRM export (.csv, one fact per row)"; fileIn.hidden = true;
+  const exIn = el("input"); exIn.type = "file"; exIn.accept = ".txt,.md,.log,.pdf,.docx"; exIn.hidden = true;
   const exB = el("button", "secondary", "Extract facts"); exB.style.marginLeft = "6px";
   exB.title = "Preview: the model on this computer (Ollama) lists the facts a document states; each becomes a candidate to review. Nothing is sent anywhere; the document is kept in your Brain on this computer.";
   exB.onclick = () => exIn.click();
   exIn.onchange = async () => {
     const chosen = exIn.files[0]; exIn.value = "";
     if (!chosen) return;
-    const material = await chosen.text();
-    if (!material.trim() || material.length > 20000 || material.includes("\0")) return toast("Choose a text file under 20,000 characters.");
+    let material; try { material = await fileText(chosen); } catch (e) { return toast(e.message); }
+    if (material.length > 20000) return toast("Choose a file with under 20,000 characters of text.");
     exB.disabled = true; exB.textContent = "Extracting" + String.fromCharCode(8230);
     const r = await act("know_extract", { name: chosen.name, material });
     exB.disabled = false; exB.textContent = "Extract facts";
@@ -1460,14 +1573,12 @@ function companyBrainCard() {
   fileIn.onchange = async () => {
     const chosen = fileIn.files[0]; fileIn.value = "";
     if (!chosen) return;
-    if (chosen.size > 400 * 1024) return toast("Choose a text file under 400 KB.");
-    const material = await chosen.text();
-    if (!material.trim() || material.length > 100000 || material.includes("\0")) return toast("Choose a text file under 100,000 characters.");
+    let material; try { material = await fileText(chosen); } catch (e) { return toast(e.message); }
     const r = await act("know_ingest", { name: chosen.name, material });
     if (r) { toast(r.added + " to review" + (r.duplicate ? ", " + r.duplicate + " already known" : ""), true); renderBrain(); }
   };
   cap.style.flexWrap = "wrap"; cap.style.rowGap = "6px";
-  cap.append(inp, addB, clipB, fileB, fileIn, exB, exIn, expB, skB, evB); card.append(cap);
+  cap.append(inp, addB, clipB, fileB, fileIn, exB, exIn, expB, skB, evB, tmB); card.append(cap);
   const list = el("div"); card.append(list);
   api("know_list").then((r) => {
     if (!r.facts || !r.facts.length) { list.append(el("div", "note", "No facts yet.")); return; }

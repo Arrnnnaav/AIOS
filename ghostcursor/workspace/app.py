@@ -48,12 +48,18 @@ MAX_FILE_BYTES = 400 * 1024
 
 
 def read_text_file(path: str) -> tuple[str, str]:
-    """(file name, text) of a text file the user right-clicked, with Ask a
-    file's limits; ValueError for anything else. Read locally; nothing is sent
-    until the user asks a question about it."""
+    """(file name, text) of a text, PDF or Word file the user right-clicked,
+    with Ask a file's limits; ValueError for anything else. Read locally;
+    nothing is sent until the user asks a question about it."""
 
     file = Path(path)
     try:
+        if file.suffix.lower() in (".pdf", ".docx"):
+            from ghostcursor.workspace import documents
+
+            if not file.is_file() or file.stat().st_size > documents.MAX_BYTES:
+                raise ValueError("choose a file under 8 MB")
+            return file.name[:120], documents.text_of(file.name, file.read_bytes())
         if not file.is_file() or file.stat().st_size > MAX_FILE_BYTES:
             raise ValueError("choose a text file under 400 KB")
         text = file.read_bytes().decode("utf-8-sig")
@@ -67,6 +73,7 @@ def read_text_file(path: str) -> tuple[str, str]:
 
 
 MAX_BODY = 512 * 1024  # a 100,000-character file in JSON
+MAX_FILE_BODY = 12 * 1024 * 1024  # an 8 MB PDF or Word file, as base64 (file_text only)
 QUIT_AFTER_S = (
     90.0  # no poll this long: the window is closed (a hidden tab polls ~1/min)
 )
@@ -99,6 +106,9 @@ ACTIVITY_LABELS = frozenset(
         "Hearing the video",
         "Brain",
         "Extracting facts",
+        "Checking a document",
+        "Rewriting",
+        "Testing a model",
         "Counting",
         "Work",
     }
@@ -1624,6 +1634,8 @@ class App:
             out = _fresh(self.downloads, f"{ws.kb_scope}.orbyn-skills", ".md")
             out.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8", newline="\n")
             return {"path": str(out), "facts": len(facts), "workflows": len(flows)}
+        if action == "evals_run":  # how well does each model know these workflows?
+            return {"text": self.run("Testing a model", self._test_models)}
         if action == "audit_summary":  # is the record intact, and what is in it
             from ghostcursor import audit
 
@@ -1763,6 +1775,60 @@ class App:
                 lambda: ws.ask(text, material, cancelled=self.stop.is_set),
             )
             return {"answer": answer, "sent": ws.last_sent}
+        if action == "file_text":  # a PDF or Word file the person chose, read here
+            import base64
+            import binascii
+
+            from ghostcursor.workspace import documents
+
+            try:
+                data = base64.b64decode(str(body.get("data", "")), validate=True)
+            except (binascii.Error, ValueError):
+                raise ValueError("that file could not be read") from None
+            return {"material": documents.text_of(str(body.get("name", "")), data)}
+        if action == "check_rules":  # the team's reviewed rules, to start a checklist
+            if ws.knowledge is None:
+                raise ValueError("no Company Brain")
+            # As for a shared export: reviewed, current, never sensitive.
+            rules = [
+                f["text"]
+                for scope in dict.fromkeys((ws.kb_scope, "team"))
+                for f in ws.knowledge.export_scope(scope)["facts"]
+            ]
+            return {"rules": [" ".join(r.split()) for r in rules]}
+        if action == "check_document":  # a document against a checklist: a draft to confirm
+            from ghostcursor.workspace import casecheck
+
+            material = body.get("material")
+            if not isinstance(material, str) or "\0" in material:
+                raise ValueError("choose a document with text in it")
+            rules = casecheck.parse_rules(str(body.get("rules", "")))
+            findings = self.run(
+                "Checking a document",
+                lambda: self._answered(
+                    lambda: casecheck.check(
+                        ws.gateway, material, rules, cancelled=self.stop.is_set, say=self.say
+                    )
+                ),
+            )
+            name = str(body.get("name", ""))[:120]
+            return {
+                "findings": [asdict(f) for f in findings],
+                "markdown": casecheck.report(name, findings),
+            }
+        if action == "rewrite":  # a draft in the person's own voice
+            from ghostcursor.workspace import writing
+
+            draft, sample = str(body.get("draft", "")), str(body.get("sample", ""))
+            made = self.run(
+                "Rewriting",
+                lambda: self._answered(
+                    lambda: writing.rewrite(
+                        ws.gateway, draft, sample, cancelled=self.stop.is_set
+                    )
+                ),
+            )
+            return {"text": made.text, "warnings": list(made.warnings)}
         if action == "job_ask":
             question, jid = body.get("text"), body.get("id")
             if (
@@ -1911,6 +1977,57 @@ class App:
         if action == "brain":
             return {"text": self.run("Brain", lambda: self._brain(body))}
         raise ValueError("unknown action")
+
+    def _answered(self, fn):
+        """FN's result, with a model failure said in plain words."""
+
+        from ghostcursor.providers.errors import FailureKind, ProviderError
+        from ghostcursor.workspace.session import why_unavailable
+
+        try:
+            return fn()
+        except ProviderError as exc:
+            if exc.kind is FailureKind.CANCELLED:
+                raise ValueError("Stopped.") from None
+            raise ValueError(f"No answer: {why_unavailable(exc)}") from None
+
+    def _test_models(self) -> str:
+        """This person's saved skills as test cases for the model on this
+        computer and for the one that normally answers."""
+
+        from ghostcursor import policy
+        from ghostcursor.workspace import evals, task_skills
+
+        cases = []
+        for name in task_skills.list_skills(dest_dir=self.skills_dir):
+            try:
+                plan = task_skills.load_skill(name, dest_dir=self.skills_dir)
+            except Exception:  # a hand-edited file out of schema
+                continue
+            if plan is not None:
+                cases.append((name.replace("-", " "), [s.instruction for s in plan.steps]))
+        if not cases:
+            raise ValueError("save a workflow first; each one becomes a test")
+        gateway = self.ws.gateway
+        runs = [("Model on this computer", tuple(sorted(policy.LOCAL_PROVIDERS)))]
+        cloud = tuple(n for n in gateway.system_two if n not in policy.LOCAL_PROVIDERS)
+        if any(gateway.available().get(n) for n in cloud):
+            runs.append(("Your accounts", cloud))
+        lines = [
+            evals.summary(
+                label,
+                evals.run(
+                    gateway, cases, providers=providers, cancelled=self.stop.is_set, say=self.say
+                ),
+            )
+            for label, providers in runs
+            if not self.stop.is_set()
+        ]
+        if self.stop.is_set():
+            lines.append("Stopped before the end.")
+        if len(cases) > evals.MAX_CASES:
+            lines.append(f"Only the first {evals.MAX_CASES} of {len(cases)} workflows were tested.")
+        return "\n".join(lines)
 
     def _point(self, hwnds):
         from ghostcursor.harness.binding import bind
@@ -2267,10 +2384,13 @@ def make_server(app: App, token: str, port: int = 0) -> ThreadingHTTPServer:
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 length = -1
+            # Only the page itself may send a large file, and only to be read.
+            allowed = hmac.compare_digest(given.encode(), token.encode())
+            limit = MAX_FILE_BODY if allowed and self.path == "/api/file_text" else MAX_BODY
             # Read the body even when refusing: closing with unread bytes
             # resets the connection instead of delivering the 403.
-            raw = self.rfile.read(length) if 0 < length <= MAX_BODY else b""
-            if length > MAX_BODY:  # drain a bounded amount, then close, so the
+            raw = self.rfile.read(length) if 0 < length <= limit else b""
+            if length > limit:  # drain a bounded amount, then close, so the
                 self.close_connection = True  # page sees the 403, not a reset
                 left = min(length, 16 * MAX_BODY)
                 while left > 0:
@@ -2281,9 +2401,9 @@ def make_server(app: App, token: str, port: int = 0) -> ThreadingHTTPServer:
             if (
                 not self.path.startswith("/api/")
                 or not self._allowed()
-                or not hmac.compare_digest(given.encode(), token.encode())
+                or not allowed
                 or self.headers.get("Content-Type") != "application/json"
-                or not 0 <= length <= MAX_BODY
+                or not 0 <= length <= limit
             ):
                 return self._send(403, b"{}", "application/json")
             try:
