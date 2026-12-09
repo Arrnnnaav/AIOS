@@ -1,6 +1,13 @@
 param([string]$OutputDir = 'dist', [string]$Python = 'py -3.12')
 # Build the packaged Orbyn desktop app -> dist/Orbyn/Orbyn.exe (onedir, windowed).
 # Run from the repo root:  pwsh -File tools/build_orbyn.ps1
+# For a release, build from a clean environment, with voice. From a Python with
+# other packages installed, PyInstaller packs many of those too:
+#   py -3.12 -m venv .tmp/venv
+#   .tmp/venv/Scripts/python -m pip install -r requirements.txt -r requirements-voice.txt pyinstaller
+#   $env:ORBYN_BUNDLE_VOICE = '1'
+#   pwsh -File tools/build_orbyn.ps1 -Python .tmp/venv/Scripts/python.exe
+#   pwsh -File tools/make_release.ps1
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Join-Path $PSScriptRoot '..')
 

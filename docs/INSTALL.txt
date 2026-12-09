@@ -13,7 +13,10 @@ No Python, no administrator rights.
    ChatGPT or paste your own key. Or keep everything on the laptop: install
    Ollama (ollama.com), then run:  ollama pull qwen3:4b-instruct
 
-Not in this build: voice, the "Hey Bro" wake word and Follow a video.
+Voice: Orbyn listens for "Hey Bro" while it is open, and turns speech into
+text on the laptop. The first use downloads a speech model (needs internet).
+To keep the microphone off, put {"wake_word": false, "hotkey": ""} in
+%LOCALAPPDATA%\GhostCursor\settings.json and restart Orbyn.
 
 To remove it: close Orbyn (Quit), then Uninstall.cmd. Your data stays in
 %LOCALAPPDATA%\GhostCursor; delete that folder to erase it.

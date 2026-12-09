@@ -126,6 +126,35 @@ def main(argv: list[str]) -> int:
             )
             status, told = call(url, "brain", {"verb": "pause"})
             check("Personal Brain answers", status == 200, f"{status} {told}")
+            import base64
+            import io
+            import zipfile
+
+            made = io.BytesIO()
+            with zipfile.ZipFile(made, "w") as package:
+                package.writestr(
+                    "word/document.xml",
+                    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                    "<w:p><w:r><w:t>smoke words</w:t></w:r></w:p></w:document>",
+                )
+            status, read = call(
+                url, "file_text",
+                {"name": "a.docx", "data": base64.b64encode(made.getvalue()).decode()},
+            )
+            check("reads a Word file", read.get("material") == "smoke words", f"{status} {read}")
+            from pypdf import PdfWriter
+
+            blank, writer = io.BytesIO(), PdfWriter()
+            writer.add_blank_page(100, 100)
+            writer.write(blank)
+            status, read = call(
+                url, "file_text",
+                {"name": "a.pdf", "data": base64.b64encode(blank.getvalue()).decode()},
+            )
+            check("opens a PDF", "no readable text" in str(read), f"{status} {read}")
+            parts = {c["name"]: c["ready"] for c in doctor.get("checks", [])}
+            check("browser control is bundled", parts.get("browser control") is True)
+            print(f"[INFO] voice bundled: {parts.get('voice (Whisper)')}")
             status, _ = call(url, "nonsense")
             check("an unknown action is a plain 400", status == 400, f"{status}")
         finally:
