@@ -3117,3 +3117,15 @@ from 1053b54. Still open:
   progress (process-only capture is the upgrade); a "rename" is any
   same-type control that did the step, not checked by automation id; the
   undo plan cannot know which steps changed anything.
+- 10 Dec, ship-readiness pass and YC Winter 2027 (read live that day): start-up
+  fixes, Check a document, Rewrite, Test a model, PDF/Word files, and the
+  trial-laptop zip (tools/make_release.ps1). Measured:
+  docs/evidence/trial-2026-12-10.md. Review: one BLOCKING, fixed and not
+  re-reviewed (a crafted Word file held up the ESC poll).
+  Left: one huge PDF page has no time bound; long checks use up to 36 of the
+  session's 200 requests; a skill name goes to cloud models as typed when
+  hiding is off; two tests are weak (the 12 MB limit's token check, the shut
+  microphone in main); "met" proves the quote exists, not that the model read
+  it rightly; Test a model shows the average of answered tests only; voice
+  has no off switch on the page (settings.json only); the app is unsigned;
+  no licence file.

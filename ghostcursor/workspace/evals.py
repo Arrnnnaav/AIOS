@@ -31,8 +31,17 @@ def score(expected: list[str], got: list[str]) -> float:
 
     from rapidfuzz import fuzz
 
-    def words(step: str) -> str:  # "Click "Save" (Button)" and "Click Save" agree
-        return " ".join(re.findall(r"\w+", re.sub(r"\(\w+\)", " ", step.casefold())))
+    def words(step: str) -> str:
+        return " ".join(re.findall(r"\w+", step.casefold()))
+
+    def same(want: str, have: str) -> bool:
+        # A recorded step names its control in quotes: the model did the step
+        # if it names that control, however it words the rest (live run 10
+        # Dec: whole sentences never matched a recorded step).
+        named = re.findall(r'"([^"]+)"', want)
+        if named and all(words(n) for n in named):
+            return all(f" {words(n)} " in f" {words(have)} " for n in named)
+        return fuzz.token_set_ratio(words(want), words(have)) >= MATCH
 
     if not expected:
         return 0.0
@@ -41,7 +50,7 @@ def score(expected: list[str], got: list[str]) -> float:
     for want in expected:
         row = [0]
         for i, have in enumerate(got, 1):
-            hit = best[i - 1] + (fuzz.token_sort_ratio(words(want), words(have)) >= MATCH)
+            hit = best[i - 1] + same(want, have)
             row.append(max(hit, best[i], row[i - 1]))
         best = row
     return best[-1] / len(expected)
@@ -85,6 +94,6 @@ def summary(label: str, results: list[Case]) -> str:
     mean = sum(c.score for c in answered) / len(answered)
     pace = sum(c.seconds for c in answered) / len(answered)
     return (
-        f"{label}: {mean:.0%} of your saved steps matched by wording, "
+        f"{label}: {mean:.0%} of your saved steps found in its answers, "
         f"{len(answered)} of {len(results)} tests answered, {pace:.1f} s each"
     )

@@ -185,6 +185,10 @@ def test_a_model_is_scored_on_saved_steps_and_no_answer_is_not_a_wrong_answer():
     assert evals.score(saved, ["Click File", "Click Save As"]) == 1.0
     assert evals.score(saved, ["Click Save As", "Click File"]) == 0.5  # out of order
     assert evals.score(saved, ["Open a new tab"]) == 0.0
+    natural = ["Open the File menu at the top left", "Choose Save As from the list"]
+    assert evals.score(saved, natural) == 1.0
+    assert evals.score(['Click "Save" (Button)'], ["Open your saved files"]) == 0.0
+    assert evals.score(["Open the settings page"], ["Open settings page"]) == 1.0
     gateway = Gateway(ProviderError(FailureKind.TIMEOUT))
     (case,) = evals.run(gateway, [("save it", saved)], providers=("ollama",))
     assert case.score is None and gateway.providers == [("ollama",)]

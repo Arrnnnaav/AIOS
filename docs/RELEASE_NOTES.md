@@ -8,7 +8,7 @@
 - Rewrite (Work): a draft in your own voice, with a warning when a number or
   date changed.
 - Test a model (Settings, Company): scores the model on this computer and your
-  accounts on your own saved workflows, by wording.
+  accounts on your own saved workflows, by the controls each step names.
 - Ask a file, Add from file, Extract facts and right-click Ask Orbyn read PDF
   and Word files, on this computer.
 - Fixed: after a crash or restart Orbyn could fail to open; starting the local
