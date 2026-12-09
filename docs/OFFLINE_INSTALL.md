@@ -34,7 +34,7 @@ offline computer downloads nothing.
 - Teach: the local model chooses which on-screen control to point at when Jev
   is unavailable, through the same safety gate. It is markedly weaker than Jev
   and points less often; see `docs/evidence/teach-offline-powerpoint-2026-11-16.md`.
-- Act through the signed PowerPoint plans (no model involved).
+- Act (Do it for me) from a plan the local model drafts, approved by you first.
 - Personal and Company Brain (encrypted on disk), skills and test-case exports,
   the audit record.
 

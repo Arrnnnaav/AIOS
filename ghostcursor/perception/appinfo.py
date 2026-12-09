@@ -111,6 +111,7 @@ def _appx_version(exe_path: str) -> str:
             capture_output=True,
             text=True,
             timeout=25,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         # A missing powershell.exe or a timeout is a real environment

@@ -93,8 +93,11 @@ def convert_media(src, to: str, *, dest_dir=None) -> Path:
     out = _dest(src, to, Path(dest_dir) if dest_dir else None)
     result = subprocess.run(
         ["ffmpeg", "-y", "-i", str(src), str(out)],
+        stdin=subprocess.DEVNULL,  # ffmpeg reads keys; it must not wait on ours
         capture_output=True,
         text=True,
+        errors="replace",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if result.returncode != 0:
         raise RuntimeError(f"FFmpeg failed: {result.stderr.strip().splitlines()[-1:]}")

@@ -95,6 +95,8 @@ ACTIVITY_LABELS = frozenset(
         "Acting",
         "Guiding",
         "Listening",
+        "Watching",
+        "Hearing the video",
         "Brain",
         "Extracting facts",
         "Counting",
@@ -2465,7 +2467,7 @@ def _lock_path() -> Path:
     return Path(base) / "GhostCursor" / "app.lock"
 
 
-def _post(url: str, action: str, body: dict) -> dict:
+def _post(url: str, action: str, body: dict, timeout: float = 10) -> dict:
     """One token-protected API call to the running instance at URL."""
 
     import urllib.parse
@@ -2486,9 +2488,9 @@ def _post(url: str, action: str, body: dict) -> dict:
     # This computer's own app: never through a proxy from the environment
     # (the request carries the file and the page token).
     opened = (
-        urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10)
+        urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=timeout)
         if urllib.request.getproxies()
-        else urllib.request.urlopen(request, timeout=10)
+        else urllib.request.urlopen(request, timeout=timeout)
     )
     with opened as response:
         return json.load(response)
@@ -2511,8 +2513,10 @@ def _live_instance_url() -> str | None:
     Single-instance guard: double-clicking the app while it is running must
     re-open its window, not silently start a second server behind a locked Edge
     profile (which showed nothing). The lock holds the running instance's URL;
-    an instance is "live" only if its port still accepts a connection -- a stale
-    lock from a crashed run fails the check and a fresh instance takes over.
+    an instance is "live" only if Orbyn itself answers there with this token.
+    An open port is not enough: after a crash or a restart Windows hands the
+    old port to another program, and Orbyn would then open that program's page
+    and never start.
     """
     try:
         url = _lock_path().read_text(encoding="utf-8").strip()
@@ -2524,11 +2528,15 @@ def _live_instance_url() -> str | None:
         port = int(url.split(":")[2].split("/")[0])
     except (ValueError, IndexError):
         return None
+    import http.client
+
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=1):
-            return url
-    except OSError:
+            pass
+        state = _post(url, "state", {}, timeout=3)
+    except (OSError, ValueError, http.client.HTTPException):
         return None
+    return url if isinstance(state, dict) and "busy" in state else None
 
 
 def _write_lock(url: str) -> None:
@@ -2592,8 +2600,12 @@ def _ensure_ollama() -> None:
     try:
         subprocess.Popen(
             [exe, "serve"],
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            # The packaged app has no console, so Windows would open one here
+            # and leave it on screen.
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except OSError:
         pass

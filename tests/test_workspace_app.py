@@ -81,7 +81,12 @@ def test_ensure_ollama_starts_it_only_when_installed_and_down(monkeypatch):
     import socket
 
     calls = []
-    monkeypatch.setattr(appmod.subprocess, "Popen", lambda *a, **k: calls.append(a[0]))
+    flags = []
+    monkeypatch.setattr(
+        appmod.subprocess,
+        "Popen",
+        lambda *a, **k: (calls.append(a[0]), flags.append(k.get("creationflags"))),
+    )
 
     # already serving -> never spawn
     srv = socket.socket()
@@ -109,6 +114,7 @@ def test_ensure_ollama_starts_it_only_when_installed_and_down(monkeypatch):
     monkeypatch.setattr(appmod, "_find_ollama", lambda: r"C:\ollama.exe")
     appmod._ensure_ollama()
     assert calls and calls[-1][0].endswith("ollama.exe") and calls[-1][1] == "serve"
+    assert flags[-1] == appmod.subprocess.CREATE_NO_WINDOW  # no console pops up
 
 
 def test_frozen_ollama_launch_does_not_export_bundle_dll_path(monkeypatch):
@@ -753,16 +759,43 @@ def test_single_instance_guard_detects_a_live_instance_only(tmp_path, monkeypatc
     lock.write_text("http://127.0.0.1:1/?t=x", encoding="utf-8")  # nobody on port 1
     assert appmod._live_instance_url() is None  # stale lock -> fresh start
 
-    srv = socket.socket()
-    srv.bind(("127.0.0.1", 0))
-    srv.listen(1)
-    port = srv.getsockname()[1]
+    # Another program now owns the old port: it answers, but it is not Orbyn.
+    import http.server
+
+    class Other(http.server.BaseHTTPRequestHandler):
+        reply = b"[]"
+
+        def do_POST(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(self.reply)
+
+        def log_message(self, *_):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Other)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_port}/?t=tok"
+    lock.write_text(url, encoding="utf-8")
     try:
-        url = f"http://127.0.0.1:{port}/?t=tok"
-        lock.write_text(url, encoding="utf-8")
+        assert appmod._live_instance_url() is None
+        Other.reply = b"not json"
+        assert appmod._live_instance_url() is None
+        Other.reply = b'{"busy": ""}'
         assert appmod._live_instance_url() == url  # live -> re-open this one
     finally:
-        srv.close()
+        srv.shutdown()
+        srv.server_close()
+
+    # A program that never answers must not block the start either.
+    raw = socket.socket()
+    raw.bind(("127.0.0.1", 0))
+    raw.listen(1)
+    try:
+        lock.write_text(f"http://127.0.0.1:{raw.getsockname()[1]}/?t=x", encoding="utf-8")
+        assert appmod._live_instance_url() is None
+    finally:
+        raw.close()
 
     appmod._write_lock("http://127.0.0.1:9/?t=z")
     assert lock.read_text(encoding="utf-8").startswith("http://127.0.0.1:")

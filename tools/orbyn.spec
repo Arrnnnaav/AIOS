@@ -18,6 +18,7 @@ binaries = []
 hiddenimports = [
     "win32clipboard", "win32gui", "win32process", "win32api", "win32con",
     "comtypes.gen.UIAutomationClient", "win32timezone",
+    "websocket",  # browser control (websocket-client, imported lazily)
     "pypdf",  # Ask a link reads a PDF on this computer
 ]
 

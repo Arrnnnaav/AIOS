@@ -1,7 +1,7 @@
 # Orbyn runtime dependencies — Windows, system Python 3.12 (`py -3.12`).
 # Pinned to the versions this release is built and tested against, for
 # reproducible production builds (PyInstaller via tools/build_orbyn.ps1).
-# Voice and browser extras are separate files so a base install stays lean.
+# Voice extras are a separate file so a base install stays lean.
 #
 #   py -3.12 -m pip install -r requirements.txt
 
@@ -16,3 +16,4 @@ PyJWT[crypto]==2.14.0     # Sign in with ChatGPT
 pywin32==310              # overlay + Win32 (win32gui/con/api)
 pywinauto==0.6.9          # UIA tree walk (perception; input methods banned, rule 1)
 RapidFuzz==3.14.5         # fuzzy name matching
+websocket-client==1.9.0   # browser control (D184)
