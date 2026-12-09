@@ -1718,6 +1718,8 @@ class App:
                 raise ValueError("ask a question")
             return {"answer": self.run("Researching", lambda: ws.research(text))}
         if action == "plan_from_video":  # a tutorial the person plays becomes the plan
+            if not _voice_ready():
+                raise ValueError("Follow a video needs voice, which is not part of this build of Orbyn.")
             note = str(body.get("note", ""))[:300]
             steps = self.run("Hearing the video", lambda: self._from_video(note))
             return {"steps": steps, "from": "the video you played"}
@@ -1973,6 +1975,8 @@ class App:
                 )
             }
         if action == "voice":
+            if not _voice_ready():
+                raise ValueError("Voice is not part of this build of Orbyn.")
             return {"draft": self.run("Listening", self._voice) or ""}
         if action == "brain":
             return {"text": self.run("Brain", lambda: self._brain(body))}
@@ -2675,6 +2679,14 @@ def _clear_lock() -> None:
         pass
 
 
+def _voice_ready() -> bool:
+    """Are speech recognition and microphone capture part of this Orbyn?"""
+
+    import importlib.util
+
+    return all(importlib.util.find_spec(m) for m in ("faster_whisper", "sounddevice"))
+
+
 def _find_ollama() -> str | None:
     """ollama.exe from an absolute PATH folder, never the current folder.
 
@@ -2797,7 +2809,9 @@ def main(argv: list[str] | None = None) -> int:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/?t={token}"
     _write_lock(url)
-    wake, hotkey = settings.listening()
+    # Without the speech parts (the packaged app leaves them out) the
+    # microphone stays shut: it could hear and never understand.
+    wake, hotkey = settings.listening() if _voice_ready() else (False, None)
     island = None
     if windowed:
         open_window(url, docked=docked)

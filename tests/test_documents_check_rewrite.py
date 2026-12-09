@@ -344,3 +344,41 @@ def test_only_the_page_may_send_a_large_file(made):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_without_speech_parts_the_microphone_stays_shut(made, monkeypatch):
+    """The packaged app leaves Whisper out: it must not open the microphone."""
+
+    from ghostcursor.workspace import app as appmod
+
+    real = appmod._voice_ready
+    import importlib.util
+
+    find = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util, "find_spec", lambda m, *a: None if m == "faster_whisper" else find(m, *a)
+    )
+    assert real() is False
+    app = made(Gateway())
+    for action in ("voice", "plan_from_video"):
+        with pytest.raises(ValueError, match="not part of this build"):
+            app.handle(action, {})
+    source = appmod.Path(appmod.__file__).read_text(encoding="utf-8")
+    assert "settings.listening() if _voice_ready() else (False, None)" in source
+
+
+def test_offline_says_whose_choice_it_was(made, monkeypatch):
+    from ghostcursor import policy, settings
+
+    app = made(Gateway())
+    monkeypatch.setattr(settings, "local_only", lambda: True)
+    monkeypatch.setattr(policy, "org_max_egress", lambda: policy.PICTURES)
+    assert "Settings, Setup" in app.ws.research("x", record=False)
+    with pytest.raises(PermissionError, match="keep everything on this computer"):
+        app.handle("read_link", {"url": "https://example.com"})
+    monkeypatch.setattr(policy, "org_max_egress", lambda: policy.LOCAL)
+    assert "organisation" in app.ws.research("x", record=False)
+
+
+def test_a_rewrite_that_loses_the_month_is_caught():
+    assert "June" in writing.warnings("Moved to 9 June.", "Moved to the 9th.")[0]

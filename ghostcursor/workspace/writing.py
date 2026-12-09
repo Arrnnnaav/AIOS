@@ -47,7 +47,11 @@ TELLS = re.compile(
     r"i hope this (?:email|message) finds you well|rest assured|unlock(?:s|ing)? the)\b",
     re.IGNORECASE,
 )
-_NUMBER = re.compile(r"\d+(?:[.,:/]\d+)*")
+#: Numbers, and the month and weekday a date may have carried.
+_NUMBER = re.compile(
+    r"\d+(?:[.,:/]\d+)*|\b(?:January|February|March|April|May|June|July|August|"
+    r"September|October|November|December|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day)\b"
+)
 _PLACEHOLDER = re.compile(r"\[[A-Z]+_\d+\]")
 
 
@@ -84,9 +88,9 @@ def warnings(draft: str, text: str) -> tuple[str, ...]:
     before, after = set(_NUMBER.findall(draft)), set(_NUMBER.findall(_PLACEHOLDER.sub("", text)))
     out = []
     if lost := sorted(before - after):
-        out.append("Numbers in your draft but not here: " + ", ".join(lost[:10]))
+        out.append("Numbers and dates in your draft but not here: " + ", ".join(lost[:10]))
     if new := sorted(after - before):
-        out.append("Numbers here that your draft does not have: " + ", ".join(new[:10]))
+        out.append("Numbers and dates here that your draft does not have: " + ", ".join(new[:10]))
     if hidden := sorted(set(_PLACEHOLDER.findall(text))):
         out.append("Hidden private values to put back: " + ", ".join(hidden[:10]))
     if left := tells(text):

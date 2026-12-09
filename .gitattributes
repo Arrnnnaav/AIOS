@@ -20,3 +20,7 @@ docs/campaigns/*.jsonl text eol=lf
 
 # D193: retained plugin-era records, kept byte-exact (their digests are cited).
 docs/archive/retained-plugins/** -text
+
+# Double-clicked on a Windows laptop: cmd needs CRLF.
+tools/*.cmd text eol=crlf
+docs/INSTALL.txt text eol=crlf

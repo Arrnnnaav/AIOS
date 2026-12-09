@@ -735,8 +735,15 @@ class Workspace:
     def research(self, question: str, *, record: bool = True, **kw) -> str:
         """RESEARCH: a cited answer; foreground work enters the brief."""
 
+        from ghostcursor import policy
+
         if record:
             self._say("user", f"[research] {question}")
+        if policy.max_egress() <= policy.LOCAL:  # say so, not "no sources found"
+            shown = f"No answer: {policy.why_offline('web research')}."
+            if record:
+                self._say("assistant", shown)
+            return shown
         graph, trace = research(question, self.gateway, save_trace=record, **kw)
         shown = render(graph)
         if record:

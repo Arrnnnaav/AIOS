@@ -73,6 +73,15 @@ def max_egress() -> int:
     return LOCAL if settings.local_only() else org_max_egress()
 
 
+def why_offline(what: str) -> str:
+    """Who keeps WHAT from leaving: the organisation, or this person's own
+    switch (so the message names something they can change)."""
+
+    if org_max_egress() <= LOCAL:
+        return f"your organisation does not allow {what}"
+    return f"Orbyn is set to keep everything on this computer (Settings, Setup), so {what} is off"
+
+
 def org_max_egress() -> int:
     """The organisation's own level, whatever the person switched."""
 

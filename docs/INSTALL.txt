@@ -1,0 +1,21 @@
+ORBYN - INSTALL ON A LAPTOP
+
+Needs: Windows 10 or 11, 64-bit. Microsoft Edge (already on Windows).
+No Python, no administrator rights.
+
+1. Right-click the zip, Extract All.
+2. Open the extracted folder and double-click Install.cmd.
+   Orbyn is not code-signed yet, so Windows may say "Windows protected your
+   PC". Check the SHA-256 in the .sha256 file first, then More info, Run anyway.
+3. Open Orbyn from the Start menu. A small bar rests at the top of the screen;
+   rest the pointer on it and press Open, or press Ctrl+Alt+O to ask.
+4. Give it a model: the gear (Settings), Setup, Accounts. Sign in with
+   ChatGPT or paste your own key. Or keep everything on the laptop: install
+   Ollama (ollama.com), then run:  ollama pull qwen3:4b-instruct
+
+Not in this build: voice, the "Hey Bro" wake word and Follow a video.
+
+To remove it: close Orbyn (Quit), then Uninstall.cmd. Your data stays in
+%LOCALAPPDATA%\GhostCursor; delete that folder to erase it.
+
+What to try: TRIAL.md.

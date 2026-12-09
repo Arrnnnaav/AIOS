@@ -191,7 +191,7 @@ def read_page(url: str, *, transport=None, resolve=None) -> str:
     from ghostcursor import audit, policy
 
     if not policy.allows("web"):  # D180: local only, or not on the allow-list
-        raise PermissionError("your organization does not allow reading web pages")
+        raise PermissionError(policy.why_offline("reading web pages"))
     page = None
     try:
         with _client(transport) as client:

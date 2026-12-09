@@ -766,6 +766,7 @@ def test_single_instance_guard_detects_a_live_instance_only(tmp_path, monkeypatc
         reply = b"[]"
 
         def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))  # unread, it resets
             self.send_response(200)
             self.end_headers()
             self.wfile.write(self.reply)
