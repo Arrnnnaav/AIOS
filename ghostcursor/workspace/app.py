@@ -1783,6 +1783,8 @@ class App:
 
             from ghostcursor.workspace import documents
 
+            if self.busy:  # never beside a run that ESC must be able to stop
+                raise ValueError("Orbyn is busy; choose the file when it is done")
             try:
                 data = base64.b64decode(str(body.get("data", "")), validate=True)
             except (binascii.Error, ValueError):
@@ -1791,13 +1793,24 @@ class App:
         if action == "check_rules":  # the team's reviewed rules, to start a checklist
             if ws.knowledge is None:
                 raise ValueError("no Company Brain")
+            from ghostcursor.workspace import casecheck
+
             # As for a shared export: reviewed, current, never sensitive.
             rules = [
                 f["text"]
                 for scope in dict.fromkeys((ws.kb_scope, "team"))
                 for f in ws.knowledge.export_scope(scope)["facts"]
             ]
-            return {"rules": [" ".join(r.split()) for r in rules]}
+            rules = [" ".join(r.split()) for r in rules]
+            # Not the long ones, nor one with a hidden value: a placeholder
+            # here would not mean the same as one in the document.
+            return {
+                "rules": [
+                    r
+                    for r in rules
+                    if len(r) <= casecheck.MAX_RULE_CHARS and not re.search(r"\[[A-Z]+_\d+\]", r)
+                ]
+            }
         if action == "check_document":  # a document against a checklist: a draft to confirm
             from ghostcursor.workspace import casecheck
 
@@ -2657,7 +2670,7 @@ def _live_instance_url() -> str | None:
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=1):
             pass
-        state = _post(url, "state", {}, timeout=3)
+        state = _post(url, "state", {}, timeout=8)
     except (OSError, ValueError, http.client.HTTPException):
         return None
     return url if isinstance(state, dict) and "busy" in state else None

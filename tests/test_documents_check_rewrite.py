@@ -86,8 +86,8 @@ def test_missing_needs_every_part_of_the_document_read():
 
 
 def test_parts_that_disagree_are_unclear_and_one_clear_part_wins():
-    met = {"results": [result("r1", "met", "alpha start")]}
-    broken = {"results": [result("r1", "not_met", "omega end")]}
+    met = {"results": [result("r1", "met", "alpha start. filler")]}
+    broken = {"results": [result("r1", "not_met", "words omega end")]}
     miss = {"results": [result("r1", "missing")]}
     assert check(LONG, ("x",), met, broken)[0].verdict == "unclear"
     assert check(LONG, ("x",), miss, broken)[0].verdict == "not_met"
@@ -193,7 +193,7 @@ def test_a_model_is_scored_on_saved_steps_and_no_answer_is_not_a_wrong_answer():
 
 def docx(xml):
     out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as package:
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as package:
         package.writestr("word/document.xml", xml)
     return out.getvalue()
 
@@ -382,3 +382,34 @@ def test_offline_says_whose_choice_it_was(made, monkeypatch):
 
 def test_a_rewrite_that_loses_the_month_is_caught():
     assert "June" in writing.warnings("Moved to 9 June.", "Moved to the 9th.")[0]
+
+
+def test_a_crafted_word_file_is_given_up_on_at_the_text_limit():
+    """Nested paragraphs used to copy the same text once per level, holding up
+    every thread (the ESC poll too): a 2 KB file took seconds and 600 MB."""
+
+    import tracemalloc
+
+    text = "<w:r><w:t>" + "a" * 2_000_000 + "</w:t></w:r>"
+    nested = docx(f"<w:document {W}>" + "<w:p>" * 300 + text + "</w:p>" * 300 + "</w:document>")
+    flat = docx(word(*["a" * 50] * 5000))
+    for crafted in (nested, flat):
+        assert len(crafted) < 64 * 1024
+        tracemalloc.start()
+        try:
+            with pytest.raises(ValueError, match="100,000"):
+                documents.text_of("a.docx", crafted)
+            assert tracemalloc.get_traced_memory()[1] < 5_000_000
+        finally:
+            tracemalloc.stop()
+    # A little text inside a lot of nesting is still read once, not per level.
+    small = docx(f"<w:document {W}>" + "<w:p>" * 300 + "<w:r><w:t>Once</w:t></w:r>" + "</w:p>" * 300 + "</w:document>")
+    assert documents.text_of("a.docx", small) == "Once"
+
+
+def test_a_file_is_not_read_beside_a_run(made):
+    app = made(Gateway())
+    app.busy = "Acting"
+    with pytest.raises(ValueError, match="busy"):
+        app.handle("file_text", {"name": "a.txt", "data": base64.b64encode(b"hi").decode()})
+    app.busy = ""

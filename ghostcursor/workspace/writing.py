@@ -52,7 +52,7 @@ _NUMBER = re.compile(
     r"\d+(?:[.,:/]\d+)*|\b(?:January|February|March|April|May|June|July|August|"
     r"September|October|November|December|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day)\b"
 )
-_PLACEHOLDER = re.compile(r"\[[A-Z]+_\d+\]")
+_PLACEHOLDER = re.compile(r"\[[A-Z]+_\d+\]|\[(?:token|number|query|email|control tag removed)\]")
 
 
 @dataclass(frozen=True)
@@ -134,5 +134,7 @@ def rewrite(gateway, draft: str, sample: str = "", *, cancelled=lambda: False) -
         cancelled=cancelled,
         purpose="rewriting",
     )
+    if settings.keep_secrets_hidden():  # the person keeps keys and numbers hidden
+        mapping = {p: v for p, v in mapping.items() if p[1:].rsplit("_", 1)[0] not in redact.SECRETS}
     text = redact.rehydrate("\n\n".join(rows), mapping)
     return Rewrite(text, warnings(draft, text))

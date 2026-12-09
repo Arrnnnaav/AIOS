@@ -70,7 +70,7 @@ def run(gateway, cases, *, providers=None, cancelled=lambda: False, say=lambda _
                 providers=providers,
             )
         except ProviderError as exc:
-            if exc.kind is FailureKind.CANCELLED:
+            if exc.kind in (FailureKind.CANCELLED, FailureKind.BUDGET_EXCEEDED):
                 break
             out.append(Case(name, None, clock() - started, exc.kind.value))
             continue

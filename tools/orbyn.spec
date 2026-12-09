@@ -28,10 +28,11 @@ hiddenimports = [
 # so the packaged app ships core-only; install the voice extras into the running
 # Python to use voice. Build with ORBYN_BUNDLE_VOICE=1 to attempt bundling it.
 if os.environ.get("ORBYN_BUNDLE_VOICE") == "1":
-    for pkg in ("faster_whisper", "ctranslate2"):
+    for pkg in ("faster_whisper", "ctranslate2", "sounddevice", "_sounddevice_data"):
         d, b, h = collect_all(pkg)
         datas += d; binaries += b; hiddenimports += h
-    _VOICE_EXCLUDES = []
+    # Never used by Orbyn; their hooks break or bloat the build.
+    _VOICE_EXCLUDES = ["tensorflow", "torch", "transformers"]
 else:
     _VOICE_EXCLUDES = ["faster_whisper", "ctranslate2", "tensorflow"]
 

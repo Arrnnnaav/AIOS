@@ -12,7 +12,7 @@ scrubbed through the tainted-input path, while embedded-secret redaction for
 other remote text depends on policy or caller settings. (Code name and package:
 `ghostcursor`.)
 
-> Status: pre-1.0 (`0.1.0`). Teach works across observed Windows applications.
+> Status: pre-1.0 (`0.2.2`). Teach works across observed Windows applications.
 > Act runs through the same harness; live Act measurement and packaged release
 > acceptance remain open. See **Honest scope** below.
 
@@ -74,7 +74,10 @@ application (D193).
   Credential Manager; disconnect removes it locally. Repository text does
   not enter model prompts or routines. Organization no-egress policy blocks
   GitHub requests. Orbyn cannot change GitHub content.
-- **Ask a file** — choose a small text or code file in Work and ask one
+- **Check a document** — judge one PDF, Word or text file against a checklist;
+  a verdict stands only when its quote is really in the document.
+- **Rewrite** — a draft in your own voice, warning when a number or date changed.
+- **Ask a file** — choose a text, code, PDF or Word file in Work and ask one
   question about it. The answer stays in that sheet; the file and question are
   not added to the Brief or Brain. Text may go to the configured model provider.
 

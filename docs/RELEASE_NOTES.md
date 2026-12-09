@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Check a document (Work): one PDF, Word or text file against your rules, or
+  your team's reviewed facts. Each answer quotes the document; anything Orbyn
+  cannot show is left for you. A draft to confirm, never a decision.
+- Rewrite (Work): a draft in your own voice, with a warning when a number or
+  date changed.
+- Test a model (Settings, Company): scores the model on this computer and your
+  accounts on your own saved workflows, by wording.
+- Ask a file, Add from file, Extract facts and right-click Ask Orbyn read PDF
+  and Word files, on this computer.
+- Fixed: after a crash or restart Orbyn could fail to open; starting the local
+  model showed a console window; browser control was missing from a fresh
+  install; the packaged app opened the microphone although it has no voice.
+- tools/make_release.ps1 packs one zip for another laptop (docs/INSTALL.txt,
+  docs/TRIAL.md).
 - Extract facts (preview): Brain → Company → Extract facts asks the model on
   this computer (Ollama) to list the facts a document states; each becomes a
   candidate to review. Never a cloud model. Quality not measured yet.

@@ -26,7 +26,7 @@ BATCH = 10  # rules per request
 #: local model has by default, where a longer text would be cut silently.
 WINDOW, OVERLAP = 5_000, 400
 VERDICTS = ("met", "not_met", "missing", "unclear")
-MIN_QUOTE = 4
+MIN_QUOTE = 8  # shorter words ("form") are in any document and show nothing
 
 SYSTEM = (
     "You check a document against rules for a person who will confirm your work. "

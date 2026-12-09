@@ -12,7 +12,7 @@ MAX_BYTES = 8 * 1024 * 1024
 MAX_CHARS = 100_000
 #: A .docx is a zip: refuse one that would unpack to far more than it holds.
 MAX_XML_BYTES = 20 * 1024 * 1024
-_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
 def pdf_text(data: bytes, limit: int = MAX_CHARS) -> str:
@@ -36,30 +36,64 @@ def pdf_text(data: bytes, limit: int = MAX_CHARS) -> str:
 
 
 def docx_text(data: bytes) -> str:
-    """The paragraphs of a Word document, one per line (tables included)."""
+    """The paragraphs of a Word document, one per line (tables included).
 
-    from xml.etree import ElementTree
+    Read as a stream, 16 KB at a time, and given up on at the text limit: a
+    small crafted file may unpack to far more than it holds, and building all
+    of it would hold up every thread, the one that polls ESC included
+    (review 10 Dec)."""
 
+    from xml.parsers import expat
+
+    parts: list[str] = []
+    size, inside = 0, False
+
+    def refuse(*_):  # Word never writes a DTD; entities grow without bound
+        raise ValueError("a DTD")
+
+    def start(tag, _attributes):
+        nonlocal inside
+        if tag == _W + "t":
+            inside = True
+        elif tag in (_W + "tab", _W + "br"):
+            words(" ", always=True)
+
+    def finish(tag):
+        nonlocal inside
+        if tag == _W + "t":
+            inside = False
+        elif tag == _W + "p":
+            words("\n", always=True)
+
+    def words(text, always=False):
+        nonlocal size
+        if inside or always:
+            size += len(text)
+            if size > MAX_CHARS:
+                raise OverflowError
+            parts.append(text)
+
+    parser = expat.ParserCreate(namespace_separator="}")
+    parser.StartElementHandler = start
+    parser.EndElementHandler = finish
+    parser.CharacterDataHandler = words
+    parser.StartDoctypeDeclHandler = refuse
+    read = 0
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as package:
             with package.open("word/document.xml") as part:
-                xml = part.read(MAX_XML_BYTES + 1)
-        # Word never writes a DTD; one is how an XML file grows without bound.
-        if len(xml) > MAX_XML_BYTES or b"<!DOCTYPE" in xml[:4096]:
-            raise ValueError("unexpected document.xml")
-        lines = []
-        for paragraph in ElementTree.fromstring(xml).iter(_W + "p"):
-            lines.append(
-                "".join(
-                    (node.text or "") if node.tag == _W + "t" else " "
-                    for node in paragraph.iter()
-                    if node.tag in (_W + "t", _W + "tab", _W + "br")
-                )
-            )
+                while chunk := part.read(16 * 1024):
+                    read += len(chunk)
+                    if read > MAX_XML_BYTES:
+                        raise OverflowError
+                    parser.Parse(chunk, False)
+                parser.Parse(b"", True)
+    except OverflowError:
+        raise ValueError("choose a file with under 100,000 characters of text") from None
     except Exception as exc:  # not a zip, no document part, encrypted
         raise ValueError("that Word document could not be read") from exc
-    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).replace("\0", " ")
-    if not text.strip():
+    text = re.sub(r"\n{3,}", "\n\n", "".join(parts)).replace("\0", " ").strip()
+    if not text:
         raise ValueError("that Word document has no text")
     return text
 

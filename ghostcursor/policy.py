@@ -77,7 +77,9 @@ def why_offline(what: str) -> str:
     """Who keeps WHAT from leaving: the organisation, or this person's own
     switch (so the message names something they can change)."""
 
-    if org_max_egress() <= LOCAL:
+    from ghostcursor import settings
+
+    if org_max_egress() <= LOCAL or not settings.local_only():
         return f"your organisation does not allow {what}"
     return f"Orbyn is set to keep everything on this computer (Settings, Setup), so {what} is off"
 

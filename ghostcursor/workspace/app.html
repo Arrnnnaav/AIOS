@@ -949,10 +949,9 @@ function openCheck() {
   form.append(label, rules, team, out, row); openSheet(); rules.focus();
 }
 
-let writingSample = "";
-try { writingSample = localStorage.getItem("orbyn-writing-sample") || ""; } catch {}
+let writingSample = "";  // until this window closes
 function openRewrite() {
-  const form = sheetForm("Rewrite in my voice", "Paste a draft, and a little of your own writing to match. Orbyn warns you if a number changed. The text goes to your model provider with emails, phone numbers and keys hidden; the sample is remembered on this computer.");
+  const form = sheetForm("Rewrite in my voice", "Paste a draft, and a little of your own writing to match. Orbyn warns you if a number changed. The text goes to your model provider with emails, phone numbers and keys hidden; nothing is saved.");
   const draft = el("textarea"); draft.rows = 6; draft.maxLength = 6000; draft.placeholder = "The draft"; draft.setAttribute("aria-label", "Draft to rewrite");
   const sample = el("textarea"); sample.rows = 4; sample.maxLength = 3000; sample.value = writingSample; sample.placeholder = "Something you wrote yourself (optional)"; sample.setAttribute("aria-label", "A sample of your own writing");
   const out = el("div", "mem"); out.hidden = true; out.tabIndex = -1; out.setAttribute("role", "status");
@@ -962,7 +961,6 @@ function openRewrite() {
   go.onclick = async () => {
     if (!draft.value.trim()) return toast("Paste a draft first.");
     writingSample = sample.value;
-    try { localStorage.setItem("orbyn-writing-sample", writingSample); } catch {}
     go.disabled = true; go.textContent = "Rewriting\u2026";
     try {
       const r = await api("rewrite", { draft: draft.value, sample: sample.value });
