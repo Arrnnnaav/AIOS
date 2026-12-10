@@ -20,7 +20,7 @@ if (git status --porcelain --untracked-files=no) { $commit += '-modified' }
 $kind = if ($Model) { 'offline' } else { 'windows-x64' }
 $name = "Orbyn-$version-$kind-$commit"
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-$stage = Join-Path ([IO.Path]::GetTempPath()) ("orbyn-release-" + [guid]::NewGuid().ToString('N'))
+$stage = Join-Path ([IO.Path]::GetFullPath($OutputDir)) (".stage-" + [guid]::NewGuid().ToString('N'))
 $root = Join-Path $stage $name
 New-Item -ItemType Directory -Path $root | Out-Null
 try {
