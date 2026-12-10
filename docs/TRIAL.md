@@ -34,8 +34,16 @@ what happened. Use made-up documents, not real customer data.
 16. LLMs That Write Well: Work, Rewrite, with a paragraph of your own writing.
     Names, dates and amounts survive, or it warns you.
 
-The other Winter 2027 requests (space, robots, data centres, project finance,
-training vertical models) are not something a desktop app serves.
+17. Plaid for Government Benefits: Chat home, Compare papers, with a form and a
+    payslip that disagree on one fact. Orbyn names it.
+18. Vertical Foundation Models: Sort by example (needs Ollama). Download the
+    example, add rows of your own. It tests itself first and says how well.
+19. Robots Made in America: US-made parts, with the example CSV.
+20. Data Center Supply Chain: Order plan, with the example CSV.
+21. Wall Street for the Physical Buildout: Machine loan.
+22. Space Access: Mission cost.
+    (19 to 22 are worksheets on your own numbers. Orbyn does not build, buy,
+    finance or launch anything, and is not advice.)
 
 ## Remove
-17. Uninstall.cmd removes it; installing again finds your old data.
+23. Uninstall.cmd removes it; installing again finds your old data.

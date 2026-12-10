@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New look: a small desktop with glossy controls and an icon for every job;
+  the orb is a buddy that watches where you point. Light and dark.
+- A tool for each YC Winter 2027 request: US-made parts, Order plan, Machine
+  loan, Mission cost, Compare papers and Sort by example. Check a document
+  takes up to ten files. Saved workflows export as training data.
 - Check a document (Work): one PDF, Word or text file against your rules, or
   your team's reviewed facts. Each answer quotes the document; anything Orbyn
   cannot show is left for you. A draft to confirm, never a decision.

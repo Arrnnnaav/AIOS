@@ -18,8 +18,10 @@ lightSystem.addEventListener("change", () => { if (!savedTheme()) applyTheme(sys
 <title>Orbyn</title>
 <style>
 :root {
-  --bg: #0c0e13; --surface: #141720; --raise: #1b1f2a; --line: #262b38;
-  --text: #e8eaf0; --dim: #9198a8; --faint: #5d6475;
+  --bg: #1b1c20; --surface: #25272c; --raise: #31343b; --line: #3d4048;
+  --text: #f4f4f6; --dim: #b0b3bd; --faint: #8e929e;
+  --dot: #303238; --ink: #101114;
+  --silver: linear-gradient(#484b54, #383b43 48%, #2f3238 52%, #3c3f47); --silver-edge: #575b66;
   --amber: #f5b544; --amber-soft: rgba(245,181,68,.14);
   --cyan: #6cc6ff; --cyan-soft: rgba(108,198,255,.12);
   --green: #5fd49a; --red: #ff6b6b;
@@ -27,9 +29,11 @@ lightSystem.addEventListener("change", () => { if (!savedTheme()) applyTheme(sys
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-    --bg: #f6f6f3; --surface: #ffffff; --raise: #f0f0ec; --line: #e2e2dc;
-    --text: #1a1c22; --dim: #5b6070; --faint: #686f7c;
-    --amber: #c9840f; --amber-soft: rgba(201,132,15,.12);
+    --bg: #f4f4f5; --surface: #ffffff; --raise: #ececef; --line: #d8d8de;
+    --text: #08080a; --dim: #54545e; --faint: #686872;
+    --amber: #9a5b00; --amber-soft: #fff1d6;
+    --dot: #dcdce1;
+    --silver: linear-gradient(#ffffff, #f3f3f5 48%, #e6e6ea 52%, #f8f8fa); --silver-edge: #b4b4be;
     --cyan: #1b74c4; --cyan-soft: rgba(27,116,196,.10);
     color-scheme: light;
   }
@@ -250,7 +254,7 @@ textarea::placeholder { color: var(--faint); }
 /* sheet */
 .sheet::backdrop { background: rgba(0,0,0,.5); overflow: hidden; overscroll-behavior: contain; }
 .sheet { width: 100%; max-width: 100%; max-height: 80%; margin: auto auto 0; overflow-y: auto; overscroll-behavior: contain; color: var(--text); border: 0; background: var(--surface); border-top: 1px solid var(--line); border-radius: 20px 20px 0 0; padding: 16px; animation: up .18s ease-out; }
-@keyframes up { from { transform: translateY(30px); opacity: 0; } }
+@keyframes up { from { transform: translateY(24px); } }
 .ask { width: min(420px, calc(100% - 32px)); padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); overscroll-behavior: contain; }
 .ask::backdrop { background: rgba(0,0,0,.5); overflow: hidden; overscroll-behavior: contain; }
 .ask p { margin: 0 0 12px; }
@@ -272,17 +276,108 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 #toast { position: fixed; left: 16px; right: 16px; bottom: 120px; padding: 10px 14px; border-radius: 12px; background: #2a1517; border: 1px solid rgba(255,107,107,.4); color: #ffd6d6; font-size: 13px; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; z-index: 20; }
 #toast.ok { background: #13261d; border-color: rgba(95,212,154,.4); color: #d4ffe8; }
 #toast.show { opacity: 1; transform: none; }
+/* The look: a small desktop. Dotted ground, glossy controls, and the orb as a
+   buddy that watches where you point. Gloss is for things you press. */
+:root {
+  --gloss-amber: linear-gradient(#fff0cd, #ffd27a 47%, #ffb72f 52%, #ffdc93); --edge-amber: #b4730c;
+  --gloss-blue: linear-gradient(#e2f1ff, #a9d2ff 47%, #86beff 52%, #c9e5ff); --edge-blue: #4a7fc9;
+  --gloss-green: linear-gradient(#e6f9df, #b4e6a5 47%, #93d87f 52%, #cdf2c1); --edge-green: #4f9a3c;
+  --shine: inset 0 1px 0 rgba(255,255,255,.75), 0 1px 3px rgba(0,0,0,.18);
+}
+body { background: var(--bg) radial-gradient(var(--dot) 1.1px, transparent 1.4px) 0 0 / 22px 22px; }
+h2, h3, h4, .topic { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.015em; }
+
+.pill.go, .cta, .send { background: var(--gloss-amber); border: 1px solid var(--edge-amber); color: #2a1700; box-shadow: var(--shine); text-shadow: 0 1px 0 rgba(255,255,255,.5); }
+.pill.ghost, .secondary { background: var(--silver); border: 1px solid var(--silver-edge); border-radius: 999px; color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.secondary { padding: 6px 14px; }
+.pill.go:active, .cta:active, .send:active, .secondary:active, .pill.ghost:active { filter: brightness(.93); box-shadow: inset 0 1px 3px rgba(0,0,0,.25); }
+.cta { border-radius: 999px; }
+.danger.secondary { color: var(--red) !important; }
+:root[data-theme="light"] .danger { color: #b3261e !important; }
+
+/* the buddy */
+.orb { background: radial-gradient(circle at 34% 24%, #fff6df 0 9%, #ffdf97 22%, #ffb735 56%, #c9760a 88%, #a85f06); box-shadow: inset 0 -.1em .3em rgba(120,60,0,.35), 0 .12em .4em rgba(160,95,0,.35); }
+.buddy { position: relative; }
+.buddy i { position: absolute; top: 40%; width: 11%; height: 21%; border-radius: 50%; background: #2a1700; transform: translate(calc(var(--ex, 0) * 1px), calc(var(--ey, 0) * 1px)); animation: blink 6s infinite; }
+.buddy i:first-child { left: 34%; } .buddy i:last-child { left: 56%; }
+@keyframes blink { 0%, 96.5%, 100% { scale: 1 1; } 98% { scale: 1 .12; } }
+.busy .buddy i { animation-duration: 2.4s; }
+
+/* header and tabs */
+header { padding: 14px 16px 8px; }
+nav { background: var(--silver); border: 1px solid var(--silver-edge); border-radius: 999px; padding: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+nav button { border-radius: 999px; text-transform: lowercase; font-size: 14px; border: 1px solid transparent; color: var(--text); }
+nav button[aria-selected="true"] { background: var(--gloss-amber); border-color: var(--edge-amber); color: #2a1700; font-weight: 600; box-shadow: var(--shine); }
+nav button[aria-selected="true"] .count { color: #6b4300; }
+nav .count { color: var(--dim); }
+.iconbtn { border-radius: 50%; color: var(--text); }
+
+/* home */
+.empty { text-align: center; padding: 18px 0 8px; }
+.empty .buddy { width: 84px; height: 84px; margin: 0 auto 14px; }
+.empty h2 { font-size: clamp(34px, 7.5vw, 52px); line-height: 1; letter-spacing: -.045em; font-weight: 600; margin: 0 0 10px; text-transform: lowercase; }
+.empty > p { margin: 0 auto 22px; font-size: 15px; }
+.welcome { text-align: left; border-radius: 16px; border-color: var(--silver-edge); }
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 6px 0; margin: 0 0 18px; }
+.deskicon { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 2px 8px; border-radius: 14px; font-size: 12.5px; line-height: 1.25; text-transform: lowercase; }
+.deskicon:hover:not(:disabled) { background: var(--raise); }
+.deskicon span { width: 54px; height: 54px; border-radius: 15px; display: grid; place-items: center; color: #17181c; border: 1px solid; box-shadow: var(--shine); transition: transform .12s; }
+.deskicon:hover:not(:disabled) span { transform: translateY(-2px); }
+.deskicon:active:not(:disabled) span { transform: translateY(1px); filter: brightness(.94); }
+.deskicon svg { width: 25px; height: 25px; }
+.deskicon .screen { background: var(--gloss-amber); border-color: var(--edge-amber); }
+.deskicon .paper { background: var(--gloss-blue); border-color: var(--edge-blue); }
+.deskicon .sums { background: var(--gloss-green); border-color: var(--edge-green); }
+
+/* talk */
+.msg.user .bubble { position: relative; background: var(--gloss-blue); border: 1px solid var(--edge-blue); color: #06101f; border-radius: 18px 18px 5px 18px; padding: 9px 14px; font-size: 15px; box-shadow: var(--shine); }
+.msg.assistant .body { font-size: 15px; }
+.msg.assistant .mini { width: 24px; height: 24px; }
+#live { background: var(--surface); border: 1px solid var(--edge-amber); border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.1); }
+.wave { display: none; align-items: center; gap: 3px; height: 18px; }
+.listening .wave { display: flex; } .listening .pulse { display: none; }
+.wave i { width: 4px; height: 6px; border-radius: 3px; background: var(--amber); animation: wave .9s ease-in-out infinite alternate; }
+.wave i:nth-child(2n) { animation-delay: -.35s; } .wave i:nth-child(3n) { animation-delay: -.6s; }
+@keyframes wave { to { height: 18px; } }
+.composer { border-radius: 24px; border-color: var(--silver-edge); padding: 10px 10px 8px 16px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.composer:focus-within { border-color: var(--edge-amber); box-shadow: 0 0 0 3px var(--amber-soft); }
+#input { font-size: 16px; }
+.send { width: 36px; height: 36px; }
+.tool { border-radius: 999px; }
+
+/* windows: a pop-up is a window floating over the desktop, titled at the top */
+.sheet { width: min(620px, calc(100% - 24px)); max-height: 86%; margin: auto; padding: 0 16px 16px; border: 1px solid var(--silver-edge); border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+.sheet > h3:first-child { position: sticky; top: 0; z-index: 2; margin: 0 -16px 14px; padding: 10px 16px; text-align: center; font-size: 14px; font-weight: 600; background: var(--silver); border-bottom: 1px solid var(--silver-edge); }
+.sheet::backdrop, .ask::backdrop { background: rgba(0,0,0,.28); }
+.ask { border-radius: 16px; border-color: var(--silver-edge); box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+
+.fileask input:not([type="file"]), .fileask select, .sheet > select { border: 1px solid var(--silver-edge); border-radius: 10px; background: var(--bg); color: var(--text); padding: 8px 10px; font: inherit; }
+input[type="file"] { font: inherit; color: var(--dim); }
+input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; padding: 5px 14px; border-radius: 999px; border: 1px solid var(--silver-edge); background: var(--silver); color: var(--text); cursor: pointer; }
+
+/* work */
+.workhead h3 { font-size: 22px; letter-spacing: -.03em; text-transform: lowercase; }
+.workstage { background: var(--surface); color: var(--text); border: 1px solid var(--silver-edge); border-radius: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.workstage::before { content: none; }
+.workstagebar span { color: var(--dim); }
+.workstagebar button { border-color: var(--silver-edge); border-radius: 50%; background: var(--silver); }
+.workstagebar button:hover:not(:disabled) { background: var(--raise); }
+.workstagecard { background: var(--amber-soft); color: var(--text); }
+.workstagecard .eyebrow, .workstagecard p { color: var(--dim); }
+.workstagecard .eyebrow { text-transform: lowercase; }
+.workstagecard .stageaction, .workstagecard .stageaction:hover:not(:disabled) { background: var(--gloss-amber); border: 1px solid var(--edge-amber); color: #2a1700; }
+.kind, .tag { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+
 @media (min-width: 760px) {
   header, main, footer { width: min(100%, 760px); margin-inline: auto; }
   nav { width: min(calc(100% - 32px), 728px); margin-inline: auto; }
-  .sheet { max-width: 760px; margin-inline: auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <header>
-  <div class="orb" aria-hidden="true"></div>
+  <div class="orb buddy" aria-hidden="true"><i></i><i></i></div>
   <div class="titles">
     <div class="topic" id="topic">Workspace</div>
     <div class="goal" id="goal">Tell Orbyn what you want to get done</div>
@@ -297,7 +392,7 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 </nav>
 <div id="live" role="status" aria-live="polite">
   <div class="row">
-    <span class="pulse"></span><span id="liveLabel">Working</span>
+    <span class="pulse"></span><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="liveLabel">Working</span>
     <button class="pill go" id="doneBtn" hidden></button>
     <button class="pill ghost" id="rightBtn" hidden title="Orbyn is pointing at the right control">Right</button>
     <button class="pill ghost" id="wrongBtn" hidden title="Wrong control: Orbyn looks again without it">Wrong</button>
@@ -346,6 +441,18 @@ const ICON = {
   brain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 0V7a3 3 0 0 0-3-3zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 0"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 6c-2-1.6-4.800-2-8-2v14c3.200 0 6 .4 8 2 2-1.600 4.800-2 8-2V4c-3.200 0-6 .4-8 2zM12 6v14"/></svg>',
+  film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.200v5.600l5-2.800z" fill="currentColor"/></svg>',
+  tick: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M9 14l2.200 2.200L15.500 12"/></svg>',
+  pair: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 4h7v16H3zM14 4h7v16h-7z"/><path d="M5 9h3M5 13h3M16 9h3M16 13h3" stroke-linecap="round"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4.500L16.500 4 20 7.500 8.500 19zM14 6.500l3.500 3.500"/></svg>',
+  file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M10 11a2 2 0 1 1 2.800 1.800c-.6.300-.8.700-.8 1.400M12 17.200v.1"/></svg>',
+  robot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4.500M9 13v1.500M15 13v1.500M2 12.500v3M22 12.500v3"/><circle cx="12" cy="3.600" r="1"/></svg>',
+  truck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 6h11v10H2zM13 10h4.500L21 13.500V16h-8z"/><circle cx="6.500" cy="17.500" r="1.800" fill="currentColor"/><circle cx="17" cy="17.500" r="1.800" fill="currentColor"/></svg>',
+  coins: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.700 3.100 3 7 3s7-1.300 7-3V6M5 12v6c0 1.700 3.100 3 7 3s7-1.300 7-3v-6"/></svg>',
+  rocket: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.500c3.500 2.500 4.500 6 4.500 9.500L15 16H9l-1.500-4c0-3.500 1-7 4.500-9.500zM7.500 12L4.500 15v4L9 16M16.500 12l3 3v4L15 16M12 18.500V22"/><circle cx="12" cy="9" r="1.700"/></svg>',
+  sort: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v5M12 8c0 4-6 3-6 8M12 8c0 4 6 3 6 8"/><rect x="3" y="16" width="6" height="5" rx="1.500"/><rect x="15" y="16" width="6" height="5" rx="1.500"/></svg>',
   moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
 };
@@ -496,8 +603,6 @@ function renderWork() {
   root.replaceChildren();
   const head = el("div", "workhead");
   head.append(el("h3", "", "Work"));
-  const fileAsk = el("button", "secondary", "Ask a file"); fileAsk.dataset.workFocus = "askfile"; fileAsk.disabled = !!S.busy; fileAsk.onclick = openFileAsk;
-  head.append(fileAsk);
   const linkAsk = el("button", "secondary", "Ask a link"); linkAsk.disabled = !!S.busy;
   linkAsk.onclick = async () => {
     const url = await askText("Paste a web address (https://) of a page or a PDF to read and ask about. Orbyn fetches the page itself; only the passages that match your question go to your model.");
@@ -508,14 +613,10 @@ function renderWork() {
     if (page) openFileAsk(page);
   };
   head.append(linkAsk);
-  const check = el("button", "secondary", "Check a document"); check.dataset.workFocus = "check"; check.disabled = !!S.busy; check.onclick = openCheck;
-  const reword = el("button", "secondary", "Rewrite"); reword.dataset.workFocus = "rewrite"; reword.disabled = !!S.busy; reword.onclick = openRewrite;
-  const tools = el("button", "secondary", "More tools"); tools.dataset.workFocus = "tools"; tools.disabled = !!S.busy; tools.onclick = openTools;
-  head.append(check, reword, tools); head.style.flexWrap = "wrap";
   const fresh = el("button", "pill go", "New task");
   fresh.dataset.workFocus = "newtask";
   fresh.onclick = () => { setTab("chat"); $("input").focus(); };
-  head.append(fresh); root.append(head);
+  head.append(fresh); root.append(head, shelf());
   root.append(todayCard());
   if ((S.runs || []).length) root.append(runsCard());
   // Nothing to show yet: Chat already says where to start, so no card here.
@@ -982,11 +1083,12 @@ function reportEl(text) {
   return box;
 }
 
-async function openTools() {
+async function openTools(key) {
   let tools; try { tools = (await api("tools_list")).tools; } catch (e) { return toast(e.message); }
-  const form = sheetForm("More tools", "Worksheets use only your numbers, on this computer. Nothing is saved.");
+  const form = sheetForm("Tools", "Worksheets use only your numbers, on this computer. Nothing is saved.");
   const pick = el("select"); pick.setAttribute("aria-label", "Tool");
   for (const t of tools) { const o = el("option", "", t.title); o.value = t.key; pick.append(o); }
+  if (key) pick.value = key;
   const about = el("p", "note"), inputs = el("div"), out = el("div", "mem");
   out.hidden = true; out.tabIndex = -1; out.setAttribute("role", "status");
   const row = el("div", "sheetrow");
@@ -996,7 +1098,7 @@ async function openTools() {
   let file = null, boxes = {};
   const show = () => {
     const t = tools.find((x) => x.key === pick.value);
-    about.textContent = t.about; inputs.replaceChildren(); out.hidden = true; boxes = {}; file = null;
+    $("sheetTitle").textContent = t.title; about.textContent = t.about; inputs.replaceChildren(); out.hidden = true; boxes = {}; file = null;
     for (const [name, title, start] of t.fields) {
       const label = el("label", "", title), box = el("input"); box.value = start; boxes[name] = box;
       box.onkeydown = (e) => { if (e.key === "Enter" && !imeEnter(e)) { e.preventDefault(); go.click(); } };
@@ -1023,7 +1125,7 @@ async function openTools() {
     } catch (e) { toast(e.message); }
     finally { go.disabled = false; go.textContent = "Work it out"; stop.hidden = true; poll(true); }
   };
-  row.append(close, stop, go); form.append(pick, about, inputs, out, row); show(); openSheet(); pick.focus();
+  row.append(close, stop, go); form.append(pick, about, inputs, out, row); openSheet(); show(); pick.focus();
 }
 
 let writingSample = "";  // until this window closes
@@ -1097,6 +1199,7 @@ function openFileAsk(offered) {
 
 function renderLive() {
   const busy = S.busy;
+  $("live").classList.toggle("listening", busy === "Listening" || busy === "Hearing the video");
   $("liveLabel").textContent = { "Hearing the video": "Listening to the video", Watching: "Watching you", Guiding: "Guiding you", Pointing: "Point at it", Listening: "Listening", Thinking: "Thinking", Researching: "Researching the web", Planning: "Drafting a plan" }[busy] || busy;
   const last = S.status.length ? S.status[S.status.length - 1] : "";
   const hint = { Pointing: "Hover the mouse over what you mean, then press Enter here.", Listening: "Press Enter to start, Enter again when you're done." }[busy];
@@ -1158,14 +1261,54 @@ function suggestEl(kind) {
   w.append(c); return w;
 }
 
+// Everything Orbyn can start, as desktop icons: on your screen, with your
+// papers, and with your numbers (one tool for each YC Winter 2027 request).
+const JOBS = [
+  ["screen", "point", "Point at it", "Hover over a control; Orbyn reads what it is", () => openPoint()],
+  ["screen", "book", "Follow a how-to", "Paste a help page or its steps; Orbyn shows you each one on screen", () => openHowTo()],
+  ["screen", "film", "Follow a video", "Play a tutorial; Orbyn listens and turns it into steps", () => openVideo()],
+  ["screen", "eye", "Watch me do it", "Do a task once; Orbyn remembers the clicks", () => openWatch()],
+  ["paper", "globe", "Research", "A cited answer from web sources", () => { setTab("chat"); setResearch(true); $("input").focus(); }],
+  ["paper", "file", "Ask a file", "Ask about a PDF, Word or text file", () => openFileAsk()],
+  ["paper", "tick", "Check a document", "Forms, permits and claims against your rules, with the words that prove it", () => openCheck()],
+  ["paper", "pair", "Compare papers", "Do the papers in one application agree?", () => openTools("compare")],
+  ["paper", "pen", "Rewrite", "A draft in your own voice", () => openRewrite()],
+  ["sums", "robot", "US-made parts", "How much of a parts list is US-made", () => openTools("us_content")],
+  ["sums", "truck", "Order plan", "When to order long-lead parts, and what is already late", () => openTools("supply")],
+  ["sums", "coins", "Machine loan", "What a robot or GPU cluster costs to finance", () => openTools("machine_loan")],
+  ["sums", "rocket", "Mission cost", "The launch price where a mission starts to pay", () => openTools("launch")],
+  ["sums", "sort", "Sort by example", "Teach Orbyn to sort things the way you do, on this computer", () => openTools("decide")],
+];
+function shelf() {
+  const grid = el("div", "shelf");
+  for (const [kind, icon, title, about, run] of JOBS) {
+    const b = el("button", "deskicon"); b.title = about; b.dataset.workFocus = "job-icon-" + title; b.disabled = !!S.busy;
+    const tile = el("span", kind); tile.setAttribute("aria-hidden", "true"); tile.append(iconEl(icon));
+    b.append(tile, document.createTextNode(title)); b.onclick = run; grid.append(b);
+  }
+  return grid;
+}
+
+function buddyEl() {
+  const orb = el("div", "orb buddy"); orb.setAttribute("aria-hidden", "true");
+  orb.append(el("i"), el("i")); return orb;
+}
+// The buddy looks where you point.
+addEventListener("pointermove", (e) => {
+  for (const orb of document.querySelectorAll(".buddy")) {
+    const r = orb.getBoundingClientRect(); if (!r.width) continue;
+    const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+    const far = Math.hypot(x, y) || 1, reach = r.width * 0.1 * Math.min(1, far / r.width);
+    orb.style.setProperty("--ex", (x / far * reach).toFixed(1)); orb.style.setProperty("--ey", (y / far * reach).toFixed(1));
+  }
+}, { passive: true });
+
 function emptyState() {
   const e = el("div", "empty");
-  e.append(el("div", "orb"));
-  e.firstChild.style.cssText = "width:42px;height:42px;margin:0 0 20px";
-  e.append(el("h2", "", "Start with what you want to do."), el("p", "", "Type a goal below, talk it through, or choose a way to begin."));
+  e.append(buddyEl(), el("h2", "", "What are we doing?"), el("p", "", "Ask for anything, or pick something below."));
   if (!welcomeSeen) {
     const card = el("div", "welcome"); card.setAttribute("role", "region"); card.setAttribute("aria-label", "Getting started");
-    card.append(el("b", "", "New to Orbyn?"), el("p", "", "Start with a goal. For model answers, check what is ready and choose an account in Settings (the gear) › Setup."));
+    card.append(el("b", "", "New to Orbyn?"), el("p", "", "Connect a model first: choose an account, or one that runs on this computer."));
     const row = el("div", "sheetrow");
     const setup = el("button", "pill go", "Check setup");
     setup.onclick = () => { finishWelcome(); brainView = "setup"; setTab("brain"); $("tab-brain").querySelector('[data-brain-view="setup"]').focus(); };
@@ -1173,16 +1316,7 @@ function emptyState() {
     dismiss.onclick = () => { finishWelcome(); renderChat(true); $("input").focus(); };
     row.append(setup, dismiss); card.append(row); e.append(card);
   }
-  const list = el("div", "starters");
-  const add = (icon, title, sub, fn) => {
-    const b = el("button", "starter"); b.append(iconEl(icon));
-    const d = el("div"); d.append(el("b", "", title), el("span", "", sub)); b.append(d);
-    b.onclick = fn; list.append(b);
-  };
-  add("point", "Point at something", "Hover over a control; Orbyn reads what it is", openPoint);
-  add("globe", "Research a question", "A cited answer from web sources", () => { setResearch(true); $("input").focus(); });
-  add("plan", "Make a plan", "Steps you can review, edit, then follow", () => { $("input").placeholder = "Describe your goal, then open Plan"; $("input").focus(); });
-  e.append(list);
+  e.append(shelf());
   return e;
 }
 
@@ -1829,7 +1963,7 @@ function resetSheet() {
   $("sheet").replaceChildren(); $("sheet").removeAttribute("aria-labelledby");
   if (sheetOpener) {
     const key = sheetOpener.dataset.workFocus;
-    const target = sheetOpener.isConnected ? sheetOpener : $("tab-work").querySelector('[data-work-focus="' + (key || "askfile") + '"]');
+    const target = sheetOpener.isConnected ? sheetOpener : $("tab-work").querySelector('[data-work-focus="' + (key || "job-icon-Ask a file") + '"]');
     sheetOpener = null; target?.focus();
   }
 }

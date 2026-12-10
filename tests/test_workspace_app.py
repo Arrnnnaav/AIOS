@@ -1317,7 +1317,7 @@ def test_chat_plan_and_brain_views_keep_a_clear_next_action(served):
             page = edge.new_page(viewport={"width": 500, "height": 800})
             page.goto(f"http://127.0.0.1:{port}/?t=secret-token#chat")
             page.get_by_role(
-                "heading", name="Start with what you want to do."
+                "heading", name="What are we doing?"
             ).wait_for()
             page.get_by_role("tab", name="Plan").click()
             page.get_by_role("button", name="Describe a goal").click()
