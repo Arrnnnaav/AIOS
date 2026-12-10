@@ -1931,7 +1931,7 @@ addEventListener("pagehide", () => {
 });
 document.addEventListener("keydown", (e) => {
   if (!S || !S.busy) { if (e.key === "Escape") closeSheet(); return; }
-  if (e.key === "Enter" && !$("ask").open && ["Hearing the video", "Watching", "Guiding", "Acting", "Pointing", "Listening"].includes(S.busy)) { e.preventDefault(); api("signal").catch(() => {}); }
+  if (e.key === "Enter" && !$("ask").open && ["Hearing the video", "Watching", "Guiding", "Acting", "Pointing", "Listening"].includes(S.busy)) { e.preventDefault(); if (!e.repeat) api("signal").catch(() => {}); }
   if (e.key === "Escape") api("stop").catch(() => {});
 });
 

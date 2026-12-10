@@ -81,6 +81,13 @@ def docx_text(data: bytes) -> str:
     read = 0
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as package:
+            # Word stores or deflates; other methods can unpack far more than
+            # asked for in one read.
+            if package.getinfo("word/document.xml").compress_type not in (
+                zipfile.ZIP_STORED,
+                zipfile.ZIP_DEFLATED,
+            ):
+                raise ValueError("compression")
             with package.open("word/document.xml") as part:
                 while chunk := part.read(16 * 1024):
                     read += len(chunk)

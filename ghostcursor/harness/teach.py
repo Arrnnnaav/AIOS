@@ -415,6 +415,7 @@ class ModelTeachSession:
 
     def _reask(self, reason: str) -> None:
         self.reasks += 1
+        self._question = None  # a risky control found again is asked about again
         self._request = self._acted_at = None
         if self.reasks > MAX_REASKS:
             self._stuck(reason)
@@ -496,6 +497,27 @@ class ModelTeachSession:
         kind = getattr(getattr(error, "kind", None), "value", type(error).__name__)
         self._block(f"needs you: the model is not available ({kind})")
 
+    #: How long a question must be on show before a press answers it: the
+    #: page draws it up to 0.15 s later, and a person has to read it.
+    CONFIRM_GAP_S = 1.0
+
+    def _answered(self, confirm: bool, question) -> bool:
+        """True when CONFIRM answers QUESTION (the plan, or one risky control)
+        and not something shown before it. A press on the tick the question
+        appears, or within CONFIRM_GAP_S of it, answers nothing and starts
+        the wait again, so a held or repeated Enter never approves what
+        nobody has read (live trial and review, 10 Dec)."""
+
+        now = self.clock()
+        if getattr(self, "_question", None) != question:
+            self._question, self._asked_since = question, now
+            return False
+        if now - self._asked_since < self.CONFIRM_GAP_S:
+            if confirm:
+                self._asked_since = now
+            return False
+        return confirm
+
     def tick(self, frame: ObservationFrame | None, *, confirm: bool = False) -> Display:
         if self.phase in (Phase.DONE, Phase.BLOCKED):
             return Display(self.phase, self.message)
@@ -527,10 +549,7 @@ class ModelTeachSession:
             if bad:  # before approval, not after earlier steps already acted
                 self._block(bad)
                 return Display(self.phase, self.message)
-            if not confirm or not getattr(self, "_plan_shown", False):
-                # A press before the plan was on show (the windows were still
-                # being read) approves nothing (live trial, 10 Dec).
-                self._plan_shown = True
+            if not self._answered(confirm, "plan"):
                 steps = "; ".join(  # with what each step types or presses
                     f"{n}. {s.describe() if hasattr(s, 'describe') else s.instruction}"
                     for n, s in enumerate(self.plan.steps, start=1)
@@ -598,7 +617,8 @@ class ModelTeachSession:
                         confirm = False  # a stale key press never counts
 
         if self.phase is Phase.CONFIRM_RISK:
-            if confirm:
+            risk = ("risk", self.step, self._chosen.runtime_id, self._chosen.name)
+            if self._answered(confirm, risk):
                 current = resolve(self._chosen, frame)
                 if current is None:
                     self._reask("the control moved or went away")
@@ -635,6 +655,7 @@ class ModelTeachSession:
                     self._chosen = self._target = current
                     self.phase = Phase.CONFIRM_RISK
                     self.message = self._instruction()
+                    self._answered(False, ("risk", self.step, current.runtime_id, current.name))
                     return Display(self.phase, self.message)
                 name = (current.name or "").casefold()
                 if any(d and d in name for d in self.deny):

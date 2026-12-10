@@ -3140,3 +3140,9 @@ from 1053b54. Still open:
   approved the Calculator, web, Word and Excel plans; a control folded into a
   collapsed ribbon group is not found; the scrub's linear-time test is close
   to its limit on a loaded PC.
+- 10 Dec, review of 7f5ebb8..9981e30: two BLOCKING, fixed (an answer needs its
+  question on show for a second; approval lines are never cut). Left: the
+  wake-up lookup has no time budget and runs before the still-bound check; a
+  frame is stamped after all its windows are read; the busy check in file_text
+  does not claim the slot; no test fails if Guide me's "not the menu again"
+  rule reaches Act.

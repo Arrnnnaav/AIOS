@@ -2875,7 +2875,10 @@ def test_the_approval_line_is_never_cut(tmp_path):
     app = App("cut", make_workspace=lambda: Workspace("cut", Gateway(), Brain(tmp_path / "b.sqlite"), root=tmp_path / "r"))
     try:
         steps = "; ".join(f"{n}. Step {n} [types \"{'x' * 60}\"]" for n in range(1, 21))
-        app.say("Approve to let Orbyn do: " + steps)
+        # As a run really says it: with the phase in front (review 10 Dec).
+        app.say("[confirm_risk] Step 1/1: Type [types \"" + "z" * 900 + "\"]")
+        assert app.status[-1].endswith("z\"]")
+        app.say("[approve] Approve to let Orbyn do: " + steps)
         app.say("y" * 1000)
         assert app.status[-2].endswith("20. Step 20 [types \"" + "x" * 60 + "\"]")
         assert len(app.status[-1]) == 300

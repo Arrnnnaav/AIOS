@@ -99,3 +99,13 @@ def no_real_audit_log(monkeypatch, tmp_path_factory):
 
     path = tmp_path_factory.mktemp("audit") / "audit.jsonl"
     monkeypatch.setattr(audit, "default_path", lambda: path)
+
+
+@pytest.fixture(autouse=True)
+def _answers_count_at_once(monkeypatch):
+    """Most session tests freeze the clock: an answer counts from the tick
+    after its question. test_harness_teach.py tests the real wait."""
+
+    from ghostcursor.harness.teach import ModelTeachSession
+
+    monkeypatch.setattr(ModelTeachSession, "CONFIRM_GAP_S", 0.0)

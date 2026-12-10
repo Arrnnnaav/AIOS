@@ -417,3 +417,11 @@ def test_a_file_is_not_read_beside_a_run(made):
     with pytest.raises(ValueError, match="busy"):
         app.handle("file_text", {"name": "a.txt", "data": base64.b64encode(b"hi").decode()})
     app.busy = ""
+
+
+def test_a_word_file_packed_another_way_is_refused():
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_BZIP2) as package:
+        package.writestr("word/document.xml", word("Hi"))
+    with pytest.raises(ValueError):
+        documents.text_of("a.docx", out.getvalue())

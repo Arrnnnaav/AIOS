@@ -12,6 +12,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from dataclasses import replace
+
 import pytest
 
 from ghostcursor.harness import (
@@ -575,17 +577,60 @@ def test_the_observer_wakes_each_window_before_reading_it(monkeypatch):
     assert order == [("wake", 7), ("read", 7)]
 
 
-def test_a_press_before_the_plan_is_shown_approves_nothing():
-    """Live, 10 Dec: Approve pressed while the windows were still being read
-    started the plan on the first look, before its steps were ever shown."""
+def _asking(controls, choices, monkeypatch, **kw):
+    """An Act session with the real wait and a clock the test moves."""
 
-    did = []
-    session, _ = _session(_plan(ExpectedChange.TITLE_CHANGES), [_choice("c1")])
-    session.act = lambda *a: did.append(a) or "did"
-    session.plan, session.phase = _plan(ExpectedChange.TITLE_CHANGES), Phase.APPROVE
+    monkeypatch.setattr(ModelTeachSession, "CONFIRM_GAP_S", 1.0)
+    did, now = [], [0.0]
+    session, _ = _session(_plan(ExpectedChange.CHOSEN_DISAPPEARS), choices)
+    session.act = lambda step, target: did.append(target.name) or "did"
+    session.plan, session.phase = _plan(ExpectedChange.CHOSEN_DISAPPEARS), Phase.APPROVE
+    session.clock = lambda: now[0]
+
+    def tick(at, confirm=False):
+        now[0] = at
+        frame = replace(_frame([_c(1, controls, "Button")], frame_id=int(at * 100) + 1), at=at)
+        return session.tick(frame, confirm=confirm)
+
+    return session, tick, did
+
+
+def test_a_press_before_the_plan_can_be_read_approves_nothing(monkeypatch):
+    """Live, 10 Dec: Approve pressed while the windows were still being read
+    started the plan; and a press 0.1 s after it appeared did too (review)."""
+
+    session, tick, did = _asking("Insert", [_choice("c1")], monkeypatch)
     assert session.tick(None, confirm=True).message == "observing"
-    first = session.tick(_frame([_c(1)]), confirm=True)
-    assert first.phase is Phase.APPROVE and "Approve to let Orbyn do" in first.message
-    assert not did
-    session.tick(_frame([_c(1)], frame_id=2), confirm=True)  # now it was shown
-    assert session.phase is not Phase.APPROVE
+    for n in range(40):  # Enter held or hammered: four seconds, every tick
+        shown = tick(n / 10, confirm=True)
+        assert shown.phase is Phase.APPROVE and "Approve to let Orbyn do" in shown.message
+    assert tick(4.8, confirm=True).phase is Phase.APPROVE  # 0.9 s after the last press
+    assert tick(5.0).phase is Phase.APPROVE
+    tick(5.9, confirm=True)  # read for a second, then pressed
+    assert session.phase is not Phase.APPROVE and did == ["Insert"]
+
+
+def test_a_risky_control_is_not_confirmed_by_the_press_that_approved_the_plan(monkeypatch):
+    session, tick, did = _asking("Delete row", [_choice("c1")], monkeypatch)
+    tick(0.0)
+    assert tick(2.0, confirm=True).phase is Phase.CONFIRM_RISK  # the plan approved
+    for at in (2.1, 2.2, 2.9, 3.8):
+        assert tick(at, confirm=True).phase is Phase.CONFIRM_RISK
+    assert did == []
+    tick(5.0, confirm=True)
+    assert did == ["Delete row"]
+
+
+def test_the_shipped_wait_is_a_second():
+    import ast
+    from pathlib import Path
+
+    import ghostcursor.harness.teach as teach
+
+    tree = ast.parse(Path(teach.__file__).read_text(encoding="utf-8"))
+    values = [
+        n.value.value
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "CONFIRM_GAP_S"
+    ]
+    assert values == [1.0]  # conftest sets it to 0 for the other tests

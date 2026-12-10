@@ -44,3 +44,16 @@ Found and fixed:
    longer count as held; every other key and mouse button still does.
 
 Mutations of these guards: 5 of 5 killed (session output).
+
+## Independent review of these fixes (9981e30), same day
+
+Two BLOCKING findings, both fixed after the trials above:
+1. The fix for fault 1 still let a second press, 0.1 s later, approve a plan
+   the page had not drawn. A press now counts only once the question has been
+   on show for a second, and an early press starts that second again. The
+   same holds for a risky step.
+2. A long approval line was cut at 300 characters, because the line a run
+   really sends starts with its phase. It is now shown whole.
+
+Mutations of these: 9 of 9 killed (session output). These last fixes were not
+re-reviewed, and the two trials were not repeated after them.

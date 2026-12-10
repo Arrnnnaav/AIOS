@@ -742,8 +742,10 @@ class App:
 
     def say(self, line: str) -> None:
         line = str(line)
-        # The whole plan is shown before approval (rule 2): never cut it.
-        self.status.append(line if line.startswith("Approve to let Orbyn do") else line[:300])
+        # What the person is asked to approve is shown whole (rule 2): the
+        # session's line starts with its phase, "[approve] ...".
+        whole = line.startswith(("[approve]", "[confirm_risk]", "Approve to let Orbyn do"))
+        self.status.append(line if whole else line[:300])
 
     def heard(self, text: str) -> None:
         """A spoken request ("Hey Bro ..." or the hotkey, D182): a message to
