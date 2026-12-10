@@ -150,10 +150,10 @@ class PlanStep:
 
     def effect(self) -> str:
         """What Act does beyond the click, in words, so the person approves
-        what will be typed or pressed, not only the step's wording (rule 2)."""
+        what will be typed or pressed, not only the step's wording (rule 2).
+        All of it: what is cut here would be typed without being seen."""
 
         shown = " ".join(self.text.replace("\r", "\n").split("\n"))
-        shown = shown if len(shown) <= 120 else shown[:119] + "\u2026"
         line_break = " (with a line break)" if "\n" in self.text or "\r" in self.text else ""
         return {
             "type": f'types "{shown}"{line_break}',

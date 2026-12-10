@@ -573,6 +573,7 @@ class ModelTeachSession:
             Phase.CONFIRM_RISK,
             Phase.SHOWING,
         ):  # its controls are off-screen: wait, never re-ask or act (rule 3)
+            self._question = None  # not on show meanwhile: its second starts again
             # ponytail: holds for any minimized bound window, even one the step
             # does not use; narrow to the step's window if multi-window needs it.
             apps = ", ".join(

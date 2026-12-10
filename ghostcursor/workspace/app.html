@@ -333,6 +333,7 @@ nav .count { color: var(--dim); }
 .msg.user .bubble { position: relative; background: var(--gloss-blue); border: 1px solid var(--edge-blue); color: #06101f; border-radius: 18px 18px 5px 18px; padding: 9px 14px; font-size: 15px; box-shadow: var(--shine); }
 .msg.assistant .body { font-size: 15px; }
 .msg.assistant .mini { width: 24px; height: 24px; }
+#liveStatus { max-height: 38vh; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
 #live { background: var(--surface); border: 1px solid var(--edge-amber); border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.1); }
 .wave { display: none; align-items: center; gap: 3px; height: 18px; }
 .listening .wave { display: flex; } .listening .pulse { display: none; }
@@ -1037,13 +1038,14 @@ function openCheck() {
       const reports = []; halted = false;
       out.replaceChildren(el("p", "note", "A draft for you to confirm, not a decision."));
       for (const [n, one] of files.entries()) {
-        if (halted) break;
+        // Stopped (ESC, Stop) or the window closed: nothing more is sent.
+        if (halted || !out.isConnected || !$("sheet").open) break;
         if (files.length > 1) { go.textContent = "Checking " + (n + 1) + " of " + files.length + "\u2026"; out.append(el("h4", "", one.name)); }
         out.hidden = false;
         let r;
         // One bad file never loses the others' results.
         try { r = await api("check_document", { name: one.name, material: await fileText(one), rules: rules.value }); }
-        catch (e) { if (files.length === 1) { out.hidden = true; throw e; } out.append(el("div", "note", "Not checked: " + e.message)); reports.push("# " + one.name + "\n\nNot checked: " + e.message + "\n"); continue; }
+        catch (e) { if (e.message === "Stopped.") { halted = true; out.append(el("div", "note", "Stopped.")); break; } if (files.length === 1) { out.hidden = true; throw e; } out.append(el("div", "note", "Not checked: " + e.message)); reports.push("# " + one.name + "\n\nNot checked: " + e.message + "\n"); continue; }
         reports.push(r.markdown);
         for (const f of r.findings) {
           const item = el("div"); item.style.marginTop = "10px";
@@ -2144,7 +2146,7 @@ addEventListener("pagehide", () => {
 });
 document.addEventListener("keydown", (e) => {
   if (!S || !S.busy) { if (e.key === "Escape") closeSheet(); return; }
-  if (e.key === "Enter" && !$("ask").open && ["Hearing the video", "Watching", "Guiding", "Acting", "Pointing", "Listening"].includes(S.busy)) { e.preventDefault(); if (!e.repeat) api("signal").catch(() => {}); }
+  if (e.key === "Enter" && !$("ask").open && !$("sheet").open && ["Hearing the video", "Watching", "Guiding", "Acting", "Pointing", "Listening"].includes(S.busy)) { e.preventDefault(); if (!e.repeat) api("signal").catch(() => {}); }
   if (e.key === "Escape") api("stop").catch(() => {});
 });
 

@@ -634,3 +634,27 @@ def test_the_shipped_wait_is_a_second():
         if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "CONFIRM_GAP_S"
     ]
     assert values == [1.0]  # conftest sets it to 0 for the other tests
+
+
+def test_the_approval_line_shows_everything_that_will_be_typed(monkeypatch):
+    """Review 11 Dec: the text was cut at 119 characters and all of it typed."""
+
+    text = "Dear all, " + "word " * 300 + "and the hidden end"
+    plan = TeachPlan((PlanStep("Type it", ExpectedChange.CHOSEN_STATE_CHANGES, "type", text),))
+    session, _ = _session(plan, [_choice("c1")])
+    session.act, session.plan, session.phase = (lambda *a: "did"), plan, Phase.APPROVE
+    shown = session.tick(_frame([_c(1)]))
+    assert shown.phase is Phase.APPROVE and text in shown.message
+    paste = PlanStep("Paste it", ExpectedChange.CHOSEN_STATE_CHANGES, "paste_text", text)
+    assert text in paste.describe()
+
+
+def test_a_risky_question_hidden_by_a_minimized_window_waits_again(monkeypatch):
+    session, tick, did = _asking("Delete row", [_choice("c1")], monkeypatch)
+    tick(0.0)
+    assert tick(2.0, confirm=True).phase is Phase.CONFIRM_RISK
+    hidden = replace(_frame([_c(1, "Delete row", "Button")], frame_id=900), at=2.1, minimized=("w1",))
+    session.clock = lambda: 2.1
+    assert "minimized" in session.tick(hidden).message
+    tick(9.0, confirm=True)  # back on show this very tick
+    assert did == []

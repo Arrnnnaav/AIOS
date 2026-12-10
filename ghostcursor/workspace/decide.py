@@ -41,7 +41,7 @@ def embed_here(
                 for m in client.get("/api/tags").raise_for_status().json()["models"]
             ]
             model = next(
-                (n for want in MODELS for n in installed if n.split(":")[0] == want),
+                (n for want in MODELS for n in installed if n.split(":")[0] == want and "cloud" not in n),
                 None,
             )
             if model is None:
@@ -60,7 +60,10 @@ def embed_here(
         raise ValueError(
             "the model on this computer did not answer: start Ollama"
         ) from exc
-    if len(out) != len(texts):
+    if len(out) != len(texts) or not all(
+        isinstance(v, list) and v and len(v) == len(out[0]) and all(isinstance(x, (int, float)) for x in v)
+        for v in out
+    ):
         raise ValueError("the model on this computer gave an incomplete answer")
     return out
 

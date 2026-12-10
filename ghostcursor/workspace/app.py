@@ -758,7 +758,9 @@ class App:
             self.voice_to(text)
             return
         if self.busy:
-            self.say(f"Heard you, but Orbyn is busy: {self.busy}")
+            # Never in place of a question still waiting for an answer.
+            if not (self.status and self.status[-1].startswith(("[approve]", "[confirm_risk]"))):
+                self.say(f"Heard you, but Orbyn is busy: {self.busy}")
             return
         self.say(f"Heard: {text}")
 

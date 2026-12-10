@@ -152,6 +152,8 @@ def compare(
             asked += 1
             plain = " ".join(part.casefold().split())
             for i, value in rows:
+                if re.search(r"\[[A-Za-z][A-Za-z_ ]*\d*\]", value):
+                    continue  # a hidden value: two different ones look alike
                 # Kept only if those words are in the document.
                 words = re.escape(" ".join(value.casefold().split()))
                 if same(value) and re.search(rf"(?<![\w.,]){words}(?!\w)", plain):

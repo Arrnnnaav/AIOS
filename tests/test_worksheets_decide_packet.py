@@ -306,3 +306,30 @@ def test_a_confident_vote_still_goes_to_a_person_when_the_self_test_fails():
     vectors = lambda texts, **_: [[math.cos(spot(t)), math.sin(spot(t))] for t in texts]
     out = decide.decide(rows, embed=vectors)
     assert "Do not rely on it" in out and "1 of 1 left" in out
+
+
+@pytest.mark.parametrize("mask", ["[PHONE_1]", "[token]", "Acct [SSN_2]", "[control tag removed]"])
+def test_hidden_values_are_never_said_to_agree(mask):
+    docs = [("a", f"Account {mask} here"), ("b", f"Account {mask} there")]
+    gateway = Gateway(found(("f1", mask)), found(("f1", mask)))
+    assert "| account | not found |" in packet.compare(gateway, docs, ("account",))
+
+
+def test_extreme_numbers_are_refused_plainly():
+    fields = {"price": "100", "down": "0", "rate": "0.00000000001", "years": "5", "revenue": "1", "running": "1"}
+    assert "$2 a month" in worksheets.run("machine_loan", fields)
+    with pytest.raises(ValueError, match="extreme"):
+        worksheets.run("supply", {"buffer": "100"}, "item,supplier,lead weeks,needed by,price\nA,B,999,0002-01-01,1\n")
+
+
+def test_a_cloud_model_or_a_broken_answer_is_not_used():
+    import httpx
+
+    def serve(name, vectors):
+        return httpx.MockTransport(
+            lambda r: httpx.Response(200, json={"models": [{"name": name}]} if r.url.path == "/api/tags" else {"embeddings": vectors})
+        )
+
+    for name, vectors in (("embeddinggemma:cloud", [[1.0]]), ("nomic-embed-text", [None]), ("nomic-embed-text", [[None]])):
+        with pytest.raises(ValueError):
+            decide.embed_here(["a"], transport=serve(name, vectors))

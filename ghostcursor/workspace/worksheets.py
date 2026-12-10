@@ -348,4 +348,7 @@ TOOLS = {
 def run(tool: str, fields: dict, text: str = "") -> str:
     if tool not in TOOLS:
         raise ValueError("no such worksheet")
-    return TOOLS[tool][4](fields if isinstance(fields, dict) else {}, str(text or ""))
+    try:
+        return TOOLS[tool][4](fields if isinstance(fields, dict) else {}, str(text or ""))
+    except ArithmeticError:  # a date or rate too extreme to work with
+        raise ValueError("those numbers are too extreme to work out") from None

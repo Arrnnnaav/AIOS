@@ -3146,3 +3146,10 @@ from 1053b54. Still open:
   frame is stamped after all its windows are read; the busy check in file_text
   does not claim the slot; no test fails if Guide me's "not the menu again"
   rule reaches Act.
+- 11 Dec, the Winter 2027 tools and the new look (docs/evidence/rfs-tools-2026-12-11.md).
+  Review of 508b6f9..b3c38c1: two BLOCKING, fixed -- stopping a check of many
+  files still sent the rest, and an approval showed only the first 119
+  characters of what would be typed. Its other points are fixed too, the
+  false "agree" on hidden numbers among them. Not re-reviewed. Left: the
+  bar at the top of the screen keeps its old look; a checked file too large
+  for one request is read only up to each tool's own limit.

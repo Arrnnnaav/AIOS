@@ -2991,3 +2991,66 @@ def test_replies_are_read_aloud_only_when_switched_on(tmp_path, monkeypatch):
         assert said == ["hello"]
     finally:
         app.close()
+
+
+def test_a_voice_request_never_hides_a_question(tmp_path):
+    app = App("ask", make_workspace=lambda: Workspace("ask", Gateway(), Brain(tmp_path / "b.sqlite"), root=tmp_path / "r"))
+    try:
+        app.busy = "Acting"
+        app.say("[approve] Approve to let Orbyn do: 1. Click Save")
+        app.heard("what time is it")
+        assert app.status[-1].startswith("[approve]")
+        app.busy = ""
+    finally:
+        app.close()
+
+
+@pytest.mark.interactive
+@pytest.mark.parametrize("how", ["Escape", "Stop", "Close"])
+def test_stopping_a_check_of_many_files_sends_no_more(served, tmp_path, monkeypatch, how):
+    """Review 11 Dec: ESC stopped one file and the rest still went out."""
+
+    playwright = pytest.importorskip("playwright.sync_api")
+    app, port = served
+    sent, stopped, real = [], threading.Event(), app.handle
+
+    def handle(action, body):
+        if action == "check_document":
+            sent.append(body["name"])
+            app.busy = "Checking a document"
+            stopped.wait(10)
+            app.busy = ""
+            raise ValueError("Stopped.")
+        if action == "stop":
+            stopped.set()
+        return real(action, body)
+
+    monkeypatch.setattr(app, "handle", handle)
+    files = []
+    for n in range(3):
+        files.append(str(tmp_path / f"f{n}.txt"))
+        (tmp_path / f"f{n}.txt").write_text("some words", encoding="utf-8")
+    with playwright.sync_playwright() as browser:
+        edge = browser.chromium.launch(executable_path=str(appmod.EDGE), headless=True)
+        try:
+            page = edge.new_page(viewport={"width": 640, "height": 860})
+            page.goto(f"http://127.0.0.1:{port}/?t=secret-token")
+            page.get_by_role("button", name="Check a document").first.click()
+            page.locator("#sheet input[type=file]").set_input_files(files)
+            page.locator("#sheet textarea").fill("It is signed")
+            page.get_by_role("button", name="Check", exact=True).click()
+            deadline = time.monotonic() + 8
+            while not sent and time.monotonic() < deadline:
+                page.wait_for_timeout(100)
+            page.wait_for_timeout(500)  # the page has seen that Orbyn is busy
+            if how == "Escape":
+                page.keyboard.press("Escape")
+            else:
+                page.locator("#sheet").get_by_role("button", name=how, exact=True).click()
+                if how == "Close":
+                    stopped.set()  # that file ends; the others must not start
+            page.wait_for_timeout(2000)
+            assert sent == ["f0.txt"]
+        finally:
+            stopped.set()
+            edge.close()
