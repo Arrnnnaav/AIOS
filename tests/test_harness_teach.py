@@ -654,7 +654,6 @@ def test_a_risky_question_hidden_by_a_minimized_window_waits_again(monkeypatch):
     tick(0.0)
     assert tick(2.0, confirm=True).phase is Phase.CONFIRM_RISK
     hidden = replace(_frame([_c(1, "Delete row", "Button")], frame_id=900), at=2.1, minimized=("w1",))
-    session.clock = lambda: 2.1
     assert "minimized" in session.tick(hidden).message
     tick(9.0, confirm=True)  # back on show this very tick
     assert did == []
