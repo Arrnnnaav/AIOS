@@ -41,6 +41,7 @@ def test_reject_does_nothing_when_no_pointer_or_while_acting():
         act=lambda step, target: "ok",
     )
     frame = _frame([_c(1, "Insert")])
+    acting.tick(frame)  # the plan is shown
     acting.tick(frame, confirm=True)  # approve
     assert acting.tick(frame).phase is Phase.SHOWING  # it has already acted
     assert acting.reject() is False  # too late to take back: Teach only

@@ -45,6 +45,11 @@ INPUT_SIGNATURE = 0x4E42524F
 #: paste_text's restore wait (PASTE_SETTLE_S) and restore run after perform() returns.
 MAX_HELD_WAIT_S = 0.1
 _VK_ESCAPE = 0x1B
+#: Browser, volume, media and launch-app keys (VK_BROWSER_BACK to
+#: VK_LAUNCH_APP2). They change no click or typed letter, and a keyboard may
+#: report one held for good (0xB7 on this PC, live 10 Dec), which made Act
+#: refuse forever.
+_MEDIA_KEYS = range(0xA6, 0xB8)
 _KEYUP, _UNICODE = 0x0002, 0x0004
 _MOVE, _LEFTDOWN, _LEFTUP = 0x0001, 0x0002, 0x0004
 _ABSOLUTE, _VIRTUALDESK = 0x8000, 0x4000
@@ -316,14 +321,15 @@ class UserBusy(PermissionError):
 
 def held_input() -> bool:
     """True while any key or mouse button is physically down (GetAsyncKeyState
-    high bit; toggle state such as Caps Lock is ignored). ESC is never read
+    high bit; toggle state such as Caps Lock is ignored, and so are media keys).
+    ESC is never read
     here: each read clears its "pressed since last call" bit, and the session's
     ESC poll needs that bit to catch a quick tap (review of 436d779)."""
 
     return any(
         _user32.GetAsyncKeyState(vk) & 0x8000
         for vk in range(1, 255)
-        if vk != _VK_ESCAPE
+        if vk != _VK_ESCAPE and vk not in _MEDIA_KEYS
     )
 
 

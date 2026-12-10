@@ -491,8 +491,16 @@ def test_do_it_for_me_still_stops_when_it_finds_no_control():
     assert session.completed == []
 
 
-@pytest.mark.parametrize("state, offered", [("expand=1", False), ("expand=3", True), ("", True)])
-def test_guide_me_never_points_again_at_the_menu_the_last_step_opened(state, offered):
+@pytest.mark.parametrize(
+    "kind, state, offered",
+    [
+        ("MenuItem", "expand=1", False),
+        ("MenuItem", "expand=3", True),
+        ("Button", "", True),
+        ("TabItem", "selected=1", False),  # Excel's View tab, live 10 Dec
+    ],
+)
+def test_guide_me_never_points_again_at_the_menu_the_last_step_opened(kind, state, offered):
     """Live, 10 Dec: after Paint's File opened, 3 of 4 times the next pointer
     was on File again. A plain button (a calculator digit) may repeat."""
 
@@ -507,7 +515,7 @@ def test_guide_me_never_points_again_at_the_menu_the_last_step_opened(state, off
     session, _ = _session(_plan(ExpectedChange.TITLE_CHANGES, ExpectedChange.TITLE_CHANGES), [])
     asks, plan = Asks(), _plan(ExpectedChange.TITLE_CHANGES, ExpectedChange.TITLE_CHANGES)
     session.gateway, session.plan, session.phase = asks, plan, Phase.CHOOSING
-    frame = lambda n: _frame([_c(1, "File", "MenuItem", state=state), _c(2, "Edit", rect=(70, 10, 120, 40))], frame_id=n)
+    frame = lambda n: _frame([_c(1, "File", kind, state=state), _c(2, "Edit", "Button", rect=(70, 10, 120, 40))], frame_id=n)
     assert session.tick(frame(1)).phase is Phase.SHOWING
     session.tick(frame(2), confirm=True)  # the person opened it
     assert asks.offered[0] == ("c1", "c2")
@@ -565,3 +573,19 @@ def test_the_observer_wakes_each_window_before_reading_it(monkeypatch):
     monkeypatch.setattr(teach_live, "still_bound", lambda b: False)  # end after one read
     teach_live.Observer((binding,)).run()
     assert order == [("wake", 7), ("read", 7)]
+
+
+def test_a_press_before_the_plan_is_shown_approves_nothing():
+    """Live, 10 Dec: Approve pressed while the windows were still being read
+    started the plan on the first look, before its steps were ever shown."""
+
+    did = []
+    session, _ = _session(_plan(ExpectedChange.TITLE_CHANGES), [_choice("c1")])
+    session.act = lambda *a: did.append(a) or "did"
+    session.plan, session.phase = _plan(ExpectedChange.TITLE_CHANGES), Phase.APPROVE
+    assert session.tick(None, confirm=True).message == "observing"
+    first = session.tick(_frame([_c(1)]), confirm=True)
+    assert first.phase is Phase.APPROVE and "Approve to let Orbyn do" in first.message
+    assert not did
+    session.tick(_frame([_c(1)], frame_id=2), confirm=True)  # now it was shown
+    assert session.phase is not Phase.APPROVE

@@ -374,7 +374,7 @@ class ModelTeachSession:
         # A control the person said was wrong for this step is never offered
         # again for it (ratings.py); with none left, the step needs them.
         rejected = getattr(self, "_rejected", set())
-        # Guide me never points again at the menu the step before opened: its
+        # Guide me never points again at the menu or tab the step before opened: its
         # items may not be read yet, or its item was just used and closed it.
         rejected = rejected | {getattr(self, "_opener", None)}
         ids = tuple(c.cid for c in frame.candidates if (c.window, c.runtime_id) not in rejected)
@@ -460,7 +460,9 @@ class ModelTeachSession:
         done = self._chosen
         self._opener = (
             (done.window, done.runtime_id)
-            if self.act is None and done is not None and _OPENS.search(done.state or "")
+            if self.act is None
+            and done is not None
+            and (done.control_type == "TabItem" or _OPENS.search(done.state or ""))
             else None
         )
         self.step += 1
@@ -525,7 +527,10 @@ class ModelTeachSession:
             if bad:  # before approval, not after earlier steps already acted
                 self._block(bad)
                 return Display(self.phase, self.message)
-            if not confirm:
+            if not confirm or not getattr(self, "_plan_shown", False):
+                # A press before the plan was on show (the windows were still
+                # being read) approves nothing (live trial, 10 Dec).
+                self._plan_shown = True
                 steps = "; ".join(  # with what each step types or presses
                     f"{n}. {s.describe() if hasattr(s, 'describe') else s.instruction}"
                     for n, s in enumerate(self.plan.steps, start=1)

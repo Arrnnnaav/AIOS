@@ -608,6 +608,7 @@ def test_a_busy_user_makes_teach_wait_a_tick_instead_of_blocking():
         "x", FakeGateway(plan, [_choice("c1")]), SyncSlot(), clock=lambda: 0.0, plan=plan, act=perform
     )
     frame = _frame([_c(1)])
+    session.tick(frame)  # the plan is shown
     shown = session.tick(frame, confirm=True)
     assert shown.phase is Phase.SHOWING and "waiting" in shown.message and done == []
     busy[0] = False
@@ -644,6 +645,7 @@ def test_a_key_that_stays_held_ends_the_session_with_a_reason():
         "x", FakeGateway(plan, [_choice("c1")]), SyncSlot(), clock=lambda: 0.0, plan=plan, act=perform
     )
     frame = _frame([_c(1)])
+    session.tick(frame)  # the plan is shown
     session.tick(frame, confirm=True)  # approve; the first try waits
     for _ in range(MAX_BUSY_TICKS - 1):
         assert session.tick(frame).phase is Phase.SHOWING
@@ -674,6 +676,7 @@ def test_the_held_key_count_starts_again_after_a_step_is_done():
         "x", FakeGateway(plan, [_choice("c1"), _choice("c1")]), SyncSlot(), clock=clock, plan=plan, act=perform
     )
     frame = _frame([_c(1)])
+    session.tick(frame)  # the plan is shown
     session.tick(frame, confirm=True)
     for _ in range(MAX_BUSY_TICKS):
         session.tick(frame)
@@ -1197,3 +1200,23 @@ def test_a_terminal_inside_an_editor_is_a_command_line(monkeypatch):
             _c(1, "Terminal 1, powershell", "Edit"), 9, "code.exe",
         )
     assert sent == []
+
+@pytest.mark.parametrize(
+    "vk, held",
+    [
+        (0xB7, False),  # "launch Calculator": read as held with nobody there
+        (0xA6, False),
+        (0xAD, False),  # volume mute
+        (0xA5, True),  # right Alt, just below the media keys
+        (0xBA, True),  # ; on a US keyboard, just above them
+        (0x01, True),  # the mouse button
+        (0x11, True),  # Ctrl
+        (0x41, True),
+    ],
+)
+def test_only_keys_that_could_change_a_click_or_typing_count_as_held(monkeypatch, vk, held):
+    from types import SimpleNamespace
+
+    fake = SimpleNamespace(GetAsyncKeyState=lambda k: 0x8000 if k == vk else 0)
+    monkeypatch.setattr(act, "_user32", fake)
+    assert REAL_HELD_INPUT() is held

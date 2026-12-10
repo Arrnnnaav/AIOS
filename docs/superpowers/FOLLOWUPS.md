@@ -3135,3 +3135,8 @@ from 1053b54. Still open:
   layout the app does not have; a web page wholly covered by another window is
   not read; once Guide me waits it does not look again on its own; a link step
   counted a new top-level window as its change.
+- 10 Dec, Office and Do it for me, live:
+  docs/evidence/live-act-and-office-2026-12-10.md. Left: the owner has not yet
+  approved the Calculator, web, Word and Excel plans; a control folded into a
+  collapsed ribbon group is not found; the scrub's linear-time test is close
+  to its limit on a loaded PC.
