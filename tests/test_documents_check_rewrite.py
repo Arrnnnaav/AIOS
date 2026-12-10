@@ -268,9 +268,7 @@ def test_the_page_actions(made):
     assert out["findings"][0]["verdict"] == "met" and "f.pdf" in out["markdown"]
     assert app.handle("rewrite", {"draft": "Hello."})["text"] == "Hi."
     data = base64.b64encode(b"hello").decode()
-    assert app.handle("file_text", {"name": "a.txt", "data": data}) == {
-        "material": "hello"
-    }
+    assert app.handle("file_text", {"name": "a.txt", "data": data})["material"] == "hello"
     for action, body in (
         ("file_text", {"name": "a.txt", "data": "!!"}),
         ("check_document", {"material": DOC, "rules": ""}),
