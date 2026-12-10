@@ -56,3 +56,4 @@ what happened. Use made-up documents, not real customer data.
     Write the letter. Check every reason against its quote.
 26. Set a date a few days away: the case shows under Today in Work.
 27. Delete the case: it is gone from the list.
+28. Take a phone photo of a printed page, add it to a case: its words are read.

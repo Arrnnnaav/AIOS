@@ -54,7 +54,7 @@ def read_text_file(path: str) -> tuple[str, str]:
 
     file = Path(path)
     try:
-        if file.suffix.lower() in (".pdf", ".docx"):
+        if file.suffix.lower() in (".pdf", ".docx", ".png", ".jpg", ".jpeg"):
             from ghostcursor.workspace import documents
 
             if not file.is_file() or file.stat().st_size > documents.MAX_BYTES:
@@ -1733,6 +1733,8 @@ class App:
                 return measures(brain, ws.root, _trace_path())
             finally:
                 brain.close()
+        if action in ("case_list", "case_open"):  # looking is fine while Orbyn works
+            return self._case(action, body)
         if self.busy:
             raise ValueError(f"busy: {self.busy}")
         if action == "chatgpt_sign_in":
@@ -2123,8 +2125,6 @@ class App:
             )
             return {"path": str(out), "examples": len(rows)}
         if action == "case_delete":
-            if self.busy:  # its papers may be on their way to the model
-                raise ValueError("Orbyn is busy; stop it first")
             store.delete(cid)
             return {}
         if action == "case_letter":

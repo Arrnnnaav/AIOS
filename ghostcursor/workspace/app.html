@@ -998,12 +998,12 @@ function workStage() {
 }
 
 // A chosen file's text: plain text here, PDF and Word read by Orbyn on this computer.
-const FILE_KINDS = ".txt,.md,.csv,.json,.py,.js,.ts,.yaml,.yml,.html,.css,.log,.pdf,.docx";
+const FILE_KINDS = ".txt,.md,.csv,.json,.py,.js,.ts,.yaml,.yml,.html,.css,.log,.pdf,.docx,.png,.jpg,.jpeg";
 async function fileText(file) { return (await fileRead(file)).material; }
 async function fileRead(file) {
   let material, signs = [];
-  if (/\.(pdf|docx)$/i.test(file.name)) {
-    if (file.size > 8 * 1024 * 1024) throw new Error("Choose a PDF or Word file under 8 MB.");
+  if (/\.(pdf|docx|png|jpe?g)$/i.test(file.name)) {
+    if (file.size > 8 * 1024 * 1024) throw new Error("Choose a file under 8 MB.");
     const url = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => fail(new Error("That file could not be read.")); r.readAsDataURL(file); });
     ({ material, signs } = await api("file_text", { name: file.name, data: url.slice(url.indexOf(",") + 1) }));
   } else {
@@ -1040,7 +1040,7 @@ function openCheck() {
   const form = sheetForm("Check a document", "Orbyn checks each document against your rules and quotes the words that show each answer. Anything it cannot show is left for you. The document's text may go to your model provider; nothing is saved.");
   const file = el("input"); file.type = "file"; file.accept = FILE_KINDS;
   file.multiple = true;
-  const label = el("label", "", "Documents (PDF, Word or text; up to 10)"); label.append(file);
+  const label = el("label", "", "Documents (PDF, Word, text or a scan; up to 10)"); label.append(file);
   const rules = el("textarea"); rules.rows = 5; rules.value = checkRules; rules.setAttribute("aria-label", "Rules, one per line");
   rules.placeholder = "One rule per line, for example:\nThe applicant has signed and dated the form\nProof of address is under three months old";
   const team = el("button", "secondary", "Use our reviewed facts"); team.title = "Fill the list with your Company Brain's reviewed facts, to edit down";
@@ -1197,8 +1197,10 @@ function openRewrite() {
 let casesList = null, caseOpen = null, caseLetter = null, caseAnswer = "";
 const CASE_ICON = { permit: "tick", benefits: "pair", claim: "pen", loan: "coins", order: "truck", other: "file" };
 const VERDICT = { met: "Met", not_met: "Not met", missing: "Missing", unclear: "Check yourself" };
+let casesLoading = false;
 async function loadCases() {
-  try { casesList = await api("case_list"); } catch (e) { return toast(e.message); }
+  casesLoading = true;
+  try { casesList = await api("case_list"); } catch (e) { return toast(e.message); } finally { casesLoading = false; }
   $("casesCount").textContent = casesList.cases.filter((c) => !c.closed).length || "";
   if (tab === "cases") renderCases();
 }
@@ -1321,7 +1323,7 @@ function renderCase(root) {
     root.append(card);
   }
   const file = el("input"); file.type = "file"; file.multiple = true; file.accept = FILE_KINDS; file.disabled = busy;
-  const label = el("label", "", "Add papers (PDF, Word or text). A paper with the same name replaces the old one. "); label.append(file);
+  const label = el("label", "", "Add papers (PDF, Word, text, or a scan or photo). A paper with the same name replaces the old one. "); label.append(file);
   file.onchange = async () => {
     for (const one of [...file.files]) {
       try { const r = await fileRead(one); const made = await api("case_add", { id: c.id, name: one.name, material: r.material, signs: r.signs }); if (caseOpen && caseOpen.id === c.id) { caseOpen = made.case; caseLetter = null; } }

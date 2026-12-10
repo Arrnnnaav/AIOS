@@ -152,6 +152,18 @@ def main(argv: list[str]) -> int:
                 {"name": "a.pdf", "data": base64.b64encode(blank.getvalue()).decode()},
             )
             check("opens a PDF", "no readable text" in str(read), f"{status} {read}")
+            from PIL import Image, ImageDraw, ImageFont
+
+            page, photo = Image.new("RGB", (900, 200), "white"), io.BytesIO()
+            ImageDraw.Draw(page).text((60, 60), "Corner Store", "black", ImageFont.truetype("arial.ttf", 48))
+            page.save(photo, "PNG")
+            status, read = call(
+                url, "file_text",
+                {"name": "a.png", "data": base64.b64encode(photo.getvalue()).decode()},
+            )
+            check("reads a scan", "Corner" in str(read.get("material")), f"{status} {read}")
+            status, made_case = call(url, "case_new", {"kind": "permit", "title": "smoke"})
+            check("starts a case", status == 200 and bool(made_case.get("case")), f"{status}")
             parts = {c["name"]: c["ready"] for c in doctor.get("checks", [])}
             check("browser control is bundled", parts.get("browser control") is True)
             print(f"[INFO] voice bundled: {parts.get('voice (Whisper)')}")

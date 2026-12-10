@@ -264,13 +264,13 @@ def test_signs_come_from_the_file_and_never_call_it_fake():
         CreationDate="D:20270101090000Z",
         ModDate="D:20270101090100Z",
     )
-    assert documents.signs("a.pdf", plain) == []
+    assert documents.signs("a.pdf", plain) == [documents.SCANNED]  # a blank page: no words in it
     edited = pdf(
         Creator="Adobe Photoshop 25",
         CreationDate="D:20270101090000Z",
         ModDate="D:20270105090000",
     )
-    said = documents.signs("A.PDF", edited)
+    said = documents.signs("A.PDF", edited)[1:]
     assert len(said) == 2 and "photoshop" in said[0] and "4 day(s)" in said[1]
     assert not any(w in " ".join(said).lower() for w in ("fake", "forged", "fraud"))
     assert (
@@ -486,10 +486,93 @@ def test_an_odd_file_never_breaks_the_list(store):
     assert not (store.root / f"{cid}.sealed.partial").exists()
 
 
-def test_a_case_is_not_deleted_under_a_running_check(made):  # noqa: F811
+def test_cases_can_be_looked_at_but_not_changed_while_orbyn_works(made):  # noqa: F811
     app = made(Gateway())
     cid = app.handle("case_new", {"kind": "other", "title": "x"})["case"]["id"]
     app.busy = "Checking a case"
-    with pytest.raises(ValueError, match="busy"):
-        app.handle("case_delete", {"id": cid})
+    assert app.handle("case_list", {})["cases"] and app.handle("case_open", {"id": cid})
+    for action in ("case_delete", "case_drop", "case_edit", "case_check"):
+        with pytest.raises(ValueError, match="busy"):
+            app.handle(action, {"id": cid})
     app.busy = ""
+
+
+def test_a_number_matches_with_or_without_its_comma(store):
+    cid = store.new("claim", "x")["id"]
+    store.add(cid, "a", "The bill was 1500 dollars in all.")
+    case = store.argue(cid, Gateway(reasons(("It cost $1,500.", "The bill was 1500 dollars"))))
+    assert len(case["points"]) == 1
+
+
+# --- scans and photos, read by Windows itself ----------------------------------
+
+
+def picture(*lines, kind="PNG", angle=1.0, size=(1240, 700)):
+    from PIL import Image, ImageDraw, ImageFont
+
+    im = Image.new("RGB", size, "white")
+    draw, font = ImageDraw.Draw(im), ImageFont.truetype("arial.ttf", 36)
+    for n, line in enumerate(lines):
+        draw.text((80, 60 + n * 60), line, fill=(30, 30, 30), font=font)
+    out = io.BytesIO()
+    im.rotate(angle, fillcolor="white").save(out, kind)
+    return out.getvalue()
+
+
+def windows_reads():
+    try:
+        return "Corner" in documents.read_pictures([picture("Corner Store")])[0]
+    except ValueError:
+        return False
+
+
+scans = pytest.mark.skipif(not windows_reads(), reason="Windows text reading is not set up here")
+
+
+@scans
+@pytest.mark.parametrize("name, kind", [("a.png", "PNG"), ("A.JPG", "JPEG"), ("scan.pdf", "PDF")])
+def test_a_scan_is_read_and_marked_for_a_second_look(name, kind):
+    data = picture("Gross pay: $820.50", "Employee: Sam Rivera", kind=kind)
+    text = documents.text_of(name, data)
+    assert "$820.50" in text and "Sam Rivera" in text
+    assert documents.SCANNED in documents.signs(name, data)
+
+
+@scans
+def test_every_page_is_read_in_order_and_nothing_is_left_behind(monkeypatch, tmp_path):
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    texts = documents.read_pictures([picture("First page"), picture(), picture("Third page")])
+    assert "First" in texts[0] and texts[1] == "" and "Third" in texts[2]
+    assert list(tmp_path.iterdir()) == []
+    with pytest.raises(ValueError, match="no words"):
+        documents.text_of("blank.png", picture())
+
+
+def test_a_bad_or_huge_picture_is_refused_before_windows_sees_it(monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("started"))
+    for data in (b"not a picture", b"", picture()[:200]):
+        with pytest.raises(ValueError, match="could not be read"):
+            documents.read_pictures([data])
+    monkeypatch.setattr(documents, "MAX_PIXELS", 1000)
+    with pytest.raises(ValueError, match="could not be read"):
+        documents.read_pictures([picture()])
+
+
+def test_windows_failing_is_said_plainly(monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    for code, out, says in ((3, b"", "language"), (1, b"", "could not read"), (0, b"junk", "could not read")):
+        monkeypatch.setattr(subprocess, "run", lambda *a, c=code, o=out, **k: SimpleNamespace(returncode=c, stdout=o))
+        with pytest.raises(ValueError, match=says):
+            documents.read_pictures([picture("x")])
+
+
+def test_a_pdf_with_words_is_never_read_as_a_scan(monkeypatch):
+    monkeypatch.setattr(documents, "pdf_text", lambda d, *a: "words")
+    monkeypatch.setattr(documents, "read_pictures", lambda *a: pytest.fail("read as a scan"))
+    assert documents.text_of("a.pdf", b"") == "words"

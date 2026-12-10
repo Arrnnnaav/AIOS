@@ -1,5 +1,5 @@
-"""The text of a file the person chose: plain text, PDF or Word (.docx), read
-on this computer. Forms, permits, policies and claims arrive as PDF and Word
+"""The text of a file the person chose: plain text, PDF, Word (.docx), or a
+scan or photo (PNG, JPEG), read on this computer. Forms, permits, policies and claims arrive as PDF and Word
 files, so every "choose a file" accepts them."""
 
 from __future__ import annotations
@@ -33,6 +33,126 @@ def pdf_text(data: bytes, limit: int = MAX_CHARS) -> str:
     if not text.strip():
         raise ValueError("that PDF has no readable text (scanned pages?)")
     return text
+
+
+MAX_SCANS, MAX_PIXELS = 10, 40_000_000
+#: Windows' own text reading (Windows.Media.Ocr), through the PowerShell every
+#: Windows has: on this computer, nothing sent, no package to install. One
+#: line of JSON out per picture; a picture it cannot read gives "".
+_READ_PICTURES = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType = WindowsRuntime]
+$as = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Wait-For($op, $type) { $t = $as.MakeGenericMethod($type).Invoke($null, @($op)); $null = $t.Wait(-1); $t.Result }
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if ($null -eq $engine) { exit 3 }
+$out = [Console]::OpenStandardOutput()
+foreach ($path in [IO.File]::ReadAllLines($env:ORBYN_PICTURES)) {
+    $text = ''
+    try {
+        $file = Wait-For ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
+        $stream = Wait-For ($file.OpenAsync('Read')) ([Windows.Storage.Streams.IRandomAccessStream])
+        $decoder = Wait-For ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+        $bitmap = Wait-For ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+        $read = Wait-For ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+        $text = ($read.Lines | ForEach-Object { $_.Text }) -join "`n"
+        $stream.Dispose()
+    } catch { }
+    $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Compress $text) + "`n")
+    $out.Write($bytes, 0, $bytes.Length)
+}
+"""
+
+
+def read_pictures(pictures: list[bytes], *, timeout_s: float = 60.0) -> list[str]:
+    """The text in each picture, read by Windows on this computer. The
+    pictures are in a temporary folder only while they are read."""
+
+    import base64
+    import json
+    import os
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    from PIL import Image, ImageOps
+
+    system = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    shell = system / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        paths = []
+        for n, data in enumerate(pictures[:MAX_SCANS]):
+            try:
+                with Image.open(io.BytesIO(data)) as picture:
+                    if picture.width * picture.height > MAX_PIXELS:
+                        raise ValueError("too large")
+                    upright = ImageOps.exif_transpose(picture).convert("RGB")
+            except Exception as exc:  # not a picture, damaged, or a bomb
+                raise ValueError("that picture could not be read") from exc
+            upright.thumbnail((2600, 2600))  # Windows refuses larger ones
+            path = Path(folder) / f"{n}.png"  # ours, so no metadata is carried
+            upright.save(path)
+            paths.append(str(path.resolve()))
+        listing = Path(folder) / "list.txt"
+        listing.write_text("\n".join(paths), encoding="utf-8")
+        command = base64.b64encode(_READ_PICTURES.encode("utf-16-le")).decode("ascii")
+        try:
+            done = subprocess.run(
+                [str(shell), "-NoProfile", "-NonInteractive", "-EncodedCommand", command],
+                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                timeout=timeout_s,
+                env={**os.environ, "ORBYN_PICTURES": str(listing)},
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            lines = [json.loads(x) for x in done.stdout.decode("utf-8").splitlines() if x.strip()]
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise ValueError("Windows could not read that scan") from exc
+    if done.returncode == 3:
+        raise ValueError("Windows has no text reading for your language (Settings, Language, add the language pack)")
+    if len(lines) != len(paths):
+        raise ValueError("Windows could not read that scan")
+    return [x if isinstance(x, str) else "" for x in lines]
+
+
+def scan_text(data: bytes) -> str:
+    """The text of a scanned PDF: the largest picture on each page, read."""
+
+    try:
+        from pypdf import PdfReader
+
+        sheets = PdfReader(io.BytesIO(data)).pages
+        pictures = []
+        for sheet in sheets[:MAX_SCANS]:
+            found = [p.data for p in sheet.images]
+            if found:
+                pictures.append(max(found, key=len))
+        pages = len(sheets)
+    except Exception as exc:
+        raise ValueError("that PDF could not be read") from exc
+    if not pictures:
+        raise ValueError("that PDF has no readable text")
+    text = "\n\n".join(read_pictures(pictures))
+    if pages > MAX_SCANS:
+        text += f"\n\n(Only the first {MAX_SCANS} of {pages} scanned pages were read.)"
+    return text
+
+
+def is_scan(name: str, data: bytes) -> bool:
+    """Was this file's text read from a picture?"""
+
+    kind = name.lower().rsplit(".", 1)[-1]
+    if kind in ("png", "jpg", "jpeg"):
+        return True
+    if kind != "pdf":
+        return False
+    try:
+        return not pdf_text(data).strip()
+    except ValueError as exc:
+        return "scanned" in str(exc)
 
 
 def docx_text(data: bytes) -> str:
@@ -112,16 +232,20 @@ def text_of(name: str, data: bytes) -> str:
         raise ValueError("choose a file under 8 MB")
     kind = name.lower().rsplit(".", 1)[-1]
     if kind == "pdf":
-        text = pdf_text(data)
+        text = scan_text(data) if is_scan(name, data) else pdf_text(data)
+    elif kind in ("png", "jpg", "jpeg"):
+        text = read_pictures([data])[0]
     elif kind == "docx":
         text = docx_text(data)
     else:
         try:
             text = data.decode("utf-8-sig")
         except UnicodeDecodeError:
-            raise ValueError("that file is not UTF-8 text, PDF or Word (.docx)") from None
+            raise ValueError("that file is not UTF-8 text, PDF, Word (.docx) or a picture") from None
         if not text.strip() or "\0" in text:
             raise ValueError("that file has no readable text")
+    if not text.strip():
+        raise ValueError("no words could be read in that picture")
     if len(text) > MAX_CHARS:
         raise ValueError("choose a file with under 100,000 characters of text")
     return text
@@ -135,6 +259,9 @@ _EDITORS = (
 )  # fmt: skip
 
 
+SCANNED = "Read from a picture: check names and numbers against the paper."
+
+
 def signs(name: str, data: bytes) -> list[str]:
     """What to look at before relying on a paper, from the file's own record
     of how it was made. Never a verdict: honest papers show these too, and a
@@ -143,9 +270,11 @@ def signs(name: str, data: bytes) -> list[str]:
     kind = name.lower().rsplit(".", 1)[-1]
     if kind == "docx":
         return ["A Word file: anyone can change it. Ask for the original if it matters."]
+    if kind in ("png", "jpg", "jpeg"):
+        return [SCANNED]
     if kind != "pdf":
         return ["Plain text: anyone can change it."] if kind == "txt" else []
-    out = []
+    out = [SCANNED] if is_scan(name, data) else []
     try:
         from pypdf import PdfReader
 
@@ -153,7 +282,7 @@ def signs(name: str, data: bytes) -> list[str]:
         maker = f"{(info and info.creator) or ''} {(info and info.producer) or ''}".casefold()
         made, changed = info and info.creation_date, info and info.modification_date
     except Exception:  # no record, or one that cannot be read
-        return []
+        return out
     if used := next((e for e in _EDITORS if e in maker), None):
         out.append(f"Saved by an editing program ({used}).")
     if made and changed:

@@ -3154,8 +3154,7 @@ from 1053b54. Still open:
   bar at the top of the screen keeps its old look; a checked file too large
   for one request is read only up to each tool's own limit.
 - 11 Dec, Cases (workspace/cases.py): the loop the companies behind YC's
-  Winter 2027 paperwork requests sell, once, for any papers. Left: scanned
-  papers have no text (no reading of pictures yet); a starting rule list is
+  Winter 2027 paperwork requests sell, once, for any papers. Left: a starting rule list is
   general and not any office's own; no link to an agency, payroll or ERP
   system; the person sends each letter themselves; two people cannot share a
   case.
@@ -3165,3 +3164,9 @@ from 1053b54. Still open:
   no letter from papers or rules that have changed, a file name is not
   evidence, numbers are compared whole. Not re-reviewed. Left: numbers
   written as words and a reason's wording are not checked, only its quote.
+  Correction: 046d36f's message says 8 of 8 mutants were killed; it was 6 of
+  8. One survivor was a missing test (added), the other a guard Orbyn already
+  had (removed).
+- 11 Dec, scans and photos (PNG, JPEG, scanned PDF) are read by Windows' own
+  text reading on this computer. Left: ten pages at most; handwriting is
+  poor; it reads the languages Windows has installed; not reviewed.

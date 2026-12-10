@@ -7,6 +7,7 @@
   them against your rules, compares them, writes the letter, watches the date
   and, when papers come back, shows what was fixed. You confirm or correct
   each finding. Papers are encrypted on this computer until you delete them.
+- Scans and photos of papers are read on this computer by Windows itself.
 - Monthly income from pay stubs; the order plan writes the supplier messages;
   PDFs changed after they were made are marked worth a look.
 - New look: a small desktop with glossy controls and an icon for every job;
