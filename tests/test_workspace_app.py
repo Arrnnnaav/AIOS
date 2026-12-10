@@ -3054,3 +3054,58 @@ def test_stopping_a_check_of_many_files_sends_no_more(served, tmp_path, monkeypa
         finally:
             stopped.set()
             edge.close()
+
+
+@pytest.mark.interactive
+@pytest.mark.parametrize("screen", ["Check a document", "Compare papers", "Ask a file"])
+@pytest.mark.parametrize("how", ["Escape", "Close"])
+def test_nothing_is_sent_when_stopped_while_a_file_is_read(served, tmp_path, monkeypatch, screen, how):
+    """Review 11 Dec: Stop during a PDF's reading was lost, and it was sent."""
+
+    playwright = pytest.importorskip("playwright.sync_api")
+    app, port = served
+    reading, go_on, sent, real = threading.Event(), threading.Event(), [], app.handle
+
+    def handle(action, body):
+        if action == "file_text":
+            reading.set()
+            go_on.wait(10)
+            return {"material": "some words", "signs": []}
+        if action in ("check_document", "tool_run", "ask_file"):
+            sent.append(action)
+            raise ValueError("no")
+        return real(action, body)
+
+    monkeypatch.setattr(app, "handle", handle)
+    files = []
+    for n in range(2):
+        files.append(str(tmp_path / f"f{n}.pdf"))
+        (tmp_path / f"f{n}.pdf").write_bytes(b"%PDF-")
+    with playwright.sync_playwright() as browser:
+        edge = browser.chromium.launch(executable_path=str(appmod.EDGE), headless=True)
+        try:
+            page = edge.new_page(viewport={"width": 640, "height": 860})
+            page.goto(f"http://127.0.0.1:{port}/?t=secret-token")
+            page.get_by_role("button", name=screen).first.click()
+            page.locator("#sheet input[type=file]").wait_for()
+            page.locator("#sheet input[type=file]").set_input_files(files if screen != "Ask a file" else files[0])
+            if screen != "Compare papers":
+                page.locator("#sheet textarea").fill("It is signed")
+            start = {"Check a document": "Check", "Compare papers": "Work it out", "Ask a file": "Ask file"}[screen]
+            page.locator("#sheet").get_by_role("button", name=start, exact=True).click()
+            deadline = time.monotonic() + 8
+            while not reading.is_set() and time.monotonic() < deadline:
+                page.wait_for_timeout(50)
+            assert reading.is_set()
+            if how == "Escape":
+                page.keyboard.press("Escape")
+            else:
+                page.locator("#sheet").get_by_role("button", name="Close", exact=True).click()
+            page.wait_for_timeout(300)
+            go_on.set()
+            page.wait_for_timeout(1500)
+            assert sent == []
+        finally:
+            go_on.set()
+            edge.close()
+

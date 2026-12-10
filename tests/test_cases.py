@@ -62,7 +62,7 @@ def test_the_papers_are_read_together_and_each_finding_says_where(store):
 def test_long_papers_are_read_in_parts_and_every_part_counts(store):
     cid = a_case(store, ("a", FORM + " word" * 9000), ("b", SLIP + " word" * 9000))
     parts = cases.together(store.load(cid)["docs"])
-    assert len(parts) == 2 and "Paper: b" in parts[1] and all(len(p) <= 50_000 for p in parts)
+    assert len(parts) == 2 and "Paper 2." in parts[1] and "Paper: " not in parts[1] and all(len(p) <= 50_000 for p in parts)
     down = ProviderError(FailureKind.TIMEOUT)
     with pytest.raises(ProviderError):
         store.check(cid, Gateway(*[down] * 60))
@@ -416,3 +416,80 @@ def test_decisions_saved_for_a_model_hide_private_details(made, tmp_path):  # no
     app.handle("case_decide", {"id": cid, "rule": rule, "verdict": "met"})
     text = open(app.handle("case_examples", {})["path"], encoding="utf-8").read()
     assert "jo@example.com" not in text and "whether it is signed" in text
+
+
+def test_a_removed_paper_leaves_the_findings_and_no_letter_is_written_from_it(store):
+    cid, _ = checked(store)
+    case = store.drop(cid, "slip.pdf")
+    assert "2,400" not in json.dumps(case) and cases.next_step(case) == "Check the new papers"
+    with pytest.raises(ValueError, match="check again"):
+        cases.letter(case, store.today())
+    case = store.check(cid, Gateway(FORM_SAYS))
+    assert "2 still missing" == cases.next_step(case) and cases.letter(case, store.today())
+    store.edit(cid, rules=RULES)  # the same rules change nothing
+    assert cases.letter(store.load(cid), store.today())
+    store.edit(cid, rules=RULES + "\nOne more")
+    with pytest.raises(ValueError, match="check again"):
+        cases.letter(store.load(cid), store.today())
+
+
+def test_work_on_papers_that_changed_meanwhile_is_not_kept(store):
+    cid = a_case(store, ("form.pdf", FORM), ("slip.pdf", SLIP))
+
+    class Meanwhile(Gateway):
+        def complete(self, *a, **kw):
+            store.add(cid, "new", "another paper")
+            return super().complete(*a, **kw)
+
+    for work, answer in (
+        (store.check, BOTH_SAY),
+        (store.compare, {"found": []}),
+        (store.argue, reasons()),
+    ):
+        with pytest.raises(ValueError, match="changed meanwhile"):
+            work(cid, Meanwhile(answer, answer, answer))
+    assert store.load(cid)["rounds"] == []
+
+
+def test_a_file_name_is_not_evidence(store):
+    cid = a_case(store, ("Application signed by Sam.pdf", "An empty form."))
+    case = store.check(cid, Gateway(answers(("met", "Application signed by Sam"), ("missing",), ("missing",))))
+    assert case["rounds"][-1]["findings"][0]["verdict"] == "unclear"
+
+
+def test_numbers_in_a_reason_are_compared_whole(store):
+    cid = store.new("claim", "x")["id"]
+    store.add(cid, "a", "Item 1 of 500 cost $1,200.50 in all.")
+    quote = "Item 1 of 500 cost"
+    case = store.argue(cid, Gateway(reasons(("It cost $1,500.", quote), ("It cost $1,200.50.", quote))))
+    assert [p["reason"] for p in case["points"]] == ["It cost $1,200.50."]
+
+
+def test_the_letter_says_when_something_is_hidden_or_unread(store):
+    case = store.new("claim", "x")
+    f = {"rule": "The member or policy number is given", "verdict": "met", "quote": "member [number]", "why": "", "doc": "a", "decided": "met"}
+    case["rounds"], case["part"] = [{"at": 1, "findings": [f]}], True
+    said = " ".join(cases.letter(case, store.today())["warnings"])
+    assert "Put the real one back" in said and "only their start" in said
+    f["quote"] = "member NW-1"
+    assert "real one" not in " ".join(cases.letter(case, store.today())["warnings"])
+
+
+def test_an_odd_file_never_breaks_the_list(store):
+    from ghostcursor.workspace.brain import _seal
+
+    cid = a_case(store)
+    (store.root / ("1" * 12 + ".sealed")).write_text(_seal('{"id": "x"}'), encoding="ascii")
+    (store.root / f"{cid}.sealed.partial").write_text("left over", encoding="ascii")
+    assert [c["id"] for c in store.all()] == [cid]
+    store.delete(cid)
+    assert not (store.root / f"{cid}.sealed.partial").exists()
+
+
+def test_a_case_is_not_deleted_under_a_running_check(made):  # noqa: F811
+    app = made(Gateway())
+    cid = app.handle("case_new", {"kind": "other", "title": "x"})["case"]["id"]
+    app.busy = "Checking a case"
+    with pytest.raises(ValueError, match="busy"):
+        app.handle("case_delete", {"id": cid})
+    app.busy = ""

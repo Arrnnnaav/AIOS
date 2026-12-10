@@ -1020,6 +1020,10 @@ function saveMarkdown(name, text) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Is the window this part belongs to still up? Asked again after every wait:
+// nothing is sent for a window the person has closed or stopped.
+const sheetUp = (part) => part.isConnected && $("sheet").open;
+
 // A long sheet's start: its title, what it does, and an empty form.
 function sheetForm(title, sub) {
   sheetOpener = document.activeElement;
@@ -1066,12 +1070,16 @@ function openCheck() {
       out.replaceChildren(el("p", "note", "A draft for you to confirm, not a decision."));
       for (const [n, one] of files.entries()) {
         // Stopped (ESC, Stop) or the window closed: nothing more is sent.
-        if (halted || !out.isConnected || !$("sheet").open) break;
+        if (halted || !sheetUp(out)) break;
         if (files.length > 1) { go.textContent = "Checking " + (n + 1) + " of " + files.length + "\u2026"; out.append(el("h4", "", one.name)); }
         out.hidden = false;
         let r;
         // One bad file never loses the others' results.
-        try { r = await api("check_document", { name: one.name, material: await fileText(one), rules: rules.value }); }
+        try {
+          const material = await fileText(one);
+          if (halted || !sheetUp(out)) break;  // stopped while the file was being read
+          r = await api("check_document", { name: one.name, material, rules: rules.value });
+        }
         catch (e) { if (e.message === "Stopped.") { halted = true; out.append(el("div", "note", "Stopped.")); break; } if (files.length === 1) { out.hidden = true; throw e; } out.append(el("div", "note", "Not checked: " + e.message)); reports.push("# " + one.name + "\n\nNot checked: " + e.message + "\n"); continue; }
         reports.push(r.markdown);
         for (const f of r.findings) {
@@ -1122,7 +1130,7 @@ async function openTools(key) {
   out.hidden = true; out.tabIndex = -1; out.setAttribute("role", "status");
   const row = el("div", "sheetrow");
   const close = el("button", "secondary", "Close"); close.onclick = closeSheet;
-  const stop = el("button", "secondary", "Stop"); stop.hidden = true; stop.onclick = () => api("stop").catch((e) => toast(e.message));
+  const stop = el("button", "secondary", "Stop"); stop.hidden = true; let halted = false; stop.onclick = () => { halted = true; api("stop").catch((e) => toast(e.message)); };
   const go = el("button", "pill go", "Work it out"); go.style.marginLeft = "auto";
   let file = null, boxes = {};
   const show = () => {
@@ -1143,11 +1151,13 @@ async function openTools(key) {
   go.onclick = async () => {
     const t = tools.find((x) => x.key === pick.value);
     if (file && !file.files.length) return toast("Choose a file.");
+    halted = false;
     go.disabled = true; go.textContent = "Working\u2026"; stop.hidden = false;
     try {
       const body = { key: t.key, fields: Object.fromEntries(Object.entries(boxes).map(([k, b]) => [k, b.value])) };
       if (t.files) { body.docs = []; for (const f of file.files) body.docs.push({ name: f.name, material: await fileText(f) }); }
       else if (file) body.material = await fileText(file.files[0]);
+      if (halted || !sheetUp(out)) return;
       const r = await api("tool_run", body);
       const save = el("button", "secondary", "Download report"); save.onclick = () => saveMarkdown("orbyn-" + t.key + ".md", r.markdown);
       out.replaceChildren(reportEl(r.markdown), save); out.hidden = false; out.focus();
@@ -1200,6 +1210,7 @@ async function openCase(id) {
 async function caseDo(action, body = {}) {
   const id = caseOpen.id;
   try {
+    setTimeout(() => poll(true), 120);  // the live bar and its Stop show at once
     const r = await api(action, { id, ...body });
     if (caseOpen && caseOpen.id === id) { caseOpen = r.case; if (action !== "case_edit") caseLetter = null; }
   } catch (e) { toast(e.message); }
@@ -1240,7 +1251,7 @@ function renderCases() {
   if (casesList.decided) {
     const row = el("div", "sheetrow");
     row.append(el("span", "note", "You agreed with Orbyn on " + casesList.agreed + " of " + casesList.decided + " findings you confirmed."));
-    const save = el("button", "secondary", "Save as training data"); save.style.marginLeft = "auto"; save.title = "Your decisions as a file for teaching or testing a model of your own, with private details hidden";
+    const save = el("button", "secondary", "Save as training data"); save.style.marginLeft = "auto"; save.title = "Your decisions as a file for teaching or testing a model of your own, with emails, long numbers and your private words hidden. Names and addresses may remain: read it before you share it";
     save.onclick = () => act("case_examples", {}, "").then((r) => r && toast("Saved " + r.path + " (" + r.examples + " examples)", true));
     row.append(save); root.append(row);
   }
@@ -1259,7 +1270,7 @@ function renderCase(root) {
   button("Compare papers", () => caseDo("case_compare"), false, c.docs.length < 2);
   button("Ask about it", async () => {
     const text = await askText("What do you want to know? Orbyn answers from this case's papers."); if (!text || !text.trim()) return;
-    try { caseAnswer = (await api("case_ask", { id: c.id, text })).answer; } catch (e) { toast(e.message); }
+    try { const said = (await api("case_ask", { id: c.id, text })).answer; if (caseOpen && caseOpen.id === c.id) caseAnswer = said; } catch (e) { toast(e.message); }
     await poll(true); renderCases();
   }, false, !c.docs.length);
   button("Write the letter", async () => {
@@ -1313,7 +1324,7 @@ function renderCase(root) {
   const label = el("label", "", "Add papers (PDF, Word or text). A paper with the same name replaces the old one. "); label.append(file);
   file.onchange = async () => {
     for (const one of [...file.files]) {
-      try { const r = await fileRead(one); caseOpen = (await api("case_add", { id: c.id, name: one.name, material: r.material, signs: r.signs })).case; }
+      try { const r = await fileRead(one); const made = await api("case_add", { id: c.id, name: one.name, material: r.material, signs: r.signs }); if (caseOpen && caseOpen.id === c.id) { caseOpen = made.case; caseLetter = null; } }
       catch (e) { toast(one.name + ": " + e.message); }
     }
     renderCases();
@@ -1330,7 +1341,7 @@ function renderCase(root) {
   const renew = el("input"); renew.type = "number"; renew.min = 0; renew.max = 120; renew.value = c.renew; field("Comes round again every (months, 0 for never)", renew, "renew");
   const row = el("div", "sheetrow");
   const done = el("button", "secondary", c.closed ? "Open again" : c.renew ? "Done until next time" : "Mark as done"); done.onclick = () => caseDo("case_close", { closed: !c.closed });
-  const remove = el("button", "secondary danger", "Delete case"); remove.style.marginLeft = "auto";
+  const remove = el("button", "secondary danger", "Delete case"); remove.disabled = busy; remove.style.marginLeft = "auto";
   remove.onclick = async () => {
     if (!(await askConfirm("Delete this case and its papers from Orbyn? Your own files stay where they are.", "Delete"))) return;
     try { await api("case_delete", { id: c.id }); } catch (e) { return toast(e.message); }
@@ -1372,6 +1383,7 @@ function openFileAsk(offered) {
     ask.disabled = true; ask.textContent = "Asking…";
     try {
       const material = offered ? offered.material : await fileText(selected);
+      if (!sheetUp(answer)) return;
       const result = await api("ask_file", { text, material });
       answer.hidden = false; answer.textContent = result.answer;
       form.querySelector("details.sent")?.remove(); answer.after(sentDetails(result.sent, material.length)); answer.focus();
@@ -2331,7 +2343,11 @@ addEventListener("pagehide", () => {
   if (S && S.busy && !S.background_id && !backgroundStarting) fetch("/api/stop", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-Orbyn-Token": TOKEN }, body: "{}" });
 });
 document.addEventListener("keydown", (e) => {
-  if (!S || !S.busy) { if (e.key === "Escape") closeSheet(); return; }
+  if (!S || !S.busy) {
+    // Stop too: a run may have begun since the page last looked.
+    if (e.key === "Escape") { closeSheet(); api("stop").catch(() => {}); }
+    return;
+  }
   if (e.key === "Enter" && !$("ask").open && !$("sheet").open && ["Hearing the video", "Watching", "Guiding", "Acting", "Pointing", "Listening"].includes(S.busy)) { e.preventDefault(); if (!e.repeat) api("signal").catch(() => {}); }
   if (e.key === "Escape") api("stop").catch(() => {});
 });

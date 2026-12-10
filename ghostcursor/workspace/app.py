@@ -2123,6 +2123,8 @@ class App:
             )
             return {"path": str(out), "examples": len(rows)}
         if action == "case_delete":
+            if self.busy:  # its papers may be on their way to the model
+                raise ValueError("Orbyn is busy; stop it first")
             store.delete(cid)
             return {}
         if action == "case_letter":

@@ -3159,3 +3159,9 @@ from 1053b54. Still open:
   general and not any office's own; no link to an agency, payroll or ERP
   system; the person sends each letter themselves; two people cannot share a
   case.
+  Review of b3c38c1..379bd5e: one BLOCKING, fixed -- Stop pressed while a
+  file was being read was lost and the file was sent (three windows had it).
+  Its other points are fixed too: a removed paper's words leave the case,
+  no letter from papers or rules that have changed, a file name is not
+  evidence, numbers are compared whole. Not re-reviewed. Left: numbers
+  written as words and a reason's wording are not checked, only its quote.

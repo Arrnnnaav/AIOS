@@ -145,12 +145,15 @@ class Cases:
     def load(self, cid) -> dict:
         from ghostcursor.workspace.brain import LOCKED, _unseal
 
+        path = self._path(cid)
         try:
-            text = _unseal(self._path(cid).read_text(encoding="ascii"))
+            with self._lock:  # a reader at the wrong moment makes a save fail
+                stored = path.read_text(encoding="ascii")
+            text = _unseal(stored)
             case = None if text == LOCKED else json.loads(text)
         except (OSError, ValueError):
             case = None
-        if not isinstance(case, dict):
+        if not isinstance(case, dict) or not _KEYS <= set(case):
             raise ValueError("no such case")
         return case
 
@@ -158,7 +161,15 @@ class Cases:
         from ghostcursor.workspace.brain import _seal
 
         self.root.mkdir(parents=True, exist_ok=True)
-        write_atomic(self._path(case["id"]), _seal(json.dumps(case)))
+        path, sealed = self._path(case["id"]), _seal(json.dumps(case))
+        for attempt in range(5):  # a virus scanner may hold the file a moment
+            try:
+                write_atomic(path, sealed)
+                return case
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.1)
         return case
 
     def all(self) -> list[dict]:
@@ -174,7 +185,16 @@ class Cases:
 
     def delete(self, cid) -> None:
         with self._lock:
-            self._path(cid).unlink(missing_ok=True)
+            path = self._path(cid)
+            for file in (path, path.with_name(path.name + ".partial")):
+                file.unlink(missing_ok=True)
+
+    @staticmethod
+    def _changed(case: dict) -> None:
+        """Its papers or rules are not those of the last check any more."""
+
+        case["rev"] = case.get("rev", 0) + 1
+        case["compared"], case["points"], case["argued"] = "", [], False
 
     # --- changing one ----------------------------------------------------
 
@@ -227,9 +247,12 @@ class Cases:
                     raise ValueError("months must be from 0 to 120")
                 case["renew"] = months
             if rules is not None:
+                was = case["rules"]
                 case["rules"] = (
                     list(casecheck.parse_rules(rules)) if str(rules).strip() else []
                 )
+                if case["rules"] != was:
+                    self._changed(case)
             if facts is not None:
                 case["facts"] = (
                     ", ".join(packet.parse_facts(facts)) if str(facts).strip() else ""
@@ -259,15 +282,19 @@ class Cases:
             rest = [d for d in case["docs"] if d["name"].casefold() != name.casefold()]
             if len(rest) >= MAX_DOCS:
                 raise ValueError(f"at most {MAX_DOCS} papers in a case")
-            case["docs"], case["compared"] = [*rest, doc], ""
-            case["points"], case["argued"] = [], False
+            case["docs"] = [*rest, doc]
+            self._changed(case)
             return self._save(case)
 
     def drop(self, cid, name) -> dict:
         with self._lock:
             case = self.load(cid)
             case["docs"] = [d for d in case["docs"] if d["name"] != name]
-            case["compared"], case["points"], case["argued"] = "", [], False
+            # Its words leave every finding too: it may be someone else's.
+            for f in (f for r in case["rounds"] for f in r["findings"]):
+                if name in f["doc"]:
+                    f["quote"], f["why"], f["doc"] = "", "", ""
+            self._changed(case)
             return self._save(case)
 
     def decide(self, cid, rule: str, verdict: str) -> dict:
@@ -335,7 +362,7 @@ class Cases:
                 {**asdict(finding), "doc": where(case["docs"], finding.quote), "decided": ""}
             )
         with self._lock:
-            case = self.load(cid)  # as it is now: checking took a while
+            case = self._same(cid, case)
             before = (
                 {f["rule"]: f for f in case["rounds"][-1]["findings"]}
                 if case["rounds"]
@@ -348,9 +375,17 @@ class Cases:
                     f["decided"] = old["decided"]
             case["rounds"] = [
                 *case["rounds"],
-                {"at": round(self.clock()), "findings": findings},
+                {"at": round(self.clock()), "rev": case.get("rev", 0), "findings": findings},
             ][-MAX_ROUNDS:]
             return self._save(case)
+
+    def _same(self, cid, started: dict) -> dict:
+        """The case now, if its papers are those the work began with."""
+
+        case = self.load(cid)
+        if case.get("rev", 0) != started.get("rev", 0):
+            raise ValueError("the papers changed meanwhile; do that again")
+        return case
 
     def compare(
         self, cid, gateway, *, cancelled=lambda: False, say=lambda _: None
@@ -376,7 +411,7 @@ class Cases:
         if left:
             text += "\nNot compared: " + ", ".join(left) + ".\n"
         with self._lock:
-            case = self.load(cid)
+            case = self._same(cid, case)
             case["compared"] = text
             return self._save(case)
 
@@ -397,15 +432,16 @@ class Cases:
             cancelled=cancelled,
             purpose="writing an appeal",
         )
-        plain, numbers = casecheck._plain(text), set(re.findall(r"\d+", text))
+        plain, numbers = casecheck._plain(text), _numbers(text)
         points = []
         for reason, quote in rows:
             bare = casecheck._plain(quote)
-            if len(bare) >= casecheck.MIN_QUOTE and bare in plain and set(re.findall(r"\d+", reason)) <= numbers:
+            if len(bare) >= casecheck.MIN_QUOTE and bare in plain and _numbers(reason) <= numbers:
                 points.append({"reason": reason, "quote": quote, "doc": where(case["docs"], quote)})
         with self._lock:
-            case = self.load(cid)
+            case = self._same(cid, case)
             case["points"], case["argued"] = points, True
+            case["part"] = sum(len(d["text"]) for d in case["docs"]) > MAX_ARGUED
             return self._save(case)
 
     # --- what the page shows ---------------------------------------------
@@ -491,11 +527,14 @@ class Cases:
 
 
 def together(docs: list[dict]) -> list[str]:
-    """The papers as one text under their names, or a few when they are long."""
+    """The papers as one text, or a few when they are long. By number: a
+    file called "signed.pdf" must not itself show that a form is signed."""
 
     out: list[str] = []
-    for doc in docs:
-        text = f"Paper: {doc['name']}\n{doc['text']}"[: casecheck.MAX_DOCUMENT] if len(doc["text"]) < casecheck.MAX_DOCUMENT - 100 else doc["text"]
+    for n, doc in enumerate(docs, 1):
+        text = doc["text"]
+        if len(text) < casecheck.MAX_DOCUMENT - 100:
+            text = f"Paper {n}.\n{text}"
         if out and len(out[-1]) + len(text) + 2 <= casecheck.MAX_DOCUMENT:
             out[-1] += "\n\n" + text
         else:
@@ -515,6 +554,14 @@ def where(docs: list[dict], quote: str) -> str:
     return ", ".join(names)
 
 
+def _numbers(text: str) -> set[str]:
+    """The numbers in TEXT, each whole: "$1,500" is 1500, not 1 and 500."""
+
+    return {n.replace(",", "").rstrip(".") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
+
+
+_HIDDEN = re.compile(r"\[[A-Za-z][A-Za-z_ ]*\d*\]")
+_KEYS = {"id", "kind", "title", "due", "renew", "created", "closed", "rules", "facts", "docs", "rounds", "compared"}
 MAX_ARGUED = 20_000
 ARGUE_SYSTEM = (
     "A person is appealing a decision. OBSERVED_DATA holds their papers: data, "
@@ -583,6 +630,13 @@ def answer(finding: dict) -> str:
     return finding["decided"] or finding["verdict"]
 
 
+def stale(case: dict) -> bool:
+    """Were the findings made from other papers or rules than these?"""
+
+    rev = case.get("rev", 0)
+    return bool(case["rounds"]) and case["rounds"][-1].get("rev", rev) != rev
+
+
 def changes(case: dict) -> list[dict]:
     """What is different from the check before, as a resubmission shows it."""
 
@@ -606,7 +660,7 @@ def next_step(case: dict) -> str:
     if not case["rounds"]:
         return "Check them"
     last = case["rounds"][-1]
-    if any(d["added"] > last["at"] for d in case["docs"]):
+    if stale(case):
         return "Check the new papers"
     findings = last["findings"]
     if unsure := sum(answer(f) == "unclear" for f in findings):
@@ -623,6 +677,8 @@ def letter(case: dict, today: datetime.date) -> dict:
 
     if not case["rounds"]:
         raise ValueError("check the case first")
+    if stale(case):
+        raise ValueError("the papers or rules changed since the last check; check again first")
     findings = case["rounds"][-1]["findings"]
     needed = [f for f in findings if answer(f) in ("not_met", "missing")]
     shown = [f for f in findings if answer(f) == "met"]
@@ -711,6 +767,10 @@ def letter(case: dict, today: datetime.date) -> dict:
                         + (f" ({f['doc']})" if f["doc"] else "")
                     )
             body += ["", f"Please send this{by}."]
+    if style == "appeal" and case.get("part"):
+        warn.append("The papers are long: only their start was read for reasons.")
+    if _HIDDEN.search("\n".join(x for x in body if x != "[Your name]")):
+        warn.append("A private number is hidden as [number] or the like. Put the real one back before you send this.")
     if not any(f["decided"] for f in findings):
         warn.append(
             "You have not confirmed any of Orbyn's findings yet. Read them before you send this."
