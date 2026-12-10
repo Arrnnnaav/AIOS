@@ -109,6 +109,8 @@ ACTIVITY_LABELS = frozenset(
         "Checking a document",
         "Rewriting",
         "Testing a model",
+        "Comparing documents",
+        "Deciding",
         "Counting",
         "Work",
     }
@@ -1567,7 +1569,7 @@ class App:
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(md, encoding="utf-8", newline="\n")
             return {"path": str(out)}
-        if action in ("skills_export", "evals_export"):
+        if action in ("skills_export", "evals_export", "training_export"):
             # Files meant to be handed to another agent or a model team
             # (YC S26 "Company Brain", W27 "Own Your Intelligence"): what
             # is reviewed and not private, always scrubbed, private words too.
@@ -1585,6 +1587,27 @@ class App:
                         (hide(name.replace("-", " ")), [hide(s.instruction) for s in plan.steps])
                     )
             self.downloads.mkdir(parents=True, exist_ok=True)
+            if action == "training_export":  # the same workflows, to teach a model
+                if not flows:
+                    raise ValueError("save a workflow first; each one becomes an example")
+                out = _fresh(self.downloads, f"{ws.kb_scope}.orbyn-training", ".jsonl")
+                lines = [
+                    json.dumps(
+                        {
+                            "messages": [
+                                {"role": "user", "content": f"How do I {name}?"},
+                                {
+                                    "role": "assistant",
+                                    "content": "\n".join(f"{n}. {s}" for n, s in enumerate(steps, 1)),
+                                },
+                            ]
+                        },
+                        ensure_ascii=False,
+                    )
+                    for name, steps in flows
+                ]
+                out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+                return {"path": str(out), "examples": len(flows)}
             if action == "evals_export":
                 if not flows:
                     raise ValueError("save a workflow first; each one becomes a test case")
@@ -1792,6 +1815,65 @@ class App:
             except (binascii.Error, ValueError):
                 raise ValueError("that file could not be read") from None
             return {"material": documents.text_of(str(body.get("name", "")), data)}
+        if action == "tools_list":  # the Work tab's More tools
+            from ghostcursor.workspace import decide, worksheets
+
+            rows = [
+                {"key": key, "title": title, "about": about, "fields": fields, "example": example}
+                for key, (title, about, fields, example, _) in worksheets.TOOLS.items()
+            ]
+            rows += [
+                {
+                    "key": "compare",
+                    "title": "Compare documents",
+                    "about": "Government Benefits: do the papers in one application agree? Choose 2 to 6. "
+                    "Their text may go to your model provider; private numbers are hidden and not compared.",
+                    "fields": [["facts", "Facts to compare", "name, address, monthly income"]],
+                    "example": "",
+                    "files": True,
+                },
+                {
+                    "key": "decide",
+                    "title": "Decide from examples",
+                    "about": "Vertical models: sort new items the way you sorted old ones, on this computer (Ollama). "
+                    "Rows with a label teach it; rows without one are decided.",
+                    "fields": [],
+                    "example": decide.EXAMPLE,
+                },
+            ]
+            return {"tools": rows}
+        if action == "tool_run":
+            from ghostcursor.workspace import decide, packet, worksheets
+
+            key, material = str(body.get("key", "")), body.get("material")
+            material = material if isinstance(material, str) else ""
+            fields = body.get("fields") if isinstance(body.get("fields"), dict) else {}
+            if key == "decide":
+                return {
+                    "markdown": self.run(
+                        "Deciding", lambda: decide.decide(material, cancelled=self.stop.is_set)
+                    )
+                }
+            if key == "compare":
+                docs = body.get("docs") if isinstance(body.get("docs"), list) else []
+                if not all(
+                    isinstance(d, dict) and isinstance(d.get("material"), str) and "\0" not in d["material"]
+                    for d in docs
+                ):
+                    raise ValueError("choose documents with text in them")
+                pairs = [(str(d.get("name", ""))[:80], d["material"]) for d in docs]
+                facts = packet.parse_facts(str(fields.get("facts", "")))
+                return {
+                    "markdown": self.run(
+                        "Comparing documents",
+                        lambda: self._answered(
+                            lambda: packet.compare(
+                                ws.gateway, pairs, facts, cancelled=self.stop.is_set, say=self.say
+                            )
+                        ),
+                    )
+                }
+            return {"markdown": worksheets.run(key, fields, material)}
         if action == "check_rules":  # the team's reviewed rules, to start a checklist
             if ws.knowledge is None:
                 raise ValueError("no Company Brain")

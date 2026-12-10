@@ -510,7 +510,8 @@ function renderWork() {
   head.append(linkAsk);
   const check = el("button", "secondary", "Check a document"); check.dataset.workFocus = "check"; check.disabled = !!S.busy; check.onclick = openCheck;
   const reword = el("button", "secondary", "Rewrite"); reword.dataset.workFocus = "rewrite"; reword.disabled = !!S.busy; reword.onclick = openRewrite;
-  head.append(check, reword); head.style.flexWrap = "wrap";
+  const tools = el("button", "secondary", "More tools"); tools.dataset.workFocus = "tools"; tools.disabled = !!S.busy; tools.onclick = openTools;
+  head.append(check, reword, tools); head.style.flexWrap = "wrap";
   const fresh = el("button", "pill go", "New task");
   fresh.dataset.workFocus = "newtask";
   fresh.onclick = () => { setTab("chat"); $("input").focus(); };
@@ -903,9 +904,10 @@ function sheetForm(title, sub) {
 // Permits, benefits, claims: a document against a checklist (a draft to confirm).
 let checkRules = "";  // this session's checklist, so the next document starts with it
 function openCheck() {
-  const form = sheetForm("Check a document", "Orbyn checks one document against your rules and quotes the words that show each answer. Anything it cannot show is left for you. The document's text may go to your model provider; nothing is saved.");
+  const form = sheetForm("Check a document", "Orbyn checks each document against your rules and quotes the words that show each answer. Anything it cannot show is left for you. The document's text may go to your model provider; nothing is saved.");
   const file = el("input"); file.type = "file"; file.accept = FILE_KINDS;
-  const label = el("label", "", "Document (PDF, Word or text)"); label.append(file);
+  file.multiple = true;
+  const label = el("label", "", "Documents (PDF, Word or text; up to 10)"); label.append(file);
   const rules = el("textarea"); rules.rows = 5; rules.value = checkRules; rules.setAttribute("aria-label", "Rules, one per line");
   rules.placeholder = "One rule per line, for example:\nThe applicant has signed and dated the form\nProof of address is under three months old";
   const team = el("button", "secondary", "Use our reviewed facts"); team.title = "Fill the list with your Company Brain's reviewed facts, to edit down";
@@ -920,7 +922,7 @@ function openCheck() {
   const out = el("div", "mem"); out.hidden = true; out.tabIndex = -1; out.setAttribute("role", "status");
   const row = el("div", "sheetrow");
   const close = el("button", "secondary", "Close"); close.onclick = closeSheet;
-  const stop = el("button", "secondary", "Stop"); stop.hidden = true; stop.onclick = () => api("stop").catch((e) => toast(e.message));
+  const stop = el("button", "secondary", "Stop"); stop.hidden = true; let halted = false; stop.onclick = () => { halted = true; api("stop").catch((e) => toast(e.message)); };
   const go = el("button", "pill go", "Check"); go.style.marginLeft = "auto";
   go.onclick = async () => {
     checkRules = rules.value;
@@ -928,25 +930,100 @@ function openCheck() {
     if (!rules.value.trim()) return toast("Write at least one rule.");
     go.disabled = true; go.textContent = "Checking\u2026"; stop.hidden = false;
     try {
-      const name = file.files[0].name, material = await fileText(file.files[0]);
-      const r = await api("check_document", { name, material, rules: rules.value });
+      const files = [...file.files];
+      if (files.length > 10) throw new Error("Choose up to 10 documents.");
       const words = { met: "Met", not_met: "Not met", missing: "Missing", unclear: "Check yourself" };
+      const reports = []; halted = false;
       out.replaceChildren(el("p", "note", "A draft for you to confirm, not a decision."));
-      for (const f of r.findings) {
-        const item = el("div"); item.style.marginTop = "10px";
-        const head = el("div"); head.append(el("b", "", words[f.verdict] + ": "), document.createTextNode(f.rule)); item.append(head);
-        if (f.quote) item.append(el("div", "note", "\u201c" + f.quote + "\u201d"));
-        if (f.why) item.append(el("div", "note", f.why));
-        out.append(item);
+      for (const [n, one] of files.entries()) {
+        if (halted) break;
+        if (files.length > 1) { go.textContent = "Checking " + (n + 1) + " of " + files.length + "\u2026"; out.append(el("h4", "", one.name)); }
+        out.hidden = false;
+        let r;
+        // One bad file never loses the others' results.
+        try { r = await api("check_document", { name: one.name, material: await fileText(one), rules: rules.value }); }
+        catch (e) { if (files.length === 1) { out.hidden = true; throw e; } out.append(el("div", "note", "Not checked: " + e.message)); reports.push("# " + one.name + "\n\nNot checked: " + e.message + "\n"); continue; }
+        reports.push(r.markdown);
+        for (const f of r.findings) {
+          const item = el("div"); item.style.marginTop = "10px";
+          const head = el("div"); head.append(el("b", "", words[f.verdict] + ": "), document.createTextNode(f.rule)); item.append(head);
+          if (f.quote) item.append(el("div", "note", "\u201c" + f.quote + "\u201d"));
+          if (f.why) item.append(el("div", "note", f.why));
+          out.append(item);
+        }
       }
       const save = el("button", "secondary", "Download report"); save.style.marginTop = "10px";
-      save.onclick = () => saveMarkdown("orbyn-check.md", r.markdown); out.append(save);
-      out.hidden = false; out.focus();
+      save.onclick = () => saveMarkdown("orbyn-check.md", reports.join("\n")); out.append(save);
+      out.focus();
     } catch (e) { toast(e.message); }
     finally { go.disabled = false; go.textContent = "Check"; stop.hidden = true; poll(true); }
   };
   row.append(close, stop, go);
   form.append(label, rules, team, out, row); openSheet(); rules.focus();
+}
+
+// A report's headings, tables and bold, built as text only (never as HTML).
+function reportEl(text) {
+  const box = el("div"); let table = null;
+  const inline = (to, line) => { line.split("**").forEach((bit, i) => to.append(i % 2 ? el("b", "", bit) : document.createTextNode(bit))); return to; };
+  for (const line of text.split("\n")) {
+    if (line.startsWith("|")) {
+      if (/^\|(-+\|)+$/.test(line)) continue;
+      if (!table) { table = el("table"); table.style.cssText = "width:100%;border-collapse:collapse;margin:8px 0;font-size:13px"; const wrap = el("div"); wrap.style.overflowX = "auto"; wrap.append(table); box.append(wrap); }
+      const tr = el("tr"), first = !table.children.length;
+      for (const cell of line.slice(1, -1).split("|")) { const c = el(first ? "th" : "td"); c.style.cssText = "text-align:left;padding:4px 8px 4px 0;vertical-align:top"; inline(c, cell.trim()); tr.append(c); }
+      table.append(tr); continue;
+    }
+    table = null;
+    if (!line.trim()) continue;
+    if (line.startsWith("#")) box.append(el("h4", "", line.replace(/^#+\s*/, "")));
+    else box.append(inline(el("p"), line.replace(/^- /, "\u2022 ")));
+  }
+  return box;
+}
+
+async function openTools() {
+  let tools; try { tools = (await api("tools_list")).tools; } catch (e) { return toast(e.message); }
+  const form = sheetForm("More tools", "Worksheets use only your numbers, on this computer. Nothing is saved.");
+  const pick = el("select"); pick.setAttribute("aria-label", "Tool");
+  for (const t of tools) { const o = el("option", "", t.title); o.value = t.key; pick.append(o); }
+  const about = el("p", "note"), inputs = el("div"), out = el("div", "mem");
+  out.hidden = true; out.tabIndex = -1; out.setAttribute("role", "status");
+  const row = el("div", "sheetrow");
+  const close = el("button", "secondary", "Close"); close.onclick = closeSheet;
+  const stop = el("button", "secondary", "Stop"); stop.hidden = true; stop.onclick = () => api("stop").catch((e) => toast(e.message));
+  const go = el("button", "pill go", "Work it out"); go.style.marginLeft = "auto";
+  let file = null, boxes = {};
+  const show = () => {
+    const t = tools.find((x) => x.key === pick.value);
+    about.textContent = t.about; inputs.replaceChildren(); out.hidden = true; boxes = {}; file = null;
+    for (const [name, title, start] of t.fields) {
+      const label = el("label", "", title), box = el("input"); box.value = start; boxes[name] = box;
+      box.onkeydown = (e) => { if (e.key === "Enter" && !imeEnter(e)) { e.preventDefault(); go.click(); } };
+      label.style.display = "block"; label.style.marginTop = "8px"; box.style.width = "100%"; label.append(box); inputs.append(label);
+    }
+    if (t.example || t.files) {
+      file = el("input"); file.type = "file"; file.accept = t.files ? FILE_KINDS : ".csv"; file.multiple = !!t.files;
+      const label = el("label", "", t.files ? "Documents (PDF, Word or text)" : "CSV file"); label.style.display = "block"; label.style.marginTop = "8px"; label.append(file); inputs.append(label);
+    }
+    if (t.example) { const b = el("button", "secondary", "Download an example"); b.style.marginTop = "8px"; b.onclick = () => saveMarkdown("orbyn-" + t.key + "-example.csv", t.example); inputs.append(b); }
+  };
+  pick.onchange = show;
+  go.onclick = async () => {
+    const t = tools.find((x) => x.key === pick.value);
+    if (file && !file.files.length) return toast("Choose a file.");
+    go.disabled = true; go.textContent = "Working\u2026"; stop.hidden = false;
+    try {
+      const body = { key: t.key, fields: Object.fromEntries(Object.entries(boxes).map(([k, b]) => [k, b.value])) };
+      if (t.files) { body.docs = []; for (const f of file.files) body.docs.push({ name: f.name, material: await fileText(f) }); }
+      else if (file) body.material = await fileText(file.files[0]);
+      const r = await api("tool_run", body);
+      const save = el("button", "secondary", "Download report"); save.onclick = () => saveMarkdown("orbyn-" + t.key + ".md", r.markdown);
+      out.replaceChildren(reportEl(r.markdown), save); out.hidden = false; out.focus();
+    } catch (e) { toast(e.message); }
+    finally { go.disabled = false; go.textContent = "Work it out"; stop.hidden = true; poll(true); }
+  };
+  row.append(close, stop, go); form.append(pick, about, inputs, out, row); show(); openSheet(); pick.focus();
 }
 
 let writingSample = "";  // until this window closes
@@ -1547,6 +1624,8 @@ function companyBrainCard() {
   const skB = el("button", "secondary", "Skills file"); skB.style.marginLeft = "6px"; skB.title = "Reviewed facts and saved workflows as one file another agent can load. Private details and private words are hidden.";
   skB.onclick = () => act("skills_export", {}).then((r) => r && toast("Saved " + r.path + " (" + r.facts + " facts, " + r.workflows + " workflows)", true));
   const evB = el("button", "secondary", "Test cases"); evB.style.marginLeft = "6px"; evB.title = "Saved workflows as test cases (JSONL) for checking whether a model knows how your team works.";
+  const trB = el("button", "secondary", "Training data"); trB.style.marginLeft = "6px"; trB.title = "Saved workflows as question-and-answer examples (JSONL) for teaching a model of your own.";
+  trB.onclick = () => act("training_export", {}).then((r) => r && toast("Saved " + r.path + " (" + r.examples + " examples)", true));
   evB.onclick = () => act("evals_export", {}).then((r) => r && toast("Saved " + r.path + " (" + r.cases + " cases)", true));
   const tmB = el("button", "secondary", "Test a model"); tmB.style.marginLeft = "6px"; tmB.title = "Asks the model on this computer, and your accounts if you have any, how to do each saved workflow and compares the steps. Up to 20 requests each.";
   tmB.onclick = async () => { const r = await act("evals_run", {}); if (r) await askConfirm(r.text, "OK"); };
@@ -1576,7 +1655,7 @@ function companyBrainCard() {
     if (r) { toast(r.added + " to review" + (r.duplicate ? ", " + r.duplicate + " already known" : ""), true); renderBrain(); }
   };
   cap.style.flexWrap = "wrap"; cap.style.rowGap = "6px";
-  cap.append(inp, addB, clipB, fileB, fileIn, exB, exIn, expB, skB, evB, tmB); card.append(cap);
+  cap.append(inp, addB, clipB, fileB, fileIn, exB, exIn, expB, skB, evB, trB, tmB); card.append(cap);
   const list = el("div"); card.append(list);
   api("know_list").then((r) => {
     if (!r.facts || !r.facts.length) { list.append(el("div", "note", "No facts yet.")); return; }
