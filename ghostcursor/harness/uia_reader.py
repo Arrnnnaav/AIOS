@@ -120,6 +120,36 @@ def read_window(
     return window_rect, tuple(controls), timed_out
 
 
+#: The top-level window class of Chrome, Edge and Electron apps.
+CHROMIUM_CLASS = "Chrome_WidgetWin_1"
+
+
+def wake_web_page(hwnd: int) -> None:
+    """Make a Chromium window show its page to UI Automation. It leaves the
+    page out of its tree until a client asks what is at a point on it; a walk
+    alone never finds it (measured 10 Dec on Edge and Chrome: no page control
+    before, all of them after). Read-only, on the observer's thread, and only
+    where this window itself is at the point, so no other app is asked."""
+
+    try:
+        import win32con
+        import win32gui
+        from pywinauto.uia_defines import IUIA
+
+        if win32gui.GetClassName(hwnd) != CHROMIUM_CLASS:
+            return
+        left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+        # The middle first, then the quarters: another window (Orbyn's own,
+        # say) may lie over part of the page.
+        for x, y in ((2, 2), (1, 2), (3, 2), (2, 3), (1, 3), (3, 3)):
+            at = (left + (right - left) * x // 4, top + (bottom - top) * y // 4)
+            if win32gui.GetAncestor(win32gui.WindowFromPoint(at), win32con.GA_ROOT) == hwnd:
+                IUIA().iuia.ElementFromPoint(IUIA().ui_automation_client.tagPOINT(*at))
+                return
+    except Exception:
+        pass  # the walk still reads whatever the window shows
+
+
 def is_minimized(hwnd: int) -> bool:
     """A minimized window exposes only its title bar; the frame says so."""
 

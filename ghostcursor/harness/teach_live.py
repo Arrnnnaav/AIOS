@@ -34,7 +34,7 @@ from ghostcursor.harness.teach import (
     ModelTeachSession,
     Phase,
 )
-from ghostcursor.harness.uia_reader import is_minimized, read_window, window_facts
+from ghostcursor.harness.uia_reader import is_minimized, read_window, wake_web_page, window_facts
 
 TICK_S = 0.1
 OBSERVE_INTERVAL_S = 0.4
@@ -72,6 +72,7 @@ class Observer(threading.Thread):
             while not self._halt.is_set():
                 observations, missed = [], None
                 for binding in self.bindings:
+                    wake_web_page(binding.hwnd)
                     rect, controls, timed_out = read_window(binding.hwnd)
                     if not still_bound(binding):  # every window, every round
                         self.lost = binding.label
@@ -626,6 +627,7 @@ def run_model_teach(
                     Phase.SHOWING,
                     Phase.CONFIRM_RISK,
                     Phase.APPROVE,
+                    Phase.WAITING,
                     Phase.BLOCKED,
                     Phase.DONE,
                 ):

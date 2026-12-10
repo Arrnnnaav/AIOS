@@ -252,7 +252,7 @@ def test_a_rate_limited_choice_stops_and_a_flaky_one_reasks_until_capped():
         [ProviderError(FailureKind.TIMEOUT)] * 3 + [Choice(ABSTAIN, {})],
     )
     phases = [session.tick(_frame([_c(1)])).phase for _ in range(4)]
-    assert phases == [Phase.CHOOSING] * 3 + [Phase.BLOCKED] and not gateway.choices
+    assert phases == [Phase.CHOOSING] * 3 + [Phase.WAITING] and not gateway.choices
 
 
 def test_a_target_that_vanishes_without_being_the_expected_change_is_reasked():
@@ -417,7 +417,7 @@ def test_a_window_showing_only_its_title_bar_is_named_when_stuck():
     full = [_c(10 + i, f"b{i}", "Button") for i in range(6)]
     for n in range(4):
         shown = session.tick(_frame(title_bar, full, frame_id=n + 1))
-    assert shown.phase is Phase.BLOCKED
+    assert shown.phase is Phase.WAITING
     assert "powerpnt.exe shows almost no controls" in shown.message
     assert "chrome.exe" not in shown.message
 
@@ -456,3 +456,112 @@ def test_a_risky_step_instruction_waits_even_on_a_plain_control():
     )
     session, _ = _session(plan, [_choice("c1")])
     assert session.tick(_frame([_c(1, "OK", "Button")])).phase is Phase.CONFIRM_RISK
+
+
+def _stuck_session(act=None):
+    session, gateway = _session(
+        _plan(ExpectedChange.TITLE_CHANGES, ExpectedChange.CHOSEN_DISAPPEARS),
+        [Choice(ABSTAIN, {ABSTAIN: 0.9})] * 4 + [_choice("c1")],
+    )
+    session.act = act
+    if act is not None:  # the person approves the plan first
+        assert session.tick(_frame([_c(1)])).phase is Phase.APPROVE
+    for n in range(4):
+        shown = session.tick(_frame([_c(1)], frame_id=n + 1), confirm=act is not None and n == 0)
+    return session, shown
+
+
+def test_guide_me_waits_for_the_person_when_it_finds_no_control_and_goes_on():
+    """Live, 10 Dec: the last click worked and removed its control, and Guide
+    me called the run blocked; an unfindable first step ended it at once."""
+
+    session, shown = _stuck_session()
+    assert shown.phase is Phase.WAITING and shown.target is None  # no pointer (rule 3)
+    assert session.tick(_frame([_c(1)], frame_id=6)).phase is Phase.WAITING  # no Done, no step
+    on = session.tick(_frame([_c(1)], frame_id=7), confirm=True)
+    assert session.completed == [(1, "you confirmed")]
+    assert session.step == 1 and on.phase in (Phase.CHOOSING, Phase.SHOWING)
+
+
+def test_do_it_for_me_still_stops_when_it_finds_no_control():
+    did = []
+    session, shown = _stuck_session(act=lambda *a: did.append(a) or "did")
+    assert shown.phase is Phase.BLOCKED and not did
+    assert session.tick(_frame([_c(1)], frame_id=6), confirm=True).phase is Phase.BLOCKED
+    assert session.completed == []
+
+
+@pytest.mark.parametrize("state, offered", [("expand=1", False), ("expand=3", True), ("", True)])
+def test_guide_me_never_points_again_at_the_menu_the_last_step_opened(state, offered):
+    """Live, 10 Dec: after Paint's File opened, 3 of 4 times the next pointer
+    was on File again. A plain button (a calculator digit) may repeat."""
+
+    class Asks:
+        def __init__(self):
+            self.offered = []
+
+        def choose(self, envelope, ids, **kw):
+            self.offered.append(ids)
+            return _choice("c1") if len(self.offered) == 1 else Choice(ABSTAIN, {ABSTAIN: 1.0})
+
+    session, _ = _session(_plan(ExpectedChange.TITLE_CHANGES, ExpectedChange.TITLE_CHANGES), [])
+    asks, plan = Asks(), _plan(ExpectedChange.TITLE_CHANGES, ExpectedChange.TITLE_CHANGES)
+    session.gateway, session.plan, session.phase = asks, plan, Phase.CHOOSING
+    frame = lambda n: _frame([_c(1, "File", "MenuItem", state=state), _c(2, "Edit", rect=(70, 10, 120, 40))], frame_id=n)
+    assert session.tick(frame(1)).phase is Phase.SHOWING
+    session.tick(frame(2), confirm=True)  # the person opened it
+    assert asks.offered[0] == ("c1", "c2")
+    assert ("c1" in asks.offered[1]) is offered and "c2" in asks.offered[1]
+
+
+@pytest.mark.parametrize(
+    "window_class, covered_to, asked",
+    [
+        ("Chrome_WidgetWin_1", 0, [(100, 50)]),  # a browser: ask at its middle
+        ("Chrome_WidgetWin_1", 120, [(150, 50)]),  # its left part is covered
+        ("Notepad", 0, []),  # not Chromium
+        ("Chrome_WidgetWin_1", 200, []),  # another app is in front: never ask it
+    ],
+)
+def test_a_browser_page_is_woken_only_where_it_is_itself_in_front(
+    monkeypatch, window_class, covered_to, asked
+):
+    """Chromium leaves its page out of UI Automation until a point on it is
+    looked up, so Guide me saw no web page controls at all (live, 10 Dec)."""
+
+    import ctypes.wintypes
+    from types import SimpleNamespace
+
+    import pywinauto.uia_defines
+    import win32gui
+
+    from ghostcursor.harness.uia_reader import wake_web_page
+
+    calls = []
+    fake = SimpleNamespace(
+        iuia=SimpleNamespace(ElementFromPoint=lambda p: calls.append((p.x, p.y))),
+        ui_automation_client=SimpleNamespace(tagPOINT=ctypes.wintypes.POINT),
+    )
+    monkeypatch.setattr(pywinauto.uia_defines, "IUIA", lambda: fake)
+    monkeypatch.setattr(win32gui, "GetClassName", lambda h: window_class)
+    monkeypatch.setattr(win32gui, "GetWindowRect", lambda h: (0, 0, 200, 100))
+    monkeypatch.setattr(win32gui, "WindowFromPoint", lambda p: 8 if p[0] < covered_to else 7)
+    monkeypatch.setattr(win32gui, "GetAncestor", lambda h, f: h)
+    wake_web_page(7)
+    assert calls == asked
+
+
+def test_the_observer_wakes_each_window_before_reading_it(monkeypatch):
+    from types import SimpleNamespace
+
+    from ghostcursor.harness import teach_live
+
+    order = []
+    binding = SimpleNamespace(hwnd=7, label="w1")
+    monkeypatch.setattr(teach_live, "wake_web_page", lambda h: order.append(("wake", h)))
+    monkeypatch.setattr(
+        teach_live, "read_window", lambda h: (order.append(("read", h)), (None, (), False))[1]
+    )
+    monkeypatch.setattr(teach_live, "still_bound", lambda b: False)  # end after one read
+    teach_live.Observer((binding,)).run()
+    assert order == [("wake", 7), ("read", 7)]

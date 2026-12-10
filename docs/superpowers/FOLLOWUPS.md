@@ -3129,3 +3129,9 @@ from 1053b54. Still open:
   it rightly; Test a model shows the average of answered tests only; voice
   has no off switch on the page (settings.json only); the app is unsigned;
   no licence file.
+- 10 Dec, live Guide me trials: docs/evidence/live-guide-me-2026-12-10.md
+  (four faults found and fixed). The fixes were not independently reviewed.
+  Left: a plan is drafted before the windows are chosen, so it can name a menu
+  layout the app does not have; a web page wholly covered by another window is
+  not read; once Guide me waits it does not look again on its own; a link step
+  counted a new top-level window as its change.

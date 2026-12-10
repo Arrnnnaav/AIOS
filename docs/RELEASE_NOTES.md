@@ -14,6 +14,8 @@
 - Fixed: after a crash or restart Orbyn could fail to open; starting the local
   model showed a console window; browser control was missing from a fresh
   install; the packaged app opened the microphone although it has no voice.
+- Guide me sees web pages in Chrome and Edge, waits for you instead of stopping
+  when it cannot find a control, and no longer points back at an open menu.
 - tools/make_release.ps1 packs one zip for another laptop (docs/INSTALL.txt,
   docs/TRIAL.md).
 - Extract facts (preview): Brain → Company → Extract facts asks the model on

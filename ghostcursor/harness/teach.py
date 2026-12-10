@@ -102,6 +102,10 @@ CHOOSE_QUESTION = (
 )
 
 
+#: A control that opens something (a menu, a drop-down, a tree branch); 3 is
+#: UI Automation's "nothing to open".
+_OPENS = re.compile(r"\bexpand=[012]\b")
+
 MOVED = "the control moved or went away"
 
 MARK_NOTE = (
@@ -230,6 +234,7 @@ class Phase(Enum):
     CHOOSING = "choosing"
     CONFIRM_RISK = "confirm_risk"
     SHOWING = "showing"
+    WAITING = "waiting"  # Teach: no control found; the person does this step
     DONE = "done"
     BLOCKED = "blocked"
 
@@ -369,9 +374,12 @@ class ModelTeachSession:
         # A control the person said was wrong for this step is never offered
         # again for it (ratings.py); with none left, the step needs them.
         rejected = getattr(self, "_rejected", set())
+        # Guide me never points again at the menu the step before opened: its
+        # items may not be read yet, or its item was just used and closed it.
+        rejected = rejected | {getattr(self, "_opener", None)}
         ids = tuple(c.cid for c in frame.candidates if (c.window, c.runtime_id) not in rejected)
         if not ids:
-            self._block(f"step {self.step + 1}: no other control fits; do this step yourself")
+            self._stuck("no other control fits")
             return
         self._asked = frame
         look = self.look if self._looking else None
@@ -409,9 +417,26 @@ class ModelTeachSession:
         self.reasks += 1
         self._request = self._acted_at = None
         if self.reasks > MAX_REASKS:
-            self._block(f"stuck on step {self.step + 1}: {reason}")
+            self._stuck(reason)
         else:
             self.phase, self.message = Phase.CHOOSING, f"re-looking ({reason})"
+
+    def _stuck(self, reason: str) -> None:
+        """No control for this step. Act stops. Teach shows no pointer and
+        waits for the person, who often did the step already (the control went
+        away because they clicked it) or can do it themselves; ESC, Stop and
+        the time limit still end the session (live trials, 10 Dec)."""
+
+        if self.act is not None:
+            self._block(f"stuck on step {self.step + 1}: {reason}")
+            return
+        self.slot.cancel()
+        self._request = self._chosen = self._target = None
+        self.phase = Phase.WAITING
+        self.message = (
+            f"{self._instruction()} -- Orbyn cannot point at this ({reason}). "
+            "Do it yourself if you have not yet, then press Done; ESC stops"
+        )
 
     def reject(self, seen=None) -> bool:
         """The person says the control shown is the wrong one: never offer it
@@ -432,6 +457,12 @@ class ModelTeachSession:
 
     def _advance(self) -> None:
         self.slot.cancel()  # an answer for the step just left is never used
+        done = self._chosen
+        self._opener = (
+            (done.window, done.runtime_id)
+            if self.act is None and done is not None and _OPENS.search(done.state or "")
+            else None
+        )
         self.step += 1
         self.reasks = 0
         self._rejected = set()
@@ -505,6 +536,13 @@ class ModelTeachSession:
             audit.record("plan_approved", via="harness", steps=len(self.plan.steps))
             self.phase, self.message = Phase.CHOOSING, "finding the control"
             confirm = False
+
+        if self.phase is Phase.WAITING:
+            if not confirm:
+                return Display(self.phase, self.message)
+            self.completed.append((self.step + 1, "you confirmed"))
+            self._advance()
+            return self.tick(frame)
 
         if frame.minimized and self.phase in (
             Phase.CHOOSING,
