@@ -184,6 +184,9 @@ def supply(fields: dict, text: str, *, today: datetime.date | None = None) -> st
             )
         )
     rows.sort(key=lambda r: r[0])
+    chase = [
+        (r[1], r[2], r[5], (today - r[0]).days) for r in rows if (r[0] - today).days <= 30
+    ]
     out = [
         "# Order plan",
         "",
@@ -205,6 +208,21 @@ def supply(fields: dict, text: str, *, today: datetime.date | None = None) -> st
         "",
         f"Order-by dates include {buffer:g} safety week(s). Best quote: the cheapest that arrives in time.",
     ]
+    if chase:
+        out += ["", "## Messages to send", ""]
+    for item, supplier, needed, behind in chase:
+        out += [
+            f"**To {_cell(supplier)}**",
+            "",
+            f"We need {_cell(item)} by {needed}. "
+            + (
+                "Your quoted lead time is too long for that. What is the soonest you can "
+                "ship, and can part of the order come earlier?"
+                if behind > 0
+                else "Please confirm you can still meet that date and hold your price."
+            ),
+            "",
+        ]
     return "\n".join(out) + "\n"
 
 
@@ -300,6 +318,52 @@ def launch(fields: dict, _text: str = "") -> str:
     return "\n".join(out) + "\n"
 
 
+#: How pay of each kind becomes a month. Federal SNAP rules say 4.3 and 2.15
+#: (7 CFR 273.10(c)(2)); some states use 4.33 and 2.17, so a person may set it.
+_MONTHLY = {"weekly": 4.3, "biweekly": 2.15, "twice a month": 2.0, "monthly": 1.0}
+
+
+def income(fields: dict, text: str) -> str:
+    often = " ".join(str(fields.get("often", "")).lower().split())
+    often = {"every two weeks": "biweekly", "every 2 weeks": "biweekly", "semimonthly": "twice a month", "semi-monthly": "twice a month"}.get(often, often)
+    if often not in _MONTHLY:
+        raise ValueError("paid how often: weekly, biweekly, twice a month or monthly")
+    factor = number(fields.get("factor") or _MONTHLY[often], "Multiply by", low=0.1, high=31)
+    limit = number(fields["limit"], "Income limit") if str(fields.get("limit") or "").strip() else None
+    pays, seen = [], set()
+    for n, row in enumerate(read_rows(text, ("pay date", "gross pay")), 2):
+        try:
+            day = datetime.date.fromisoformat(row["pay date"])
+        except ValueError:
+            raise ValueError(f"Row {n}: write the date as 2027-03-31") from None
+        key = (day, row.get("employer", "").lower())
+        if key in seen:
+            raise ValueError(f"Row {n}: {day.isoformat()} is there twice; remove the copy")
+        seen.add(key)
+        pays.append((day, number(row["gross pay"], f"Row {n} gross pay"), row.get("employer", "").lower()))
+    jobs: dict[str, list[float]] = {}
+    for _, gross, job in pays:
+        jobs.setdefault(job, []).append(gross)
+    # Each job averaged alone, then added: two jobs are not one job paid less.
+    monthly = sum(sum(g) / len(g) * factor for g in jobs.values())
+    amounts = [g for _, g, _ in pays]
+    out = [
+        "# Monthly income",
+        "",
+        f"**${monthly:,.2f} a month** before tax, from {len(pays)} pay stub(s)"
+        + (f" at {len(jobs)} jobs" if len(jobs) > 1 else "")
+        + f": the average {often} pay times {factor:g}.",
+    ]
+    if limit is not None:
+        gap = monthly - limit
+        out += ["", f"That is ${abs(gap):,.2f} {'over' if gap > 0 else 'under'} the limit of ${limit:,.2f}."]
+    out += ["", f"Lowest pay ${min(amounts):,.2f}, highest ${max(amounts):,.2f}, dated {min(d for d, _, _ in pays)} to {max(d for d, _, _ in pays)}."]
+    if min(amounts) * 1.25 < max(amounts):
+        out += ["", "**The pay goes up and down.** A short run of stubs may not be typical; ask what is usual."]
+    out += ["", "Pay that is not regular, self-employment and child support are usually not converted this way. Check your program's rule and its multiplier."]
+    return "\n".join(out) + "\n"
+
+
 #: key: (title, what it does, fields (name, label, starting value), CSV example)
 TOOLS = {
     "us_content": (
@@ -315,6 +379,17 @@ TOOLS = {
         (("buffer", "Safety weeks", "2"),),
         "item,supplier,lead weeks,needed by,price\nTransformer,Acme Power,150,2029-06-30,900000\nSwitchgear,North Electric,60,2028-01-31,210000\n",
         supply,
+    ),
+    "income": (
+        "Monthly income",
+        "Government benefits: what pay stubs come to in a month, and whether that is under a limit.",
+        (
+            ("often", "Paid: weekly, biweekly, twice a month or monthly", "biweekly"),
+            ("factor", "Multiply by (leave empty for the federal rule)", ""),
+            ("limit", "Monthly income limit, $ (optional)", ""),
+        ),
+        "pay date,gross pay,employer\n2027-01-08,820.50,Corner Store\n2027-01-22,790.00,Corner Store\n",
+        income,
     ),
     "machine_loan": (
         "Machine loan",

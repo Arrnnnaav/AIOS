@@ -125,3 +125,42 @@ def text_of(name: str, data: bytes) -> str:
     if len(text) > MAX_CHARS:
         raise ValueError("choose a file with under 100,000 characters of text")
     return text
+
+
+#: Programs that edit a finished page or picture; a bank or payroll system
+#: does not save with one, though a person scanning their own paper may.
+_EDITORS = (
+    "photoshop", "illustrator", "canva", "gimp", "inkscape", "sejda", "ilovepdf",
+    "smallpdf", "pdfescape", "pdf-xchange", "foxit phantom", "foxit pdf editor", "nitro", "pdfelement",
+)  # fmt: skip
+
+
+def signs(name: str, data: bytes) -> list[str]:
+    """What to look at before relying on a paper, from the file's own record
+    of how it was made. Never a verdict: honest papers show these too, and a
+    careful forger leaves none."""
+
+    kind = name.lower().rsplit(".", 1)[-1]
+    if kind == "docx":
+        return ["A Word file: anyone can change it. Ask for the original if it matters."]
+    if kind != "pdf":
+        return ["Plain text: anyone can change it."] if kind == "txt" else []
+    out = []
+    try:
+        from pypdf import PdfReader
+
+        info = PdfReader(io.BytesIO(data)).metadata
+        maker = f"{(info and info.creator) or ''} {(info and info.producer) or ''}".casefold()
+        made, changed = info and info.creation_date, info and info.modification_date
+    except Exception:  # no record, or one that cannot be read
+        return []
+    if used := next((e for e in _EDITORS if e in maker), None):
+        out.append(f"Saved by an editing program ({used}).")
+    if made and changed:
+        try:
+            days = (changed - made).days
+        except TypeError:  # one has a time zone and the other does not
+            days = (changed.replace(tzinfo=None) - made.replace(tzinfo=None)).days
+        if days >= 1:
+            out.append(f"Changed {days} day(s) after it was made.")
+    return out

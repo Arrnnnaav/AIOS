@@ -111,6 +111,10 @@ ACTIVITY_LABELS = frozenset(
         "Testing a model",
         "Comparing documents",
         "Deciding",
+        "Checking a case",
+        "Comparing papers",
+        "Asking a case",
+        "Writing the letter",
         "Counting",
         "Work",
     }
@@ -330,6 +334,9 @@ class App:
         self.routines = self._load_routines()
         self.companion_idle = settings.companion_idle()  # the island reads it live
         self.dismissed_suggestions: set[str] = set()  # this session only
+        from ghostcursor.workspace.cases import Cases
+
+        self.cases = Cases(self.ws.root / "cases", clock=self.clock)
         self.jobs.submit(self._refresh).result()
 
     # --- worker-side ------------------------------------------------------------
@@ -1804,6 +1811,8 @@ class App:
                 lambda: ws.ask(text, material, cancelled=self.stop.is_set),
             )
             return {"answer": answer, "sent": ws.last_sent}
+        if action.startswith("case_"):
+            return self._case(action, body)
         if action == "file_text":  # a PDF or Word file the person chose, read here
             import base64
             import binascii
@@ -1816,7 +1825,8 @@ class App:
                 data = base64.b64decode(str(body.get("data", "")), validate=True)
             except (binascii.Error, ValueError):
                 raise ValueError("that file could not be read") from None
-            return {"material": documents.text_of(str(body.get("name", "")), data)}
+            name = str(body.get("name", ""))
+            return {"material": documents.text_of(name, data), "signs": documents.signs(name, data)}
         if action == "tools_list":  # the Work tab's More tools
             from ghostcursor.workspace import decide, worksheets
 
@@ -2081,6 +2091,87 @@ class App:
             return {"text": self.run("Brain", lambda: self._brain(body))}
         raise ValueError("unknown action")
 
+    def _case(self, action: str, body: dict) -> dict:
+        """The Cases tab (workspace/cases.py)."""
+
+        from ghostcursor.workspace import cases
+
+        store, ws, cid = self.cases, self.ws, str(body.get("id", ""))
+        if action == "case_list":
+            agreed, decided = store.agreement()
+            return {
+                "kinds": [{"key": k, "title": v[0], "about": v[1]} for k, v in cases.KINDS.items()],
+                "cases": [
+                    {k: view[k] for k in ("id", "title", "kind_title", "due", "days", "closed", "next")}
+                    for view in (store.view(c) for c in store.all())
+                ],
+                "agreed": agreed,
+                "decided": decided,
+            }
+        if action == "case_examples":  # for a model of their own, private details hidden
+            rows = store.examples()
+            if not rows:
+                raise ValueError("confirm or correct some findings first; each one becomes an example")
+            hide = lambda value: redact.scrub(value, terms=settings.private_terms())[0]
+            out = _fresh(self.downloads, "orbyn-decisions", ".jsonl")
+            out.write_text(
+                "".join(
+                    json.dumps({k: hide(v) for k, v in row.items()}, ensure_ascii=False) + "\n" for row in rows
+                ),
+                encoding="utf-8",
+                newline="\n",
+            )
+            return {"path": str(out), "examples": len(rows)}
+        if action == "case_delete":
+            store.delete(cid)
+            return {}
+        if action == "case_letter":
+            return cases.letter(store.load(cid), store.today())
+        if action == "case_ask":
+            question = " ".join(str(body.get("text", "")).split())
+            if not question or len(question) > 500:
+                raise ValueError("ask a question under 500 characters")
+            material = store.material(cid)
+            if not material:
+                raise ValueError("add the papers first")
+            return {
+                "answer": self.run(
+                    "Asking a case", lambda: ws.ask(question, material, cancelled=self.stop.is_set)
+                )
+            }
+        if action == "case_new":
+            case = store.new(str(body.get("kind", "")), str(body.get("title", "")))
+        elif action == "case_open":
+            case = store.load(cid)
+        elif action == "case_edit":
+            case = store.edit(
+                cid, **{k: body[k] for k in ("title", "due", "renew", "rules", "facts") if k in body}
+            )
+        elif action == "case_add":
+            case = store.add(cid, str(body.get("name", "")), body.get("material"), body.get("signs") or ())
+        elif action == "case_drop":
+            case = store.drop(cid, str(body.get("name", "")))
+        elif action == "case_decide":
+            case = store.decide(cid, str(body.get("rule", "")), str(body.get("verdict", "")))
+        elif action == "case_close":
+            case = store.close(cid, body.get("closed") is True)
+        elif action == "case_argue":
+            case = self.run(
+                "Writing the letter",
+                lambda: self._answered(lambda: store.argue(cid, ws.gateway, cancelled=self.stop.is_set)),
+            )
+        elif action in ("case_check", "case_compare"):
+            work = store.check if action == "case_check" else store.compare
+            case = self.run(
+                "Checking a case" if action == "case_check" else "Comparing papers",
+                lambda: self._answered(
+                    lambda: work(cid, ws.gateway, cancelled=self.stop.is_set, say=self.say)
+                ),
+            )
+        else:
+            raise ValueError("unknown action")
+        return {"case": store.view(case)}
+
     def _answered(self, fn):
         """FN's result, with a model failure said in plain words."""
 
@@ -2278,6 +2369,7 @@ class App:
         from ghostcursor.workspace import connectors
 
         out: dict = {"events": [], "mail": [], "finished": [], "notes": []}
+        out["cases"] = self.cases.due_soon()
         if connectors.calendar_connected():
             try:
                 out["events"] = connectors.agenda(days=1)

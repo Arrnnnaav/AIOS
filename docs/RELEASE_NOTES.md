@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Cases: everything for one job in one place, for permits, benefits, denied
+  claims, equipment loans and supplier orders. Add the papers; Orbyn checks
+  them against your rules, compares them, writes the letter, watches the date
+  and, when papers come back, shows what was fixed. You confirm or correct
+  each finding. Papers are encrypted on this computer until you delete them.
+- Monthly income from pay stubs; the order plan writes the supplier messages;
+  PDFs changed after they were made are marked worth a look.
 - New look: a small desktop with glossy controls and an icon for every job;
   the orb is a buddy that watches where you point. Light and dark.
 - A tool for each YC Winter 2027 request: US-made parts, Order plan, Machine

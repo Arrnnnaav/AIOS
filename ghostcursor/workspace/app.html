@@ -356,6 +356,25 @@ nav .count { color: var(--dim); }
 input[type="file"] { font: inherit; color: var(--dim); }
 input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; padding: 5px 14px; border-radius: 999px; border: 1px solid var(--silver-edge); background: var(--silver); color: var(--text); cursor: pointer; }
 
+/* cases */
+.casesub { color: var(--dim); margin: -4px 0 14px; max-width: 62ch; }
+.casecard { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; border: 1px solid var(--silver-edge); border-radius: 16px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.casecard:hover { background: var(--raise); }
+.casecard.closed { opacity: .65; }
+.casecard div { flex: 1; min-width: 0; } .casecard b, .casecard div span { display: block; overflow-wrap: anywhere; } .casecard div span { color: var(--dim); font-size: 13px; }
+.due { flex: none; font-size: 13px; font-weight: 600; padding: 3px 11px; border-radius: 999px; background: var(--gloss-amber); border: 1px solid var(--edge-amber); color: #2a1700; }
+.due.late { background: linear-gradient(#ffe3df, #ffb3a8 47%, #ff9486 52%, #ffc9c1); border-color: #a3271a; color: #3d0500; }
+.casebar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+#tab-cases .mem { margin-bottom: 10px; overflow-wrap: anywhere; }
+#tab-cases h4 { margin: 18px 0 6px; font-size: 16px; }
+.letter textarea { border: 1px solid var(--silver-edge); border-radius: 10px; background: var(--bg); padding: 10px; max-height: none; margin: 8px 0; }
+.finding { padding: 11px 14px; margin-bottom: 8px; border-radius: 4px 16px 16px 4px; background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--silver-edge); overflow-wrap: anywhere; }
+.finding.met { border-left-color: #58a644; } .finding.not_met, .finding.missing { border-left-color: #d0432f; } .finding.unclear { border-left-color: #e09a1a; }
+.finding .note { margin-top: 3px; }
+.answers { display: inline-flex; margin-top: 9px; border: 1px solid var(--silver-edge); border-radius: 999px; overflow: hidden; background: var(--silver); }
+.answers button { padding: 4px 13px; font-size: 13px; } .answers button + button { border-left: 1px solid var(--silver-edge); }
+.answers button[aria-pressed="true"] { background: var(--gloss-amber); color: #2a1700; font-weight: 600; }
+
 /* work */
 .workhead h3 { font-size: 22px; letter-spacing: -.03em; text-transform: lowercase; }
 .workstage { background: var(--surface); color: var(--text); border: 1px solid var(--silver-edge); border-radius: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
@@ -389,6 +408,7 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
 <nav role="tablist">
   <button id="nav-chat" role="tab" data-tab="chat" aria-controls="tab-chat" aria-selected="true" tabindex="0">Chat</button>
   <button id="nav-plan" role="tab" data-tab="plan" aria-controls="tab-plan" aria-selected="false" tabindex="-1">Plan<span class="count" id="planCount"></span></button>
+  <button id="nav-cases" role="tab" data-tab="cases" aria-controls="tab-cases" aria-selected="false" tabindex="-1">Cases<span class="count" id="casesCount"></span></button>
   <button id="nav-work" role="tab" data-tab="work" aria-controls="tab-work" aria-selected="false" tabindex="-1">Work<span class="count" id="workCount"></span></button>
 </nav>
 <div id="live" role="status" aria-live="polite">
@@ -405,6 +425,7 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
   <section id="tab-chat" role="tabpanel" aria-labelledby="nav-chat"><div id="thread"></div></section>
   <section id="tab-plan" role="tabpanel" aria-labelledby="nav-plan" hidden></section>
   <section id="tab-brain" role="region" aria-label="Settings" hidden></section>
+  <section id="tab-cases" role="tabpanel" aria-labelledby="nav-cases" hidden></section>
   <section id="tab-work" role="tabpanel" aria-labelledby="nav-work" hidden></section>
 </main>
 <footer>
@@ -533,6 +554,7 @@ function render(busyChanged) {
   if (tab === "chat") renderChat(busyChanged);
   else if (tab === "plan") { if (!typingIn("tab-plan")) renderPlan(); }
   else if (tab === "brain") { if (!typingIn("tab-brain")) renderBrain(); }
+  else if (tab === "cases") { if (!typingIn("tab-cases")) renderCases(); }
   else renderWork();
 }
 
@@ -580,6 +602,10 @@ function todayCard() {
   refresh.disabled = todayLoading; refresh.onclick = loadToday; head.append(refresh); card.append(head);
   if (!todayData) { if (!todayLoading) loadToday(); card.append(el("div", "note", "Getting today\u2019s events, unread mail and finished research\u2026")); return card; }
   const d = todayData;
+  if (d.cases.length) {
+    card.append(el("b", "", "Cases due"));
+    for (const c of d.cases) { const b = el("button", "linkish", c.title + ": " + dueText(c.days).toLowerCase()); b.style.display = "block"; b.onclick = () => openCase(c.id); card.append(b); }
+  }
   if (d.events.length) {
     card.append(el("b", "", "Today\u2019s events"));
     for (const e of d.events) card.append(el("div", "", (e.all_day ? "All day" : e.start.slice(11, 16)) + "  " + e.title + (e.location ? " \u00b7 " + e.location : "")));
@@ -592,7 +618,7 @@ function todayCard() {
     card.append(el("b", "", "Research finished today"));
     for (const j of d.finished) card.append(el("div", "", j.question));
   }
-  if (!d.events.length && !d.mail.length && !d.finished.length) card.append(el("div", "", "Nothing on today\u2019s list yet."));
+  if (!d.cases.length && !d.events.length && !d.mail.length && !d.finished.length) card.append(el("div", "", "Nothing on today\u2019s list yet."));
   for (const n of d.notes) card.append(el("div", "note", n));
   return card;
 }
@@ -973,18 +999,19 @@ function workStage() {
 
 // A chosen file's text: plain text here, PDF and Word read by Orbyn on this computer.
 const FILE_KINDS = ".txt,.md,.csv,.json,.py,.js,.ts,.yaml,.yml,.html,.css,.log,.pdf,.docx";
-async function fileText(file) {
-  let material;
+async function fileText(file) { return (await fileRead(file)).material; }
+async function fileRead(file) {
+  let material, signs = [];
   if (/\.(pdf|docx)$/i.test(file.name)) {
     if (file.size > 8 * 1024 * 1024) throw new Error("Choose a PDF or Word file under 8 MB.");
     const url = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => fail(new Error("That file could not be read.")); r.readAsDataURL(file); });
-    material = (await api("file_text", { name: file.name, data: url.slice(url.indexOf(",") + 1) })).material;
+    ({ material, signs } = await api("file_text", { name: file.name, data: url.slice(url.indexOf(",") + 1) }));
   } else {
     if (file.size > 400 * 1024) throw new Error("Choose a text file under 400 KB.");
     material = await file.text();
   }
   if (!material.trim() || material.length > 100000 || material.includes("\0")) throw new Error("Choose a file with under 100,000 characters of text.");
-  return material;
+  return { material, signs };
 }
 
 function saveMarkdown(name, text) {
@@ -1156,6 +1183,164 @@ function openRewrite() {
   row.append(close, go); form.append(draft, sample, out, row); openSheet(); draft.focus();
 }
 
+// ---- cases: one job with papers, start to finish -----------------------
+let casesList = null, caseOpen = null, caseLetter = null, caseAnswer = "";
+const CASE_ICON = { permit: "tick", benefits: "pair", claim: "pen", loan: "coins", order: "truck", other: "file" };
+const VERDICT = { met: "Met", not_met: "Not met", missing: "Missing", unclear: "Check yourself" };
+async function loadCases() {
+  try { casesList = await api("case_list"); } catch (e) { return toast(e.message); }
+  $("casesCount").textContent = casesList.cases.filter((c) => !c.closed).length || "";
+  if (tab === "cases") renderCases();
+}
+async function openCase(id) {
+  try { caseOpen = (await api("case_open", { id })).case; caseLetter = null; caseAnswer = ""; } catch (e) { return toast(e.message); }
+  setTab("cases"); $("main").scrollTop = 0;
+}
+// One change to the open case; the page shows what came back.
+async function caseDo(action, body = {}) {
+  const id = caseOpen.id;
+  try {
+    const r = await api(action, { id, ...body });
+    if (caseOpen && caseOpen.id === id) { caseOpen = r.case; if (action !== "case_edit") caseLetter = null; }
+  } catch (e) { toast(e.message); }
+  await poll(true); if (tab === "cases") renderCases();
+}
+function dueText(days) {
+  if (days === null) return "";
+  return days < 0 ? "Late by " + -days + (days === -1 ? " day" : " days") : days === 0 ? "Due today" : "Due in " + days + (days === 1 ? " day" : " days");
+}
+function renderCases() {
+  const root = $("tab-cases"); root.replaceChildren();
+  if (caseOpen) return renderCase(root);
+  if (!casesList) { root.append(el("p", "note", "Opening your cases…")); loadCases(); return; }
+  const head = el("div", "workhead"); head.append(el("h3", "", "Cases")); root.append(head);
+  root.append(el("p", "casesub", "Put the papers for one job in one place. Orbyn checks them, writes the letter and watches the date."));
+  const grid = el("div", "shelf");
+  for (const k of casesList.kinds) {
+    const b = el("button", "deskicon"); b.title = k.about;
+    const tile = el("span", k.key === "other" ? "screen" : k.key === "loan" || k.key === "order" ? "sums" : "paper"); tile.setAttribute("aria-hidden", "true"); tile.append(iconEl(CASE_ICON[k.key] || "file"));
+    b.append(tile, document.createTextNode(k.title));
+    b.onclick = async () => {
+      const title = await askText("Name this case (" + k.title.toLowerCase() + "), for example the person or the address."); if (!title || !title.trim()) return;
+      try { caseOpen = (await api("case_new", { kind: k.key, title })).case; caseLetter = null; caseAnswer = ""; } catch (e) { return toast(e.message); }
+      casesList = null; renderCases();
+    };
+    grid.append(b);
+  }
+  root.append(grid);
+  const list = el("div", "joblist");
+  for (const c of casesList.cases) {
+    const card = el("button", "casecard" + (c.closed ? " closed" : ""));
+    const text = el("div"); text.append(el("b", "", c.title), el("span", "", c.kind_title + ": " + c.next.charAt(0).toLowerCase() + c.next.slice(1)));
+    card.append(text); if (c.days !== null) card.append(el("span", "due" + (c.days < 0 ? " late" : ""), dueText(c.days)));
+    card.onclick = () => openCase(c.id); list.append(card);
+  }
+  if (!casesList.cases.length) list.append(el("p", "note", "No cases yet. Pick a kind above to start one."));
+  root.append(list);
+  if (casesList.decided) {
+    const row = el("div", "sheetrow");
+    row.append(el("span", "note", "You agreed with Orbyn on " + casesList.agreed + " of " + casesList.decided + " findings you confirmed."));
+    const save = el("button", "secondary", "Save as training data"); save.style.marginLeft = "auto"; save.title = "Your decisions as a file for teaching or testing a model of your own, with private details hidden";
+    save.onclick = () => act("case_examples", {}, "").then((r) => r && toast("Saved " + r.path + " (" + r.examples + " examples)", true));
+    row.append(save); root.append(row);
+  }
+}
+function renderCase(root) {
+  const c = caseOpen, busy = !!S.busy;
+  const head = el("div", "workhead");
+  const back = el("button", "secondary", "All cases"); back.onclick = () => { caseOpen = null; casesList = null; renderCases(); };
+  const name = el("h3", "", c.title); name.style.textTransform = "none"; head.append(back, name);
+  if (c.days !== null) head.append(el("span", "due" + (c.days < 0 ? " late" : ""), dueText(c.days)));
+  root.append(head);
+  root.append(el("p", "casesub", c.kind_title + ". Next: " + c.next.charAt(0).toLowerCase() + c.next.slice(1) + "."));
+  const bar = el("div", "casebar");
+  const button = (title, run, go, off) => { const b = el("button", go ? "pill go" : "secondary", title); b.disabled = busy || !!off; b.onclick = run; bar.append(b); return b; };
+  button(c.rounds ? "Check again" : "Check", () => caseDo("case_check"), true, !c.docs.length);
+  button("Compare papers", () => caseDo("case_compare"), false, c.docs.length < 2);
+  button("Ask about it", async () => {
+    const text = await askText("What do you want to know? Orbyn answers from this case's papers."); if (!text || !text.trim()) return;
+    try { caseAnswer = (await api("case_ask", { id: c.id, text })).answer; } catch (e) { toast(e.message); }
+    await poll(true); renderCases();
+  }, false, !c.docs.length);
+  button("Write the letter", async () => {
+    if (c.kind === "claim" && !c.argued) { await caseDo("case_argue"); if (!caseOpen || caseOpen.id !== c.id) return; }
+    try { caseLetter = await api("case_letter", { id: c.id }); } catch (e) { return toast(e.message); }
+    renderCases(); $("tab-cases").querySelector(".letter").scrollIntoView({ block: "start" });
+  }, false, !c.rounds);
+  root.append(bar);
+  if (caseAnswer) { const box = el("div", "mem"); box.style.whiteSpace = "pre-wrap"; box.append(document.createTextNode(caseAnswer)); root.append(box); }
+
+  if (caseLetter) {
+    const box = el("div", "mem letter"); box.append(el("b", "", "Letter"));
+    for (const w of caseLetter.warnings) box.append(el("div", "note", w));
+    const text = el("textarea"); text.rows = 14; text.value = caseLetter.text; text.setAttribute("aria-label", "Letter"); text.oninput = () => (caseLetter.text = text.value);
+    const row = el("div", "sheetrow");
+    const copy = el("button", "pill go", "Copy"); copy.onclick = () => navigator.clipboard.writeText(caseLetter.text).then(() => toast("Copied", true), () => toast("Select the text and copy it."));
+    const save = el("button", "secondary", "Download"); save.onclick = () => saveMarkdown("letter.txt", caseLetter.text);
+    const voice = el("button", "secondary", "In my voice"); voice.disabled = busy; voice.onclick = () => { openRewrite(); $("sheet").querySelector("textarea").value = caseLetter.text; };
+    row.append(copy, save, voice); box.append(text, row); root.append(box);
+  }
+  if (c.changes.length) {
+    const box = el("div", "mem"); box.append(el("b", "", "Since the last check"));
+    for (const x of c.changes) box.append(el("div", "", ({ fixed: "Fixed: ", worse: "No longer met: ", changed: "Changed: " })[x.kind] + x.rule + (x.kind === "changed" ? " (" + VERDICT[x.was].toLowerCase() + ", now " + VERDICT[x.now].toLowerCase() + ")" : "")));
+    root.append(box);
+  }
+  if (c.findings.length) {
+    root.append(el("h4", "", "What Orbyn found"), el("p", "note", "A draft. Confirm or correct each one; the letter uses your answer."));
+    for (const f of c.findings) {
+      const now = f.decided || f.verdict, card = el("div", "finding " + now);
+      const line = el("div"); line.append(el("b", "", VERDICT[now] + ": "), document.createTextNode(f.rule)); card.append(line);
+      if (f.quote) card.append(el("div", "note", "“" + f.quote + "”" + (f.doc ? " in " + f.doc : "")));
+      if (f.why && !f.decided) card.append(el("div", "note", f.why));
+      const row = el("div", "answers"); row.setAttribute("role", "group"); row.setAttribute("aria-label", "Your answer: " + f.rule);
+      for (const v of ["met", "not_met", "missing"]) {
+        const b = el("button", "", VERDICT[v]); b.setAttribute("aria-pressed", String(f.decided === v));
+        b.onclick = () => caseDo("case_decide", { rule: f.rule, verdict: f.decided === v ? "" : v }); row.append(b);
+      }
+      card.append(row); root.append(card);
+    }
+  }
+  if (c.compared) { const box = el("div", "mem"); box.append(reportEl(c.compared)); root.append(box); }
+
+  root.append(el("h4", "", "Papers"));
+  for (const d of c.docs) {
+    const card = el("div", "mem"); const row = el("div", "meta"); row.append(el("b", "", d.name));
+    const off = el("button", "secondary", "Remove"); off.style.marginLeft = "auto"; off.disabled = busy; off.onclick = () => caseDo("case_drop", { name: d.name }); row.append(off); card.append(row);
+    for (const s of d.signs) card.append(el("div", "note", "Worth a look: " + s));
+    root.append(card);
+  }
+  const file = el("input"); file.type = "file"; file.multiple = true; file.accept = FILE_KINDS; file.disabled = busy;
+  const label = el("label", "", "Add papers (PDF, Word or text). A paper with the same name replaces the old one. "); label.append(file);
+  file.onchange = async () => {
+    for (const one of [...file.files]) {
+      try { const r = await fileRead(one); caseOpen = (await api("case_add", { id: c.id, name: one.name, material: r.material, signs: r.signs })).case; }
+      catch (e) { toast(one.name + ": " + e.message); }
+    }
+    renderCases();
+  };
+  const form = el("div", "fileask"); form.append(label); root.append(form);
+
+  const fold = el("details", "more"); fold.open = caseFold; fold.ontoggle = () => (caseFold = fold.open);
+  fold.append(el("summary", "", "Rules, date and facts to compare"));
+  const inner = el("div", "fileask");
+  const field = (title, box, key) => { const l = el("label", "", title); l.append(box); inner.append(l); box.onchange = () => caseDo("case_edit", { [key]: box.value }); };
+  const rules = el("textarea"); rules.rows = 7; rules.value = c.rules.join("\n"); field("Rules, one per line. The ones here are only a start: put in your own.", rules, "rules");
+  const facts = el("input"); facts.value = c.facts; field("Facts to compare between papers", facts, "facts");
+  const due = el("input"); due.type = "date"; due.value = c.due; field("Due", due, "due");
+  const renew = el("input"); renew.type = "number"; renew.min = 0; renew.max = 120; renew.value = c.renew; field("Comes round again every (months, 0 for never)", renew, "renew");
+  const row = el("div", "sheetrow");
+  const done = el("button", "secondary", c.closed ? "Open again" : c.renew ? "Done until next time" : "Mark as done"); done.onclick = () => caseDo("case_close", { closed: !c.closed });
+  const remove = el("button", "secondary danger", "Delete case"); remove.style.marginLeft = "auto";
+  remove.onclick = async () => {
+    if (!(await askConfirm("Delete this case and its papers from Orbyn? Your own files stay where they are.", "Delete"))) return;
+    try { await api("case_delete", { id: c.id }); } catch (e) { return toast(e.message); }
+    caseOpen = null; casesList = null; renderCases();
+  };
+  row.append(done, remove); inner.append(row); fold.append(inner); root.append(fold);
+  root.append(el("p", "note", "Papers are kept encrypted on this computer until you delete the case. Checking and asking may send their text to your model provider, with emails, phone numbers and keys hidden."));
+}
+let caseFold = false;
+
 async function takeOfferedFile() {
   if ($("sheet").open) return;  // never over an open sheet
   let offered;
@@ -1275,6 +1460,7 @@ const JOBS = [
   ["paper", "tick", "Check a document", "Forms, permits and claims against your rules, with the words that prove it", () => openCheck()],
   ["paper", "pair", "Compare papers", "Do the papers in one application agree?", () => openTools("compare")],
   ["paper", "pen", "Rewrite", "A draft in your own voice", () => openRewrite()],
+  ["paper", "coins", "Monthly income", "What pay stubs come to in a month, and whether that is under a limit", () => openTools("income")],
   ["sums", "robot", "US-made parts", "How much of a parts list is US-made", () => openTools("us_content")],
   ["sums", "truck", "Order plan", "When to order long-lead parts, and what is already late", () => openTools("supply")],
   ["sums", "coins", "Machine loan", "What a robot or GPU cluster costs to finance", () => openTools("machine_loan")],
@@ -2156,7 +2342,7 @@ function setTab(name) {
     const active = b.dataset.tab === name;
     b.setAttribute("aria-selected", String(active)); b.tabIndex = active ? 0 : -1;
   });
-  for (const t of ["chat", "plan", "brain", "work"]) $("tab-" + t).hidden = t !== name;
+  for (const t of ["chat", "plan", "cases", "brain", "work"]) $("tab-" + t).hidden = t !== name;
   $("settingsBtn").setAttribute("aria-pressed", String(name === "brain"));
   if (S) render(name === "chat");
 }

@@ -47,3 +47,12 @@ what happened. Use made-up documents, not real customer data.
 
 ## Remove
 23. Uninstall.cmd removes it; installing again finds your old data.
+
+## Cases (one place for a whole job)
+24. Cases, Benefits application: add a form and a payslip, Check, Compare
+    papers, Write the letter. Then add a corrected form with the same name and
+    Check again: what was fixed is listed.
+25. Cases, Denied claim: add a denial letter and a doctor's letter, Check,
+    Write the letter. Check every reason against its quote.
+26. Set a date a few days away: the case shows under Today in Work.
+27. Delete the case: it is gone from the list.

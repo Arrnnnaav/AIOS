@@ -3153,3 +3153,9 @@ from 1053b54. Still open:
   false "agree" on hidden numbers among them. Not re-reviewed. Left: the
   bar at the top of the screen keeps its old look; a checked file too large
   for one request is read only up to each tool's own limit.
+- 11 Dec, Cases (workspace/cases.py): the loop the companies behind YC's
+  Winter 2027 paperwork requests sell, once, for any papers. Left: scanned
+  papers have no text (no reading of pictures yet); a starting rule list is
+  general and not any office's own; no link to an agency, payroll or ERP
+  system; the person sends each letter themselves; two people cannot share a
+  case.
