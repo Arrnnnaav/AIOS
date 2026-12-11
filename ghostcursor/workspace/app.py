@@ -880,6 +880,7 @@ class App:
             "autostart": autostart_on(),
             "read_aloud": settings.read_aloud(),
             "teamwork": settings.teamwork(),
+            "act_without_mouse": settings.act_without_mouse(),
             "skills": _skill_names(self.skills_dir),
             "team_owner": _team_role() == "owner",
             "runs": self.runs()[:10],
@@ -919,6 +920,9 @@ class App:
         text = text.strip() if isinstance(text, str) else ""
         if action == "teamwork":  # D194: one person's tool until they turn this on
             settings.set_teamwork(body.get("on") is True)
+            return {}
+        if action == "act_without_mouse":  # D196: off until the person turns it on
+            settings.set_act_without_mouse(body.get("on") is True)
             return {}
         if action == "read_aloud":  # say chat replies with Windows' voice
             settings.set_read_aloud(body.get("on") is True)

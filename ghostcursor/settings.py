@@ -249,6 +249,19 @@ def set_teamwork(on: bool, path: Path | None = None) -> None:
     _set("teamwork", on, path)
 
 
+def act_without_mouse(path: Path | None = None) -> bool:
+    """settings.json "act_without_mouse": true lets Do it for me press a
+    button, tab or box through UI Automation, leaving the pointer where the
+    person put it (D196). Off until it is measured on real use; only a
+    literal true turns it on. Typing and keys still go through the keyboard."""
+
+    return load(path).get("act_without_mouse") is True
+
+
+def set_act_without_mouse(on: bool, path: Path | None = None) -> None:
+    _set("act_without_mouse", on, path)
+
+
 def listening(path: Path | None = None) -> tuple[bool, str | None]:
     """(wake word on, hotkey or None) -- "Hey Bro" and Ctrl+Alt+Space by
     default (D182); settings.json "wake_word": false / "hotkey": "" turn

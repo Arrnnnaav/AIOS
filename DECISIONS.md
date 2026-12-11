@@ -8580,3 +8580,33 @@ confirmation list, UFO's local name matching).
   observed, still-offered control has it, that control is chosen without
   asking Jev; the gate checks it like any choice, risky names included.
 - D018: 12 mutants, 12 killed.
+
+## D196 — Do it for me may press a control without the mouse (off by default)
+
+Date: 2026-12-12. Tier 1. From agent-desktop and UFO, which act through UI
+Automation instead of moving the pointer.
+
+- **What.** With the Settings switch "Do it for me without the mouse" on, a
+  click step presses the observed control through UI Automation: Invoke,
+  else select (tabs, list items, radio buttons), else toggle (check boxes).
+  The person's pointer stays where it is. Typing, pasting and keys still go
+  through the keyboard after a click, as before.
+- **Same checks first.** The press happens after the plan's approval, the
+  risky-step and hand-off checks, held keys and buttons, the locked or
+  secure desktop, an administrator window and the point lying on the bound
+  window (a covered control is still refused), exactly as for a click.
+- **Only the observed control.** Found by name in the bound window, then by
+  runtime id: exactly one element, enabled and on screen; otherwise nothing
+  is pressed and the mouse does the step.
+- **Never twice.** The lookup runs on its own COM thread (rule 5) for at
+  most 0.4 s (D020: Stop is read again in time). Given up on, it can no
+  longer press: the check and the mark that it pressed sit under one lock.
+  A press that was made is never followed by a click, even while the app is
+  still answering; a press the control refused stops the session rather than
+  clicking as well.
+- **Input synthesis stays in act.py.** The scan now also refuses
+  `GetCurrentPattern`, `get_elem_interface` and `invoke` calls elsewhere.
+- **Not measured yet.** Off by default until live trials say it holds;
+  checked live only read-only (the lookup found a real window's Invoke and
+  refused it because the window was off screen; nothing was pressed).
+- D018: 10 mutants, 10 killed.

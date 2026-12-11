@@ -2022,6 +2022,13 @@ function renderBrain() {
   teamMeta.append(teamSw);
   teamCard.append(teamMeta, el("div", "", "Share a case with other people, and hand plans over."), el("div", "note", "Off by default: Orbyn is just yours, and nothing is shared. Turning it on shares nothing until you share a case."));
   teamCard.style.marginTop = "8px"; root.append(teamCard);
+  const handsCard = el("div", "mem"); const handsMeta = el("div", "meta"); handsMeta.append(el("span", "kind", "do it for me without the mouse"));
+  const handsSw = el("button", "switch"); handsSw.setAttribute("role", "switch"); handsSw.setAttribute("aria-checked", String(!!S.act_without_mouse)); handsSw.setAttribute("aria-label", "Do it for me without the mouse");
+  handsSw.style.marginLeft = "auto"; handsSw.append(document.createTextNode(S.act_without_mouse ? "On" : "Off"), el("i"));
+  handsSw.onclick = () => act("act_without_mouse", { on: !S.act_without_mouse }, S.act_without_mouse ? "Orbyn clicks with the mouse again" : "Orbyn presses buttons without moving your mouse");
+  handsMeta.append(handsSw);
+  handsCard.append(handsMeta, el("div", "", "When Orbyn does a step for you, it presses the button, tab or box directly and leaves your pointer where it is."), el("div", "note", "New, so off by default. Typing still uses the keyboard, the same checks still apply, and ESC still stops."));
+  handsCard.style.marginTop = "8px"; root.append(handsCard);
   const ratedCard = el("div", "mem"); const ratedMeta = el("div", "meta"); ratedMeta.append(el("span", "kind", "guided steps you rated"));
   ratedCard.append(ratedMeta); ratedCard.style.marginTop = "8px"; root.append(ratedCard);
   api("teach_ratings").then((r) => {

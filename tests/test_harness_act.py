@@ -1292,3 +1292,164 @@ def test_teach_still_points_at_a_hand_off_step_for_the_person():
     frame = _frame([_c(1, "Change password", "Button")])
     verdict, target, _ = gate(_choice("c1"), frame, frame)
     assert verdict is Verdict.CONFIRM and target is not None
+
+
+# --- D196: pressing without the mouse --------------------------------------
+
+
+def _press_run(press, check=lambda x, y, window: None, held=None):
+    clicks = []
+    target = _frame([_c(1, "Fade", "Button", rect=(100, 200, 300, 240))]).candidates[0]
+    did = act.perform(
+        PlanStep("s", E.CHOSEN_STATE_CHANGES), target,
+        send=lambda e: None, click=lambda x, y: clicks.append((x, y)),
+        pause=lambda s: None, check=check, window=7, focus=lambda: 7,
+        held=held or (lambda: False), press=press)
+    return did, clicks
+
+
+def test_a_press_without_the_mouse_never_clicks_as_well():
+    did, clicks = _press_run(lambda window, target: True)
+    assert clicks == [] and "without the mouse" in did
+
+
+def test_nothing_pressed_lets_the_mouse_do_it():
+    did, clicks = _press_run(lambda window, target: False)
+    assert clicks == [(200, 220)] and did == "clicked Fade"
+
+
+def test_the_press_waits_behind_the_same_checks_as_a_click():
+    pressed = []
+    with pytest.raises(PermissionError, match="locked"):
+        _press_run(lambda w, t: pressed.append(t) or True, check=lambda x, y, w: "the PC is locked")
+    assert pressed == []
+
+
+@pytest.mark.usefixtures("fake_bound")
+def test_the_press_is_off_until_the_person_turns_it_on():
+    from ghostcursor import settings
+
+    target = _frame([_c(1, "Fade", "Button")]).candidates[0]
+    used = []
+    real = act.press_without_mouse
+    try:
+        act.press_without_mouse = lambda w, t: used.append(t) or True
+        kw = dict(send=lambda e: None, click=lambda x, y: None, pause=lambda s: None,
+                  check=lambda x, y, w: None, window=7, focus=lambda: 7, held=lambda: False)
+        assert act.perform(PlanStep("s", E.CHOSEN_STATE_CHANGES), target, **kw).startswith("clicked")
+        settings.set_act_without_mouse(True)
+        assert "without the mouse" in act.perform(PlanStep("s", E.CHOSEN_STATE_CHANGES), target, **kw)
+        assert act.perform(PlanStep("s", E.CHOSEN_STATE_CHANGES, "type", "hi"), target, **kw).startswith("typed")
+        assert len(used) == 1  # typing still clicks and types with the keyboard
+    finally:
+        act.press_without_mouse = real
+
+
+def test_a_slow_lookup_is_abandoned_and_never_presses_later():
+    import threading
+
+    go, pressed = threading.Event(), []
+
+    def find(window, target):
+        go.wait(2)
+        return lambda: pressed.append(1)
+
+    assert act.press_without_mouse(7, object(), find=find, wait=0.05) is False
+    go.set()
+    import time
+
+    time.sleep(0.2)
+    assert pressed == []  # the caller clicked instead; the worker must not press too
+
+
+def test_a_press_made_counts_even_while_the_app_is_still_answering():
+    import threading
+
+    hold = threading.Event()
+    assert act.press_without_mouse(7, object(), find=lambda w, t: lambda: hold.wait(2), wait=0.05) is True
+    hold.set()
+
+
+def test_no_pattern_means_nothing_pressed_and_a_refused_press_stops():
+    assert act.press_without_mouse(7, object(), find=lambda w, t: None) is False
+
+    def refuse():
+        raise RuntimeError("element not enabled")
+
+    with pytest.raises(PermissionError, match="did not take the press"):
+        act.press_without_mouse(7, object(), find=lambda w, t: refuse)
+
+
+def test_a_lookup_that_fails_means_nothing_pressed():
+    def broken(w, t):
+        raise OSError("COM error")
+
+    assert act.press_without_mouse(7, object(), find=broken) is False
+
+
+class _El:
+    def __init__(self, rid, enabled=True, offscreen=False):
+        self.rid, self.CurrentIsEnabled, self.CurrentIsOffscreen = rid, enabled, offscreen
+        self.pressed = 0
+
+    def GetRuntimeId(self):
+        return list(self.rid)
+
+
+def _fake_uia(monkeypatch, elements):
+    import types
+
+    import pywinauto.uia_defines as defines
+
+    class Found:
+        Length = len(elements)
+
+        def GetElement(self, i):
+            return elements[i]
+
+    root = types.SimpleNamespace(FindAll=lambda scope, cond: Found())
+    iuia = types.SimpleNamespace(
+        ElementFromHandle=lambda h: root, CreatePropertyCondition=lambda pid, value: None
+    )
+    fake = types.SimpleNamespace(
+        iuia=iuia, UIA_dll=types.SimpleNamespace(UIA_NamePropertyId=30005),
+        tree_scope={"descendants": 4},
+    )
+    monkeypatch.setattr(defines, "IUIA", lambda: fake)
+
+    def pattern(element, name):
+        if name != "Invoke":
+            raise defines.NoPatternInterfaceError()
+        return types.SimpleNamespace(Invoke=lambda: setattr(element, "pressed", element.pressed + 1))
+
+    monkeypatch.setattr(defines, "get_elem_interface", pattern)
+
+
+def test_the_press_finds_only_the_observed_element_enabled_and_on_screen(monkeypatch):
+    import types
+
+    target = types.SimpleNamespace(name="Fade", runtime_id=(42, 1))
+    mine, other = _El((42, 1)), _El((42, 2))
+    _fake_uia(monkeypatch, [other, mine])
+    act._uia_press(7, target)()
+    assert (mine.pressed, other.pressed) == (1, 0)
+    _fake_uia(monkeypatch, [other])  # same name, another element: never it
+    assert act._uia_press(7, target) is None
+    _fake_uia(monkeypatch, [_El((42, 1)), _El((42, 1))])  # two claim one id: neither
+    assert act._uia_press(7, target) is None
+    _fake_uia(monkeypatch, [_El((42, 1), offscreen=True)])
+    assert act._uia_press(7, target) is None
+    _fake_uia(monkeypatch, [_El((42, 1), enabled=False)])
+    assert act._uia_press(7, target) is None
+    assert act._uia_press(7, types.SimpleNamespace(name="", runtime_id=(42, 1))) is None
+
+
+def test_the_settings_switch_turns_the_press_on_and_off(tmp_path):
+    from ghostcursor import settings
+
+    path = tmp_path / "s.json"
+    assert settings.act_without_mouse(path) is False
+    settings.set_act_without_mouse(True, path)
+    assert settings.act_without_mouse(path) is True
+    path.write_text('{"act_without_mouse": "yes"}', encoding="utf-8")
+    assert settings.act_without_mouse(path) is False  # only a literal true

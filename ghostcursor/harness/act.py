@@ -455,6 +455,87 @@ def _on_bound_window(root: int, window: int) -> bool:
     ) == _user32.GetWindowThreadProcessId(bound, None)
 
 
+#: How long a press without the mouse may take to find its control (D196).
+#: Under D020's half second, so Stop is read again in time; a slow tree
+#: simply falls back to the mouse, since nothing was pressed.
+SEMANTIC_WAIT_S = 0.4
+
+
+def _uia_press(window: int, target):
+    """The UI Automation action for ``target`` (Invoke, else select, else
+    toggle) as a zero-argument callable, or None. Found by name in the bound
+    window, then matched by runtime id: exactly one element, enabled and on
+    screen. Runs on press_without_mouse's own worker, never the UI thread."""
+
+    from pywinauto.uia_defines import IUIA, get_elem_interface
+
+    name = target.name or ""
+    if not name or not window:
+        return None
+    uia = IUIA()
+    root = uia.iuia.ElementFromHandle(window)
+    cond = uia.iuia.CreatePropertyCondition(uia.UIA_dll.UIA_NamePropertyId, name)
+    found = root.FindAll(uia.tree_scope["descendants"], cond)
+    want = tuple(target.runtime_id)
+    hits = [
+        e
+        for e in (found.GetElement(i) for i in range(found.Length))
+        if tuple(int(v) for v in e.GetRuntimeId()) == want
+    ]
+    if len(hits) != 1:
+        return None
+    element = hits[0]
+    if not element.CurrentIsEnabled or element.CurrentIsOffscreen:
+        return None
+    for pattern, method in (("Invoke", "Invoke"), ("SelectionItem", "Select"), ("Toggle", "Toggle")):
+        try:
+            return getattr(get_elem_interface(element, pattern), method)
+        except Exception:
+            continue
+    return None
+
+
+def press_without_mouse(window: int, target, *, find=_uia_press, wait=SEMANTIC_WAIT_S) -> bool:
+    """Press the observed control through UI Automation, the pointer left
+    where the person put it (D196). True: the press was made (or is still
+    being answered), so the caller must not click as well. False: nothing was
+    pressed, so the mouse may do the step. Raises when the control refused
+    a press that was made, since then nobody knows what happened."""
+
+    lock = threading.Lock()
+    state = {"cancelled": False, "started": False, "error": None}
+
+    def run():
+        import pythoncom
+
+        pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)
+        try:
+            press = find(window, target)
+            if press is None:
+                return
+            with lock:  # never press once the caller has given up waiting
+                if state["cancelled"]:
+                    return
+                state["started"] = True
+            press()
+        except Exception as exc:
+            state["error"] = exc
+        finally:
+            pythoncom.CoUninitialize()
+
+    worker = threading.Thread(target=run, name="act-uia", daemon=True)
+    worker.start()
+    worker.join(wait)
+    with lock:
+        state["cancelled"] = True
+        started = state["started"]
+    if started and not worker.is_alive() and state["error"] is not None:
+        raise PermissionError(
+            "the control did not take the press; Orbyn stopped rather than click as well"
+        )
+    return started
+
+
 def perform(
     step,
     target,
@@ -471,6 +552,7 @@ def perform(
     later=_in_background,
     focused_id=None,
     clip_seq=clipboard_sequence,
+    press=None,
 ) -> str:
     """Do ``step`` on ``target`` (a Candidate in the latest frame); returns a
     short description for the status line. ``window`` is the bound window
@@ -525,6 +607,13 @@ def perform(
     reason = check(x, y, window)
     if reason:
         raise PermissionError(reason)
+    if action == "click":
+        if press is None:
+            from ghostcursor import settings
+
+            press = press_without_mouse if settings.act_without_mouse() else None
+        if press is not None and press(window, target):  # D196: the pointer stays put
+            return f"pressed {target.name or target.control_type} (without the mouse)"
     click(x, y)  # every other action starts by focusing the observed control
     if action == "click":
         return f"clicked {target.name or target.control_type}"

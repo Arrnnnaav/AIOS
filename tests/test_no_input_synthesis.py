@@ -31,6 +31,11 @@ _BANNED_CALLS = {
     "mouse_event",
     "send_keys",
     "type_keys",
+    # UI Automation actions (D196): pressing a control without the mouse is
+    # input synthesis too, and lives only in act.py.
+    "GetCurrentPattern",
+    "get_elem_interface",
+    "invoke",
 }
 
 #: Libraries whose entire purpose is synthesizing input. Importing one is the
@@ -200,6 +205,9 @@ def test_the_ban_lists_have_not_quietly_shrunk():
         "mouse_event",
         "send_keys",
         "type_keys",
+        "GetCurrentPattern",
+        "get_elem_interface",
+        "invoke",
     }
     assert _BANNED_IMPORTS == {
         "pyautogui",

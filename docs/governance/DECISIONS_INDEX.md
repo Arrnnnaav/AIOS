@@ -230,5 +230,6 @@ with the script named at the bottom; edit the curated table by hand.
 - D193 — The harness is the only Teach and Act path; the per-app plugin system is retired
 - D194 — A person may share a case and send a letter (owner decision)
 - D195 — Act asks before more kinds of step, hands some back, and skips the model for an exact name
+- D196 — Do it for me may press a control without the mouse (off by default)
 
 _Generated from `DECISIONS.md` headings by `py -3.12 tools/render_decisions_index.py`._
