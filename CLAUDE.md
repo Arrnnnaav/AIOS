@@ -55,7 +55,8 @@ and read only those entries. Never read the whole of `DECISIONS.md`, `FLOW.md`,
    keep their pixels (`ghostcursor/harness/vision.py`) may go to Jev after a
    text-only choice failed; never stored. The local stores (Brain, Company
    Brain, briefs) never sync, except a team bundle the owner signs and
-   publishes (D187); keys never in tracked files. An organisation policy (`ghostcursor/policy.py`, D180)
+   publishes (D187) and a case or letter the person shares or sends
+   (D194); keys never in tracked files. An organisation policy (`ghostcursor/policy.py`, D180)
    may only lower what leaves; screen text goes only through `Tainted.of` (scrubbed). No raw HWND or
    PID in any tracked file (the evidence hygiene scan enforces it).
 7. **Evidence is honest:** never edit captured output; never present a number

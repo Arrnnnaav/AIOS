@@ -237,6 +237,18 @@ def set_read_aloud(on: bool, path: Path | None = None) -> None:
     _set("read_aloud", on, path)
 
 
+def teamwork(path: Path | None = None) -> bool:
+    """settings.json "teamwork": true shows and allows working with
+    teammates (shared cases, handoffs). Orbyn is for one person until they
+    turn it on (D194); only a literal true does."""
+
+    return load(path).get("teamwork") is True
+
+
+def set_teamwork(on: bool, path: Path | None = None) -> None:
+    _set("teamwork", on, path)
+
+
 def listening(path: Path | None = None) -> tuple[bool, str | None]:
     """(wake word on, hotkey or None) -- "Hey Bro" and Ctrl+Alt+Space by
     default (D182); settings.json "wake_word": false / "hotkey": "" turn

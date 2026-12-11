@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Send a case's letter: by email from your own account, after seeing exactly
+  what goes, or as a draft in your own mail app. Orbyn never picks who it
+  goes to, and refuses a letter with a blank or a hidden value in it.
+- Work with teammates, off until you turn it on (Settings, Setup): share a
+  case through a folder you all can open, encrypted with a code.
 - Cases: everything for one job in one place, for permits, benefits, denied
   claims, equipment loans and supplier orders. Add the papers; Orbyn checks
   them against your rules, compares them, writes the letter, watches the date

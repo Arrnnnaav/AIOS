@@ -3170,3 +3170,8 @@ from 1053b54. Still open:
 - 11 Dec, scans and photos (PNG, JPEG, scanned PDF) are read by Windows' own
   text reading on this computer. Left: ten pages at most; handwriting is
   poor; it reads the languages Windows has installed; not reviewed.
+- 11 Dec, sending letters and sharing cases (D194). Sharing is built but off:
+  Orbyn is for one person for now (owner). Not run: a letter through a real
+  mail server (tests and the page trial used stand-ins), the mail-app draft
+  in a real mail app, and sharing between two real PCs. Left: one person
+  cannot be shut out without a new code; a case takes whole papers with it.

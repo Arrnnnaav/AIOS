@@ -8523,3 +8523,35 @@ freeze it, or keep it, the owner chose to retire it fully.
   exists on this machine, and the document's own text and any digest it
   publishes are the remaining record. Tracked, digest-checked records are
   unaffected (`docs/evidence/`, `docs/archive/retained-plugins/`).
+
+## D194 — A person may share a case and send a letter (owner decision)
+
+Owner, 11 December 2026: "add case sharing with teammates and sending the
+letters"; then, the same day, that Orbyn is for a single user for now, with
+working together there to be turned on later. So sharing is built but
+switched off (settings.json "teamwork", Settings, Setup): while it is off its
+controls and the plan handoff's are not shown, a case cannot be shared or
+opened, and one shared before neither sends nor receives. Both let personal papers leave the computer and neither can be
+taken back, so each has its own opt-in and its own last look.
+
+- **Sharing.** A case (workspace/cases.py) may be put, encrypted, in a folder
+  the person names (the team folder, OneDrive, a file share) as one file.
+  AES-256-GCM under a key from a 128-bit random code; whoever runs the folder
+  holds no code. Copies merge: the newest of each field, every paper and
+  check, each person's answers under their name. A teammate's copy is data:
+  shape and size are checked, a clock more than five minutes ahead is held
+  back, it is shown as text and reaches a model only as tainted text. It is
+  still a case: nothing in it starts anything. Refused at MaxEgress 0 and
+  while the offline switch is on. Not possible: taking back what a teammate
+  already has, or shutting one person out without a new code.
+- **Sending.** SMTP over TLS only, from an account connected for sending
+  alone; the mail view was offered as read-only, so its password is never
+  used. The person types the address; no model supplies one. The whole message
+  is built first and shown; a one-time ticket, good for ten minutes and not
+  for the first second, sends exactly that and nothing else. A letter with a
+  blank ("[Your name]") or a hidden value ("[number]") is refused. When the
+  connection breaks off mid-send Orbyn says it may have gone, and never tries
+  again by itself. Or the letter opens as a draft in the person's mail app.
+- **The record.** The audit log says that a letter was sent or a case shared,
+  never to whom or what. The case itself lists its letters.
+- This widens hard rule 6's list of what may leave; CLAUDE.md names it.

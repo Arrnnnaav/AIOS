@@ -438,7 +438,7 @@ def test_work_on_papers_that_changed_meanwhile_is_not_kept(store):
 
     class Meanwhile(Gateway):
         def complete(self, *a, **kw):
-            store.add(cid, "new", "another paper")
+            store.add(cid, "new", f"another paper {len(self.envelopes)} {self.answers}")
             return super().complete(*a, **kw)
 
     for work, answer in (

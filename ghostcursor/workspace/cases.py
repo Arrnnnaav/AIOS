@@ -9,8 +9,9 @@ A case is that loop once, for any of them; ``KINDS`` are starting points.
 The person decides: each finding can be confirmed or corrected, and how often
 they agreed with Orbyn is counted. Letters are put together by code from the
 findings; only an appeal's reasons come from a model, each beside words that
-are really in the papers. A case is one file on
-this computer, sealed to this Windows account like the Brain, never synced.
+are really in the papers. A case is one file on this computer, sealed to this
+Windows account like the Brain. It leaves only when the person shares it
+(sharing.py) or sends a letter (mailer.py); D194.
 """
 
 from __future__ import annotations
@@ -24,10 +25,11 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
+from ghostcursor import settings
 from ghostcursor.providers import Envelope, FailureKind, ProviderError
 from ghostcursor.providers.envelope import tainted_chunks
 from ghostcursor.providers.schemas import _exact, _invalid, strict_json
-from ghostcursor.workspace import casecheck, packet, write_atomic
+from ghostcursor.workspace import casecheck, packet, sharing, write_atomic
 
 MAX_CASES, MAX_DOCS, MAX_ROUNDS = 100, 10, 10
 VERDICTS = ("met", "not_met", "missing")  # what a person may decide
@@ -193,8 +195,17 @@ class Cases:
     def _changed(case: dict) -> None:
         """Its papers or rules are not those of the last check any more."""
 
-        case["rev"] = case.get("rev", 0) + 1
+        case["rev"] = sharing.digest(case)
         case["compared"], case["points"], case["argued"] = "", [], False
+
+    def _now(self) -> float:
+        return round(self.clock(), 3)
+
+    def _stamp(self, case: dict, *fields: str) -> None:
+        """When each field last changed: a teammate's newer one wins."""
+
+        for field in fields:
+            case.setdefault("stamps", {})[field] = self._now()
 
     # --- changing one ----------------------------------------------------
 
@@ -226,6 +237,7 @@ class Cases:
                     "docs": [],
                     "rounds": [],
                     "compared": "",
+                    "rev": sharing.digest({"rules": list(KINDS[kind][2]), "docs": []}),
                 }
             )
 
@@ -234,6 +246,8 @@ class Cases:
     ) -> dict:
         with self._lock:
             case = self.load(cid)
+            given = {"title": title, "due": due, "renew": renew, "rules": rules, "facts": facts}
+            self._stamp(case, *[k for k, v in given.items() if v is not None])
             if title is not None:
                 case["title"] = " ".join(str(title).split())[:120] or case["title"]
             if due is not None:
@@ -275,7 +289,7 @@ class Cases:
             "signs": [str(s)[:200] for s in signs][:5]
             if isinstance(signs, (list, tuple))
             else [],
-            "added": round(self.clock()),
+            "added": self._now(),
         }
         with self._lock:
             case = self.load(cid)
@@ -290,10 +304,8 @@ class Cases:
         with self._lock:
             case = self.load(cid)
             case["docs"] = [d for d in case["docs"] if d["name"] != name]
-            # Its words leave every finding too: it may be someone else's.
-            for f in (f for r in case["rounds"] for f in r["findings"]):
-                if name in f["doc"]:
-                    f["quote"], f["why"], f["doc"] = "", "", ""
+            forget(case["rounds"], str(name))  # it may be someone else's
+            case.setdefault("dropped", {})[str(name).casefold()[:80]] = self._now()
             self._changed(case)
             return self._save(case)
 
@@ -314,7 +326,8 @@ class Cases:
             )
             if finding is None:
                 raise ValueError("check the case first")
-            finding["decided"] = verdict
+            finding["decided"], finding["decided_at"] = verdict, self._now()
+            finding["by"] = case.get("share", {}).get("me", "")
             return self._save(case)
 
     def close(self, cid, closed: bool) -> dict:
@@ -322,6 +335,7 @@ class Cases:
 
         with self._lock:
             case = self.load(cid)
+            self._stamp(case, "due" if closed and case["renew"] else "closed")
             if closed and case["renew"]:
                 start = (
                     datetime.date.fromisoformat(case["due"])
@@ -331,6 +345,119 @@ class Cases:
                 case["due"] = later(start, case["renew"]).isoformat()
             else:
                 case["closed"] = bool(closed)
+            return self._save(case)
+
+    # --- with teammates (sharing.py) -------------------------------------
+
+    @staticmethod
+    def _me(name) -> str:
+        me = " ".join(str(name).split())[:40]
+        if not me:
+            raise ValueError("write your name, so your teammates know whose answers are whose")
+        return me
+
+    def share(self, cid, place, me) -> dict:
+        sharing.allowed()
+        me, place = self._me(me), sharing.folder(place)
+        with self._lock:
+            case = self.load(cid)
+            if case.get("share"):
+                raise ValueError("this case is shared already")
+            path = place / f"{cid}{sharing.SUFFIX}"
+            if path.exists():
+                raise ValueError("that folder already holds this case; open it there with its code")
+            share = {"code": sharing.new_code(), "folder": str(place), "me": me, "problem": ""}
+            try:
+                sharing.write(path, sharing.lock(case, share["code"]))
+            except OSError:
+                raise ValueError("that folder cannot be written to") from None
+            case["share"] = share
+            case.pop("unshared", None)
+            return self._save(case)
+
+    def join(self, place, code, me) -> dict:
+        sharing.allowed()
+        me, place = self._me(me), sharing.folder(place)
+        theirs = sharing.find(place, code, self._now())
+        share = {"code": str(code).strip()[:60], "folder": str(place), "me": me, "problem": ""}
+        with self._lock:
+            try:
+                case = sharing.merge(self.load(theirs["id"]), theirs)
+            except ValueError:
+                if len(list(self.root.glob("*.sealed"))) >= MAX_CASES:
+                    raise ValueError(f"at most {MAX_CASES} cases; delete one you no longer need") from None
+                case = {**theirs, "compared": ""}
+            case["share"] = share
+            case.pop("unshared", None)
+            self._save(case)
+        return self.sync(theirs["id"])
+
+    def sync(self, cid) -> dict:
+        """Bring in teammates' changes and put this person's out. Never loses
+        this copy: with the folder out of reach it says so and goes on."""
+
+        case = self.load(cid)
+        share = case.get("share")
+        if not share or not settings.teamwork():  # switched off: nothing in or out
+            return case
+        try:
+            sharing.allowed()
+            path = sharing.folder(share["folder"]) / f"{cid}{sharing.SUFFIX}"
+            theirs = sharing.unlock(sharing.read(path), share["code"], cid, self._now())
+        except FileNotFoundError:  # the folder is there and the case is not
+            with self._lock:
+                case = self.load(cid)
+                case.pop("share", None)
+                case["unshared"] = True
+                return self._save(case)
+        except (OSError, ValueError) as exc:
+            return self._trouble(cid, str(exc) if isinstance(exc, ValueError) else "the folder cannot be reached")
+        with self._lock:
+            before = self.load(cid)
+            if before.get("share") != share:
+                return before  # stopped or changed meanwhile
+            case = sharing.merge(before, theirs)
+            case["share"] = {**share, "problem": ""}
+            if case != before:
+                self._save(case)
+        try:
+            mine = sharing.incoming(json.loads(json.dumps(sharing.outgoing(case))), self._now())
+            if mine != theirs:
+                sharing.write(path, sharing.lock(case, share["code"]))
+        except (OSError, ValueError) as exc:
+            return self._trouble(
+                cid, "your changes could not be put in the folder" if isinstance(exc, OSError) else str(exc)
+            )
+        return case
+
+    def _trouble(self, cid, problem: str) -> dict:
+        with self._lock:
+            case = self.load(cid)
+            if case.get("share") and case["share"].get("problem") != problem:
+                case["share"]["problem"] = problem
+                self._save(case)
+            return case
+
+    def unshare(self, cid) -> dict:
+        """Take the shared file away. Teammates keep the copies they have."""
+
+        with self._lock:
+            case = self.load(cid)
+            share = case.get("share")
+            if not share:
+                return case
+            try:
+                (sharing.folder(share["folder"]) / f"{cid}{sharing.SUFFIX}").unlink(missing_ok=True)
+            except (OSError, ValueError):
+                raise ValueError("the folder cannot be reached, so it is still shared; try again later") from None
+            case.pop("share")
+            return self._save(case)
+
+    def note_sent(self, cid, to: str, subject: str) -> dict:
+        with self._lock:
+            case = self.load(cid)
+            row = {"at": self._now(), "to": to, "subject": subject, "by": case.get("share", {}).get("me", "")}
+            case["sent"] = [*case.get("sent", []), row][-100:]
             return self._save(case)
 
     # --- the work (on the worker: it asks the model) ---------------------
@@ -372,10 +499,10 @@ class Cases:
                 old = before.get(f["rule"])
                 # The same answer from the same words: the person need not say it again.
                 if old and (old["verdict"], old["quote"]) == (f["verdict"], f["quote"]):
-                    f["decided"] = old["decided"]
+                    f.update({k: old[k] for k in ("decided", "by", "decided_at") if k in old})
             case["rounds"] = [
                 *case["rounds"],
-                {"at": round(self.clock()), "rev": case.get("rev", 0), "findings": findings},
+                {"at": self._now(), "rev": str(case.get("rev", "")), "findings": findings},
             ][-MAX_ROUNDS:]
             return self._save(case)
 
@@ -477,6 +604,9 @@ class Cases:
             "findings": last,
             "changes": changes(case),
             "rounds": len(case["rounds"]),
+            "share": case.get("share"),
+            "unshared": bool(case.get("unshared")),
+            "sent": case.get("sent", []),
             "next": next_step(case),
             "days": self.days_left(case),
         }
@@ -624,6 +754,14 @@ APPEAL_WORDS = {
 }
 
 
+def forget(rounds: list[dict], name: str) -> None:
+    """Take a removed paper's words out of every finding."""
+
+    for f in (f for r in rounds for f in r["findings"]):
+        if name.casefold() in f["doc"].casefold():
+            f["quote"], f["why"], f["doc"] = "", "", ""
+
+
 def answer(finding: dict) -> str:
     """The person's answer where there is one, or else Orbyn's."""
 
@@ -633,8 +771,10 @@ def answer(finding: dict) -> str:
 def stale(case: dict) -> bool:
     """Were the findings made from other papers or rules than these?"""
 
-    rev = case.get("rev", 0)
-    return bool(case["rounds"]) and case["rounds"][-1].get("rev", rev) != rev
+    if not case["rounds"]:
+        return False
+    rev = case.get("rev", "")
+    return str(case["rounds"][-1].get("rev", rev)) != str(rev)
 
 
 def changes(case: dict) -> list[dict]:

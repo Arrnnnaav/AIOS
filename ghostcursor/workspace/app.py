@@ -115,6 +115,7 @@ ACTIVITY_LABELS = frozenset(
         "Comparing papers",
         "Asking a case",
         "Writing the letter",
+        "Sending the letter",
         "Counting",
         "Work",
     }
@@ -337,6 +338,9 @@ class App:
         from ghostcursor.workspace.cases import Cases
 
         self.cases = Cases(self.ws.root / "cases", clock=self.clock)
+        from ghostcursor.workspace.mailer import Outbox
+
+        self.outbox = Outbox()
         self.jobs.submit(self._refresh).result()
 
     # --- worker-side ------------------------------------------------------------
@@ -875,6 +879,7 @@ class App:
             "companion_idle": self.companion_idle,
             "autostart": autostart_on(),
             "read_aloud": settings.read_aloud(),
+            "teamwork": settings.teamwork(),
             "skills": _skill_names(self.skills_dir),
             "team_owner": _team_role() == "owner",
             "runs": self.runs()[:10],
@@ -912,6 +917,9 @@ class App:
         ws = self.ws
         text = body.get("text")
         text = text.strip() if isinstance(text, str) else ""
+        if action == "teamwork":  # D194: one person's tool until they turn this on
+            settings.set_teamwork(body.get("on") is True)
+            return {}
         if action == "read_aloud":  # say chat replies with Windows' voice
             settings.set_read_aloud(body.get("on") is True)
             if not settings.read_aloud() and self._speaker is not None:
@@ -1815,6 +1823,8 @@ class App:
             return {"answer": answer, "sent": ws.last_sent}
         if action.startswith("case_"):
             return self._case(action, body)
+        if action.startswith("letter_"):
+            return self._letter(action, body)
         if action == "file_text":  # a PDF or Word file the person chose, read here
             import base64
             import binascii
@@ -2109,6 +2119,7 @@ class App:
                 ],
                 "agreed": agreed,
                 "decided": decided,
+                "folder": policy.team_folder() or "",
             }
         if action == "case_examples":  # for a model of their own, private details hidden
             rows = store.examples()
@@ -2141,7 +2152,17 @@ class App:
                     "Asking a case", lambda: ws.ask(question, material, cancelled=self.stop.is_set)
                 )
             }
-        if action == "case_new":
+        if action == "case_join":
+            case = store.join(body.get("folder", ""), body.get("code", ""), body.get("me", ""))
+            return {"case": store.view(case)}
+        if action == "case_share":
+            case = store.share(cid, body.get("folder", ""), body.get("me", ""))
+            from ghostcursor import audit
+
+            audit.record("case_shared", outcome="shared")
+        elif action == "case_unshare":
+            case = store.unshare(cid)
+        elif action == "case_new":
             case = store.new(str(body.get("kind", "")), str(body.get("title", "")))
         elif action == "case_open":
             case = store.load(cid)
@@ -2172,7 +2193,69 @@ class App:
             )
         else:
             raise ValueError("unknown action")
+        if case.get("share"):  # teammates' changes in, this person's out
+            case = store.sync(case["id"])
         return {"case": store.view(case)}
+
+    def _letter(self, action: str, body: dict) -> dict:
+        """Sending a letter (workspace/mailer.py, D194): shown whole first,
+        then sent once, exactly as shown."""
+
+        import base64
+        import binascii
+
+        from ghostcursor import audit
+        from ghostcursor.workspace import mailer
+
+        if action == "letter_account":
+            acc = mailer.account()
+            return {"user": acc["user"] if acc else ""}
+        if action == "letter_connect":
+            mailer.connect(body.get("host", ""), body.get("user", ""), body.get("password", ""))
+            return {}
+        if action == "letter_disconnect":
+            mailer.disconnect()
+            return {}
+        if action in ("letter_preview", "letter_draft"):
+            files = body.get("files") if isinstance(body.get("files"), list) else []
+            try:
+                files = [(str(f["name"]), base64.b64decode(f["data"], validate=True)) for f in files]
+            except (KeyError, TypeError, ValueError, binascii.Error):
+                raise ValueError("a file could not be read") from None
+            acc = mailer.account() if action == "letter_preview" else None
+            if action == "letter_preview" and acc is None:
+                raise ValueError("connect the mail account to send from first")
+            letter = mailer.prepare(
+                body.get("to", ""),
+                body.get("subject", ""),
+                body.get("text", ""),
+                files,
+                sender=acc["user"] if acc else "",
+            )
+            if action == "letter_preview":
+                ticket = self.outbox.show(letter, str(body.get("id", "")))
+                return {"ticket": ticket, "letter": letter.view()}
+            out = _fresh(self.downloads, "orbyn-letter", ".eml")
+            out.write_bytes(mailer.draft_file(letter))
+            os.startfile(out)  # the person's own mail app: they send it there
+            return {"path": str(out)}
+        if action == "letter_send":
+            letter, cid = self.outbox.take(body.get("ticket", ""))
+            outcome = "failed"
+            try:
+                self.run("Sending the letter", lambda: mailer.send(letter, stopped=self.stop.is_set))
+                outcome = "sent"
+            except mailer.Unsure:
+                outcome = "unsure"
+                raise
+            finally:
+                audit.record("letter_sent", outcome=outcome, files=len(letter.files))
+            try:  # it has gone: failing to note it must not read as failing to send
+                self.cases.note_sent(cid, letter.to, letter.subject)
+                return {"case": self.cases.view(self.cases.sync(cid))}
+            except (OSError, ValueError):
+                return {}
+        raise ValueError("unknown action")
 
     def _answered(self, fn):
         """FN's result, with a model failure said in plain words."""
@@ -2583,7 +2666,8 @@ def make_server(app: App, token: str, port: int = 0) -> ThreadingHTTPServer:
                 length = -1
             # Only the page itself may send a large file, and only to be read.
             allowed = hmac.compare_digest(given.encode(), token.encode())
-            limit = MAX_FILE_BODY if allowed and self.path == "/api/file_text" else MAX_BODY
+            big = self.path in ("/api/file_text", "/api/letter_preview", "/api/letter_draft")
+            limit = MAX_FILE_BODY if allowed and big else MAX_BODY
             # Read the body even when refusing: closing with unread bytes
             # resets the connection instead of delivering the 403.
             raw = self.rfile.read(length) if 0 < length <= limit else b""

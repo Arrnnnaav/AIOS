@@ -554,7 +554,7 @@ function render(busyChanged) {
   if (tab === "chat") renderChat(busyChanged);
   else if (tab === "plan") { if (!typingIn("tab-plan")) renderPlan(); }
   else if (tab === "brain") { if (!typingIn("tab-brain")) renderBrain(); }
-  else if (tab === "cases") { if (!typingIn("tab-cases")) renderCases(); }
+  else if (tab === "cases") { if (!typingInCase()) renderCases(); }
   else renderWork();
 }
 
@@ -1241,6 +1241,7 @@ function renderCases() {
     grid.append(b);
   }
   root.append(grid);
+  const join = el("button", "secondary", "Open a shared case"); join.style.marginBottom = "14px"; join.onclick = () => openJoin(); if (S.teamwork) root.append(join);
   const list = el("div", "joblist");
   for (const c of casesList.cases) {
     const card = el("button", "casecard" + (c.closed ? " closed" : ""));
@@ -1280,7 +1281,10 @@ function renderCase(root) {
     try { caseLetter = await api("case_letter", { id: c.id }); } catch (e) { return toast(e.message); }
     renderCases(); $("tab-cases").querySelector(".letter").scrollIntoView({ block: "start" });
   }, false, !c.rounds);
+  if (S.teamwork || c.share) button(c.share ? "Shared" : "Share\u2026", () => openShare(c));
   root.append(bar);
+  if (c.share && c.share.problem) root.append(el("p", "note", "Sharing: " + c.share.problem + ". Your own copy is safe; changes go out when it works again."));
+  if (c.unshared) root.append(el("p", "note", "Sharing was stopped. This is your own copy now."));
   if (caseAnswer) { const box = el("div", "mem"); box.style.whiteSpace = "pre-wrap"; box.append(document.createTextNode(caseAnswer)); root.append(box); }
 
   if (caseLetter) {
@@ -1291,7 +1295,9 @@ function renderCase(root) {
     const copy = el("button", "pill go", "Copy"); copy.onclick = () => navigator.clipboard.writeText(caseLetter.text).then(() => toast("Copied", true), () => toast("Select the text and copy it."));
     const save = el("button", "secondary", "Download"); save.onclick = () => saveMarkdown("letter.txt", caseLetter.text);
     const voice = el("button", "secondary", "In my voice"); voice.disabled = busy; voice.onclick = () => { openRewrite(); $("sheet").querySelector("textarea").value = caseLetter.text; };
-    row.append(copy, save, voice); box.append(text, row); root.append(box);
+    const post = el("button", "pill go", "Send\u2026"); post.disabled = busy; post.onclick = () => openSend(caseLetter.text, c);
+    copy.className = "secondary"; row.style.flexWrap = "wrap";
+    row.append(post, copy, save, voice); box.append(text, row); root.append(box);
   }
   if (c.changes.length) {
     const box = el("div", "mem"); box.append(el("b", "", "Since the last check"));
@@ -1304,6 +1310,7 @@ function renderCase(root) {
       const now = f.decided || f.verdict, card = el("div", "finding " + now);
       const line = el("div"); line.append(el("b", "", VERDICT[now] + ": "), document.createTextNode(f.rule)); card.append(line);
       if (f.quote) card.append(el("div", "note", "“" + f.quote + "”" + (f.doc ? " in " + f.doc : "")));
+      if (f.decided && f.by) card.append(el("div", "note", "Answered by " + f.by));
       if (f.why && !f.decided) card.append(el("div", "note", f.why));
       const row = el("div", "answers"); row.setAttribute("role", "group"); row.setAttribute("aria-label", "Your answer: " + f.rule);
       for (const v of ["met", "not_met", "missing"]) {
@@ -1312,6 +1319,11 @@ function renderCase(root) {
       }
       card.append(row); root.append(card);
     }
+  }
+  if (c.sent.length) {
+    const box = el("div", "mem"); box.append(el("b", "", "Letters sent"));
+    for (const s of c.sent) box.append(el("div", "note", new Date(s.at * 1000).toLocaleString() + " to " + s.to + ": " + s.subject + (s.by ? " (by " + s.by + ")" : "")));
+    root.append(box);
   }
   if (c.compared) { const box = el("div", "mem"); box.append(reportEl(c.compared)); root.append(box); }
 
@@ -1350,9 +1362,123 @@ function renderCase(root) {
     caseOpen = null; casesList = null; renderCases();
   };
   row.append(done, remove); inner.append(row); fold.append(inner); root.append(fold);
-  root.append(el("p", "note", "Papers are kept encrypted on this computer until you delete the case. Checking and asking may send their text to your model provider, with emails, phone numbers and keys hidden."));
+  root.append(el("p", "note", (c.share ? "Anyone with this case\u2019s code can read its papers. " : "") + "Papers are kept encrypted on this computer until you delete the case. Checking and asking may send their text to your model provider, with emails, phone numbers and keys hidden."));
 }
 let caseFold = false;
+// A case's boxes are always filled (its rules, its letter) and save as they
+// change, so only one being typed in now holds a refresh.
+function typingInCase() { const at = document.activeElement; return !!at && $("tab-cases").contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName); }
+// A shared case looks for teammates' changes while it is open.
+setInterval(async () => {
+  if (document.hidden || tab !== "cases" || !caseOpen || !caseOpen.share || !S || !S.teamwork || S.busy || $("sheet").open || $("ask").open || typingInCase()) return;
+  const id = caseOpen.id, was = JSON.stringify(caseOpen);
+  try {
+    const now = (await api("case_open", { id })).case;
+    if (caseOpen && caseOpen.id === id && JSON.stringify(caseOpen) === was && JSON.stringify(now) !== was && !typingInCase()) { caseOpen = now; renderCases(); toast("A teammate changed this case", true); }
+  } catch {}
+}, 8000);
+
+let myName = ""; try { myName = localStorage.getItem("orbyn-name") || ""; } catch {}
+function keepName(name) { myName = name.trim(); try { localStorage.setItem("orbyn-name", myName); } catch {} }
+function labelled(form, title, box) { const l = el("label", "", title); l.append(box); form.append(l); return box; }
+function openShare(c) {
+  if (c.share) {
+    const form = sheetForm("Shared case", "Teammates open it with Cases, Open a shared case. They need the folder and this code. Give the code in person or by phone: anyone with it can read every paper in the case.");
+    const code = labelled(form, "Code", el("input")); code.readOnly = true; code.value = c.share.code; code.style.fontFamily = "Consolas, monospace";
+    const where = labelled(form, "Folder", el("input")); where.readOnly = true; where.value = c.share.folder;
+    const row = el("div", "sheetrow"); row.style.flexWrap = "wrap";
+    const close = el("button", "secondary", "Close"); close.onclick = closeSheet;
+    const copy = el("button", "pill go", "Copy code"); copy.onclick = () => navigator.clipboard.writeText(c.share.code).then(() => toast("Copied", true), () => toast("Select the code and copy it."));
+    const stop = el("button", "secondary danger", "Stop sharing"); stop.style.marginLeft = "auto";
+    stop.onclick = async () => { closeSheet(); if (await askConfirm("Stop sharing this case? Teammates keep the copy they already have.", "Stop sharing")) caseDo("case_unshare"); };
+    row.append(close, copy, stop); form.append(row); return openSheet();
+  }
+  const form = sheetForm("Share this case", "Everything in it, papers included, goes encrypted into a folder your teammates can open, such as a shared OneDrive folder. Only someone with the code can read it. Changes go both ways.");
+  const name = labelled(form, "Your name", el("input")); name.value = myName; name.maxLength = 40;
+  const where = labelled(form, "Shared folder (paste its path)", el("input")); where.value = (casesList && casesList.folder) || ""; where.placeholder = "C:\\Users\\you\\OneDrive\\Our team";
+  const row = el("div", "sheetrow"), close = el("button", "secondary", "Close"), go = el("button", "pill go", "Share"); close.onclick = closeSheet; go.style.marginLeft = "auto";
+  go.onclick = async () => {
+    go.disabled = true;
+    try { const r = await api("case_share", { id: c.id, me: name.value, folder: where.value }); keepName(name.value); if (caseOpen && caseOpen.id === c.id) caseOpen = r.case; renderCases(); openShare(r.case); }
+    catch (e) { toast(e.message); go.disabled = false; }
+  };
+  row.append(close, go); form.append(row); openSheet(); name.focus();
+}
+function openJoin() {
+  const form = sheetForm("Open a shared case", "Ask your teammate for the folder and the code.");
+  const name = labelled(form, "Your name", el("input")); name.value = myName; name.maxLength = 40;
+  const where = labelled(form, "Shared folder (paste its path)", el("input")); where.value = (casesList && casesList.folder) || "";
+  const code = labelled(form, "Code", el("input")); code.autocomplete = "off"; code.style.fontFamily = "Consolas, monospace";
+  const row = el("div", "sheetrow"), close = el("button", "secondary", "Close"), go = el("button", "pill go", "Open"); close.onclick = closeSheet; go.style.marginLeft = "auto";
+  go.onclick = async () => {
+    go.disabled = true;
+    try { const r = await api("case_join", { me: name.value, folder: where.value, code: code.value }); keepName(name.value); closeSheet(); caseOpen = r.case; casesList = null; caseLetter = null; caseAnswer = ""; renderCases(); }
+    catch (e) { toast(e.message); go.disabled = false; }
+  };
+  row.append(close, go); form.append(row); openSheet(); name.focus();
+}
+
+// ---- sending a letter: shown whole, then sent once, exactly as shown ----
+async function fileBytes(file) {
+  const url = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => fail(new Error("That file could not be read.")); r.readAsDataURL(file); });
+  return { name: file.name, data: url.slice(url.indexOf(",") + 1) };
+}
+async function openSend(text, c, kept) {
+  let acc; try { acc = (await api("letter_account")).user; } catch (e) { return toast(e.message); }
+  const form = sheetForm("Send the letter", acc ? "It goes from " + acc + ". You see all of it before anything is sent." : "Open it in your own mail app, or set up sending here.");
+  const to = labelled(form, "To (one email address; check it with the person or office)", el("input")); to.type = "email"; to.autocomplete = "off";
+  const subject = labelled(form, "Subject", el("input")); subject.maxLength = 150; subject.value = c.title;
+  const body = labelled(form, "Letter", el("textarea")); body.rows = 12; body.value = text; body.style.maxHeight = "none";
+  const file = labelled(form, "Attach papers (up to 10, 8 MB in all). Orbyn attaches nothing by itself.", el("input")); file.type = "file"; file.multiple = true;
+  if (kept) { to.value = kept.to; subject.value = kept.subject; if (kept.files.length) { const d = new DataTransfer(); kept.files.forEach((f) => d.items.add(f)); file.files = d.files; } }
+  const say = el("p", "note"); say.setAttribute("role", "status");
+  const row = el("div", "sheetrow"); row.style.flexWrap = "wrap";
+  const close = el("button", "secondary", "Close"); close.onclick = closeSheet;
+  const app = el("button", acc ? "secondary" : "pill go", "Open in my mail app");
+  const go = el("button", acc ? "pill go" : "secondary", acc ? "Look it over" : "Set up sending"); go.style.marginLeft = "auto";
+  const gather = async () => {
+    const files = [...file.files]; if (files.reduce((n, f) => n + f.size, 0) > 8 * 1024 * 1024) throw new Error("Attach 8 MB at most.");
+    return { id: c.id, to: to.value, subject: subject.value, text: body.value, files: await Promise.all(files.map(fileBytes)) };
+  };
+  body.oninput = () => { if (caseLetter) caseLetter.text = body.value; };
+  app.onclick = async () => { app.disabled = true; say.textContent = ""; try { const r = await api("letter_draft", await gather()); if (sheetUp(say)) say.textContent = "Opened in your mail app. If nothing opened, the draft is " + r.path; } catch (e) { say.textContent = e.message; } app.disabled = false; };
+  go.onclick = async () => {
+    if (!acc) return openSendSetup(body.value, c);
+    go.disabled = true; say.textContent = "";
+    try { const made = await api("letter_preview", await gather()); if (sheetUp(say)) lookItOver(made, body.value, c, { to: to.value, subject: subject.value, files: [...file.files] }); }
+    catch (e) { say.textContent = e.message; go.disabled = false; }
+  };
+  row.append(close, app, go); form.append(say, row);
+  if (acc) { const off = el("button", "linkish", "Stop sending from " + acc); off.onclick = async () => { try { await api("letter_disconnect"); openSend(body.value, c); } catch (e) { toast(e.message); } }; form.append(off); }
+  openSheet(); to.focus();
+}
+function openSendSetup(text, c) {
+  const form = sheetForm("Set up sending", "This is separate from the inbox view, which stays read-only. Use an app password from your mail provider (Gmail: smtp.gmail.com). It is kept in Windows Credential Manager on this computer. Work and Outlook.com accounts often do not allow this: use Open in my mail app instead.");
+  const user = labelled(form, "Your email address", el("input")); user.type = "email"; user.autocomplete = "off";
+  const host = labelled(form, "Sending (SMTP) server", el("input"));
+  user.onchange = () => { if (!host.value && /@(gmail|googlemail)\.com$/i.test(user.value)) host.value = "smtp.gmail.com"; };
+  const pass = labelled(form, "App password", el("input")); pass.type = "password"; pass.autocomplete = "off";
+  const row = el("div", "sheetrow"), back = el("button", "secondary", "Back"), go = el("button", "pill go", "Connect"); back.onclick = () => openSend(text, c); go.style.marginLeft = "auto";
+  go.onclick = async () => { go.disabled = true; try { await api("letter_connect", { host: host.value, user: user.value, password: pass.value }); pass.value = ""; openSend(text, c); } catch (e) { toast(e.message); go.disabled = false; } };
+  row.append(back, go); form.append(row); openSheet(); user.focus();
+}
+function lookItOver(made, text, c, kept) {
+  const m = made.letter, form = sheetForm("Send this?", "This is exactly what will go. It cannot be taken back.");
+  for (const [k, v] of [["From", m.from], ["To", m.to], ["Subject", m.subject], ["Attached", m.files.length ? m.files.map((f) => f.name + " (" + Math.max(1, Math.round(f.bytes / 1024)) + " KB)").join(", ") : "Nothing"]]) { const line = el("div"); line.style.overflowWrap = "anywhere"; line.append(el("b", "", k + ": "), document.createTextNode(v)); form.append(line); }
+  const body = el("div", "mem", m.body); body.style.cssText = "white-space:pre-wrap;max-height:34vh;overflow-y:auto"; body.tabIndex = 0; body.setAttribute("aria-label", "The letter"); form.append(body);
+  const say = el("p", "note"); say.setAttribute("role", "status");
+  const row = el("div", "sheetrow"), back = el("button", "secondary", "Back"), stop = el("button", "secondary", "Stop"), go = el("button", "pill go", "Send it now");
+  back.onclick = () => openSend(text, c, kept); stop.hidden = true; stop.onclick = () => api("stop").catch(() => {}); go.style.marginLeft = "auto"; go.disabled = true; setTimeout(() => (go.disabled = false), 1300);
+  go.onclick = async () => {
+    go.disabled = true; back.disabled = true; stop.hidden = false; go.textContent = "Sending\u2026";
+    try {
+      const r = await api("letter_send", { ticket: made.ticket });
+      if (r.case && caseOpen && caseOpen.id === c.id) caseOpen = r.case;
+      closeSheet(); toast("Sent to " + m.to, true); await poll(true); if (tab === "cases") renderCases();
+    } catch (e) { say.textContent = e.message; toast(e.message); back.disabled = false; stop.hidden = true; go.textContent = "Send it now"; }  // looked over again before another try
+  };
+  row.append(back, stop, go); form.append(say, row); openSheet(); body.focus();
+}
 
 async function takeOfferedFile() {
   if ($("sheet").open) return;  // never over an open sheet
@@ -1623,7 +1749,7 @@ function renderPlan() {
     const watchBtn = el("button", "secondary", "Watch me do it"); watchBtn.disabled = !!S.busy; watchBtn.onclick = openWatch;
     const howto = el("button", "secondary", "Follow a how-to"); howto.disabled = !!S.busy; howto.onclick = openHowTo;
     const video = el("button", "secondary", "Follow a video"); video.disabled = !!S.busy; video.onclick = openVideo;
-    row.append(howto, video, watchBtn, open); b.append(row, file); root.append(b); root.append(skillsCard()); return;
+    row.append(howto, video, watchBtn); if (S.teamwork) row.append(open); b.append(row, file); root.append(b); root.append(skillsCard()); return;
   }
   const ol = el("ol", "steps");
   S.plan.steps.forEach((text, i) => {
@@ -1658,7 +1784,8 @@ function renderPlan() {
     const r = await act("handoff_export", { name });
     if (r && r.path) toast("Saved " + r.path + " — send it to your teammate. Only the goal, steps and sources are in it.", true);
   };
-  root.append(go, doit, hand, el("div", "note", "Each edit makes a new revision. Guide me points at real controls; Do it for me clicks and types after you approve the plan."));
+  root.append(go, doit); if (S.teamwork) root.append(hand);
+  root.append(el("div", "note", "Each edit makes a new revision. Guide me points at real controls; Do it for me clicks and types after you approve the plan."));
 }
 
 // ---- brain ------------------------------------------------------------
@@ -1888,6 +2015,13 @@ function renderBrain() {
   aloudCard.append(aloudMeta, el("div", "", "Say each chat reply with Windows\u2019 own voice."),
     el("div", "note", "Spoken on this computer; nothing is sent anywhere. Off by default."));
   aloudCard.style.marginTop = "8px"; root.append(aloudCard);
+  const teamCard = el("div", "mem"); const teamMeta = el("div", "meta"); teamMeta.append(el("span", "kind", "work with teammates"));
+  const teamSw = el("button", "switch"); teamSw.setAttribute("role", "switch"); teamSw.setAttribute("aria-checked", String(!!S.teamwork)); teamSw.setAttribute("aria-label", "Work with teammates");
+  teamSw.style.marginLeft = "auto"; teamSw.append(document.createTextNode(S.teamwork ? "On" : "Off"), el("i"));
+  teamSw.onclick = () => act("teamwork", { on: !S.teamwork }, S.teamwork ? "Just you now; shared cases stop updating" : "You can share cases now");
+  teamMeta.append(teamSw);
+  teamCard.append(teamMeta, el("div", "", "Share a case with other people, and hand plans over."), el("div", "note", "Off by default: Orbyn is just yours, and nothing is shared. Turning it on shares nothing until you share a case."));
+  teamCard.style.marginTop = "8px"; root.append(teamCard);
   const ratedCard = el("div", "mem"); const ratedMeta = el("div", "meta"); ratedMeta.append(el("span", "kind", "guided steps you rated"));
   ratedCard.append(ratedMeta); ratedCard.style.marginTop = "8px"; root.append(ratedCard);
   api("teach_ratings").then((r) => {

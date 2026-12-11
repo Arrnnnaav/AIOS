@@ -57,3 +57,10 @@ what happened. Use made-up documents, not real customer data.
 26. Set a date a few days away: the case shows under Today in Work.
 27. Delete the case: it is gone from the list.
 28. Take a phone photo of a printed page, add it to a case: its words are read.
+29. Write a letter, Send, Open in my mail app: it opens as a draft. Nothing
+    goes until you send it there.
+30. With a mail account that allows app passwords: Send, Set up sending, and
+    send one letter to yourself. It must arrive as it was shown.
+31. Later, with two laptops: Settings, Setup, Work with teammates. Share a
+    case through a OneDrive folder, open it on the other with the code, and
+    change it on both.

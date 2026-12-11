@@ -36,6 +36,9 @@ EVENTS = {
     "drive_approved": {"max_steps"},
     "egress": {"provider", "model", "failure", "images"},
     "team_publish": {"facts", "skills", "agents"},
+    # D194: that it happened, never to whom or what it said.
+    "letter_sent": {"outcome", "files"},
+    "case_shared": {"outcome"},
     "team_sync": {"outcome", "facts", "skills", "agents"},
     # Right/Wrong on a guided step of a TEAM skill (owner-written, so its
     # name is not the person's content); feeds the owner's playbook report.
