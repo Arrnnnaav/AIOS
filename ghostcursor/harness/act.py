@@ -495,15 +495,26 @@ def _uia_press(window: int, target):
     return None
 
 
-def press_without_mouse(window: int, target, *, find=_uia_press, wait=SEMANTIC_WAIT_S) -> bool:
+def _escape_down() -> bool:
+    """ESC is down or was tapped since the last read. Reading clears the
+    tap bit, so only a caller that then stops the session may use this."""
+
+    return bool(_user32.GetAsyncKeyState(_VK_ESCAPE) & 0x8001)
+
+
+def press_without_mouse(
+    window: int, target, *, find=_uia_press, wait=SEMANTIC_WAIT_S, escape=None, held=None
+) -> bool:
     """Press the observed control through UI Automation, the pointer left
     where the person put it (D196). True: the press was made (or is still
     being answered), so the caller must not click as well. False: nothing was
     pressed, so the mouse may do the step. Raises when the control refused
     a press that was made, since then nobody knows what happened."""
 
+    escape = escape or _escape_down
+    held = held or held_input
     lock = threading.Lock()
-    state = {"cancelled": False, "started": False, "error": None}
+    state = {"cancelled": False, "started": False, "error": None, "stop": None}
 
     def run():
         import pythoncom
@@ -515,6 +526,14 @@ def press_without_mouse(window: int, target, *, find=_uia_press, wait=SEMANTIC_W
                 return
             with lock:  # never press once the caller has given up waiting
                 if state["cancelled"]:
+                    return
+                # The lookup took time: ESC (rule 4) and a held key or button
+                # are read again right before the press, not only before it.
+                if escape():
+                    state["stop"] = "escape"
+                    return
+                if held():
+                    state["stop"] = "held"
                     return
                 state["started"] = True
             press()
@@ -528,7 +547,11 @@ def press_without_mouse(window: int, target, *, find=_uia_press, wait=SEMANTIC_W
     worker.join(wait)
     with lock:
         state["cancelled"] = True
-        started = state["started"]
+        started, stop = state["started"], state["stop"]
+    if stop == "escape":
+        raise PermissionError("ESC was pressed, so nothing was pressed")
+    if stop == "held":
+        raise UserBusy("you are holding a key or mouse button, so Orbyn is waiting")
     if started and not worker.is_alive() and state["error"] is not None:
         raise PermissionError(
             "the control did not take the press; Orbyn stopped rather than click as well"
@@ -612,8 +635,12 @@ def perform(
             from ghostcursor import settings
 
             press = press_without_mouse if settings.act_without_mouse() else None
-        if press is not None and press(window, target):  # D196: the pointer stays put
-            return f"pressed {target.name or target.control_type} (without the mouse)"
+        if press is not None:
+            if press(window, target):  # D196: the pointer stays put
+                return f"pressed {target.name or target.control_type} (without the mouse)"
+            reason = check(x, y, window)  # the lookup took time: look again
+            if reason:
+                raise PermissionError(reason)
     click(x, y)  # every other action starts by focusing the observed control
     if action == "click":
         return f"clicked {target.name or target.control_type}"

@@ -1453,3 +1453,50 @@ def test_the_settings_switch_turns_the_press_on_and_off(tmp_path):
     assert settings.act_without_mouse(path) is True
     path.write_text('{"act_without_mouse": "yes"}', encoding="utf-8")
     assert settings.act_without_mouse(path) is False  # only a literal true
+
+
+def test_esc_during_the_lookup_stops_the_press():
+    # Review of D196 (BLOCKING): ESC pressed while the control was being found
+    # must stop the press, not only a click.
+    pressed = []
+    with pytest.raises(PermissionError, match="ESC"):
+        act.press_without_mouse(
+            7, object(), find=lambda w, t: lambda: pressed.append(1),
+            escape=lambda: True, held=lambda: False)
+    assert pressed == []
+
+
+def test_a_key_held_during_the_lookup_waits_and_never_presses():
+    pressed = []
+    with pytest.raises(act.UserBusy):
+        act.press_without_mouse(
+            7, object(), find=lambda w, t: lambda: pressed.append(1),
+            escape=lambda: False, held=lambda: True)
+    assert pressed == []
+
+
+def test_the_mouse_fallback_looks_again_after_the_lookup():
+    seen = []
+
+    def check(x, y, window):
+        seen.append(1)
+        return None if len(seen) == 1 else "the PC is locked"
+
+    with pytest.raises(PermissionError, match="locked"):
+        _press_run(lambda w, t: False, check=check)
+
+
+@pytest.mark.parametrize(
+    "name", ["Place your order", "Cancel subscription", "Deactivate account", "Keep anyway",
+             "Download anyway", "Move to Bin", "Comment", "Unsend", "Leave group", "Retweet"])
+def test_review_found_risky_names_ask_first(name):
+    from ghostcursor.harness.teach import HIGH_RISK
+
+    assert HIGH_RISK.search(name), name
+
+
+@pytest.mark.parametrize("name", ["Keep anyway", "Real-time protection", "Switch Real-time protection off"])
+def test_review_found_warnings_and_protection_are_handed_back(name):
+    from ghostcursor.harness.teach import HAND_OFF
+
+    assert HAND_OFF.search(name), name

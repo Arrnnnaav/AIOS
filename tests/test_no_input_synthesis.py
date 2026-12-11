@@ -36,6 +36,14 @@ _BANNED_CALLS = {
     "GetCurrentPattern",
     "get_elem_interface",
     "invoke",
+    "Invoke",
+    "Toggle",
+    "Select",
+    "Expand",
+    "Collapse",
+    "AddToSelection",
+    "DoDefaultAction",
+    "SetValue",
 }
 
 #: Libraries whose entire purpose is synthesizing input. Importing one is the
@@ -208,6 +216,14 @@ def test_the_ban_lists_have_not_quietly_shrunk():
         "GetCurrentPattern",
         "get_elem_interface",
         "invoke",
+        "Invoke",
+        "Toggle",
+        "Select",
+        "Expand",
+        "Collapse",
+        "AddToSelection",
+        "DoDefaultAction",
+        "SetValue",
     }
     assert _BANNED_IMPORTS == {
         "pyautogui",

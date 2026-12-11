@@ -3185,3 +3185,13 @@ from 1053b54. Still open:
   first share is in the audit log; an organisation's provider list does not
   block sharing. Left otherwise: the mail-app draft stays in Downloads; Stop
   pressed on the bar between two files stops only the one being checked.
+
+## Review of D195/D196 (12 Dec 2026) — not blocking, open
+
+- act.py: `settings.act_without_mouse()` reads settings.json at every click step on the tick thread; read once at session start.
+- act.py: a press that raises after the 0.4 s wait, or an Invoke that blocks on a modal dialog, is reported "pressed" and leaves a daemon thread waiting; record it in the audit log.
+- act.py: pywinauto's `IUIA()` singleton may be first made on the observer thread and is used from the press worker's MTA thread; confirm it is safe or make a CUIAutomation per worker.
+- act.py: one perform() can take ~0.1 s held-wait + 0.4 s lookup, past D020's 0.5 s budget comment; ESC is now read right before the press, but the budget text is stale.
+- teach_live.py drive_live.act() and browser.py `_guard` (no product caller today) check HIGH_RISK / deny only, not `hand_off`.
+- teach.py `_sensitive`: a plain password typed into a field asks only because of the field's name; typing into a password-type field is not flagged by itself.
+- HIGH_RISK still open: Join/Start meeting; "Advanced" / "More info" on a warning page are not handed back (the following "(unsafe)" / "Run anyway" step is).

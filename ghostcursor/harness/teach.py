@@ -56,7 +56,11 @@ HIGH_RISK = re.compile(
     r"discard\w*|overwrit\w*|replac\w*|reset\w*|clos(?:e|es|ed|ing)|quit|exit|"
     r"sign[- ]?out|log[- ]?out|"
     r"don['\u2019]?t save|do not save|submit\w*|publish\w*|empt(?:y|ies|ied|ying)|clear\w*|"
-    r"check[- ]?out|place order|order now|unsubscrib\w*|trash\w*|"
+    r"check[- ]?out|place (?:your |the )?order|order now|unsubscrib\w*|trash\w*|"
+    r"cancel (?:\S+ )?(?:subscription|membership|plan|order|booking|account)s?|"
+    r"subscription|deactivat\w*|close (?:your |my )?account|leave (?:the )?group|"
+    r"unsend|unfollow\w*|repost\w*|retweet\w*|tweet\w*|comment(?:s|ed|ing)?|"
+    r"move to bin|bin|(?:keep|download|open|install|allow) anyway|"
     # What others see or what binds the person (D195, from Codex's always-ask
     # list): posting, sharing, inviting, replying, agreeing, granting,
     # booking, moving money, accounts, keys, merging and switching things off.
@@ -78,11 +82,13 @@ HIGH_RISK = re.compile(
 HAND_OFF = re.compile(
     r"(?:\b(?:change|update|new|reset|choose a new|create a new)\s+(?:your\s+)?"
     r"password\b|\(unsafe\)|\bproceed to\b.*\bunsafe\b|\bnot recommended\b|"
-    r"\baccept the risk\b|\bbypass\w*|\bignore (?:the |this )?warnings?\b|\brun anyway\b|"
+    r"\baccept the risk\b|\bbypass\w*|\bignore (?:the |this )?warnings?\b|"
+    r"\b(?:run|keep|download|open|install|allow) anyway\b|"
     r"\bi['\u2019]?m not a robot\b|\bcaptcha\b|"
     r"\bverify (?:that )?(?:you are|you['\u2019]re) (?:a )?human\b|"
-    r"\b(?:disabl\w*|turn(?:s|ed|ing)? off)\s+(?:\S+\s+){0,3}?(?:firewall|antivirus|"
-    r"defender|smartscreen|real-time protection|virus protection)\b)",
+    r"\b(?:disabl\w*|turn(?:s|ed|ing)? off|switch(?:es|ed|ing)? off)\s+(?:\S+\s+){0,3}?"
+    r"(?:firewall|antivirus|defender|smartscreen|real-time protection|virus protection)\b|"
+    r"\breal-time protection\b|\btamper protection\b)",
     re.IGNORECASE,
 )
 
