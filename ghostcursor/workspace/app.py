@@ -1989,6 +1989,12 @@ class App:
             if plan is None:
                 raise ValueError("No plan: the model is not available.")
             return {}
+        if action == "chat_search":  # past chats on this computer; nothing leaves
+            from ghostcursor.brief import search_briefs
+
+            return {"hits": search_briefs(ws.root, text)}
+        if action == "critique":  # a second opinion before Do it for me; never blocks
+            return {"result": self.run("Getting a second opinion", ws.critique)}
         if action == "agent_create":  # D183: draft a reusable agent from a need
             if not text:
                 raise ValueError("say what the agent should do")

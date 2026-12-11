@@ -3109,3 +3109,38 @@ def test_nothing_is_sent_when_stopped_while_a_file_is_read(served, tmp_path, mon
             go_on.set()
             edge.close()
 
+
+
+def test_a_second_opinion_on_the_plan_advises_and_never_runs_it(served):
+    app, port = served
+    status, body = call(port, "/api/critique", {})
+    assert status == 200 and "no plan" in json.loads(body)["result"]
+    from ghostcursor.providers import Critique, ExpectedChange, PlanStep, TeachPlan
+
+    import types
+
+    app.ws.proposal = types.SimpleNamespace(
+        plan=TeachPlan((PlanStep("Delete the old file", ExpectedChange.CHOSEN_DISAPPEARS),))
+    )
+    app.ws.gateway.complete = lambda *a, **k: Critique("caution", ("step 1 deletes a file",))
+    status, body = call(port, "/api/critique", {})
+    result = json.loads(body)["result"]
+    assert status == 200 and "caution" in result and "deletes" in result
+    assert not app.runs() or all(r.get("mode") != "act" for r in app.runs())
+
+
+def test_past_chats_are_searched_on_this_computer(served, tmp_path):
+    from ghostcursor.brief import append_turn, search_briefs
+
+    app, port = served
+    root = app.ws.root
+    append_turn(root, "trip", "user", "Find a cheap flight to Lisbon in May", at="2026-12-01T10:00:00Z")
+    append_turn(root, "taxes", "assistant", "Your LISBON receipts go under travel", at="2026-12-02T10:00:00Z")
+    append_turn(root, "taxes", "user", "nothing here", at="2026-12-03T10:00:00Z")
+    (root / "broken.md").write_bytes(b"\xff\xfe not utf-8")
+    hits = search_briefs(root, "lisbon")
+    assert [h["topic"] for h in hits] == ["taxes", "trip"]  # newest first, any case
+    assert search_briefs(root, "lisbon flight")[0]["topic"] == "trip"  # every word
+    assert search_briefs(root, "   ") == []
+    status, body = call(port, "/api/chat_search", {"text": "Lisbon"})
+    assert status == 200 and len(json.loads(body)["hits"]) == 2

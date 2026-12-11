@@ -269,3 +269,31 @@ __all__ = [
     "load_brief",
     "parse_turns",
 ]
+
+
+def search_briefs(root: Path, query: str, *, limit: int = 20) -> list[dict]:
+    """Past chats that hold every word of ``query`` (any case), newest
+    first: topic, speaker, time and a short snippet. Reads the briefs on
+    this computer only; nothing is sent (OpenCode-style session search)."""
+
+    words = [w.casefold() for w in (query or "").split() if w.strip()]
+    if not words:
+        return []
+    hits = []
+    for path in sorted(Path(root).glob("*.md")):
+        try:
+            turns = load_brief(path).turns
+        except BriefError:
+            continue  # a damaged or oversized brief is skipped, never fatal
+        for turn in turns:
+            low = turn.text.casefold()
+            if all(w in low for w in words):
+                at = low.find(words[0])
+                start = max(0, at - 60)
+                snippet = " ".join(turn.text[start : start + 200].split())
+                hits.append(
+                    {"topic": path.stem, "speaker": turn.speaker, "at": turn.at,
+                     "snippet": ("\u2026" if start else "") + snippet}
+                )
+    hits.sort(key=lambda h: h["at"], reverse=True)
+    return hits[:limit]
