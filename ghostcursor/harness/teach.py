@@ -56,9 +56,56 @@ HIGH_RISK = re.compile(
     r"discard\w*|overwrit\w*|replac\w*|reset\w*|clos(?:e|es|ed|ing)|quit|exit|"
     r"sign[- ]?out|log[- ]?out|"
     r"don['\u2019]?t save|do not save|submit\w*|publish\w*|empt(?:y|ies|ied|ying)|clear\w*|"
-    r"check[- ]?out|place order|order now|unsubscrib\w*|trash\w*)\b",
+    r"check[- ]?out|place order|order now|unsubscrib\w*|trash\w*|"
+    # What others see or what binds the person (D195, from Codex's always-ask
+    # list): posting, sharing, inviting, replying, agreeing, granting,
+    # booking, moving money, accounts, keys, merging and switching things off.
+    r"post(?:s|ed|ing)?|shar(?:e|es|ed|ing)|invit\w*|repl(?:y|ies|ied|ying)|"
+    r"forward(?:s|ed|ing)?|accept\w*|agree\w*|allow\w*|grant\w*|authori[sz]\w*|"
+    r"permission\w*|confirm\w*|approv\w*|reject\w*|declin\w*|upload\w*|"
+    r"book(?:s|ed|ing)?|transfer\w*|subscrib\w*|donat\w*|deposit\w*|withdraw\w*|"
+    r"sign[- ]?up|register\w*|registration|create (?:an? |new )?account|"
+    r"api[- ]?keys?|access tokens?|merg(?:e|es|ed|ing)|archiv\w*|block(?:s|ed|ing)?|"
+    r"disabl\w*|turn(?:s|ed|ing)? off|schedul\w*|call|proceed\w*|continue anyway|"
+    r"run anyway|unsafe|captcha)\b",
     re.IGNORECASE,
 )
+
+#: Steps Orbyn never does for the person, even with approval (D195; Codex
+#: hands these back): choosing a new password, getting past a security
+#: warning, proving to be human, and switching off the PC's protection.
+#: Teach may still point at them: the person is the one who acts there.
+HAND_OFF = re.compile(
+    r"(?:\b(?:change|update|new|reset|choose a new|create a new)\s+(?:your\s+)?"
+    r"password\b|\(unsafe\)|\bproceed to\b.*\bunsafe\b|\bnot recommended\b|"
+    r"\baccept the risk\b|\bbypass\w*|\bignore (?:the |this )?warnings?\b|\brun anyway\b|"
+    r"\bi['\u2019]?m not a robot\b|\bcaptcha\b|"
+    r"\bverify (?:that )?(?:you are|you['\u2019]re) (?:a )?human\b|"
+    r"\b(?:disabl\w*|turn(?:s|ed|ing)? off)\s+(?:\S+\s+){0,3}?(?:firewall|antivirus|"
+    r"defender|smartscreen|real-time protection|virus protection)\b)",
+    re.IGNORECASE,
+)
+
+
+def hand_off(step, current) -> str:
+    """Why Act must hand this step back to the person, or "" (D195)."""
+
+    for text in (getattr(current, "name", "") or "", getattr(step, "instruction", "") or ""):
+        if HAND_OFF.search(text):
+            return (
+                "this is a step only you should do (a new password, a security "
+                "warning, a check that you are a person, or the PC's protection)"
+            )
+    return ""
+
+
+def _sensitive(text: str) -> bool:
+    """Typed text that carries an email address, phone, card, ID number or a
+    secret (redact's own patterns): the person sees it go in first (D195)."""
+
+    from ghostcursor import redact
+
+    return bool(text) and bool(redact.scrub(text)[1])
 
 def _unsendable_chord(plan) -> str:
     """Why a "keys" step of the plan could never be sent (an unknown key,
@@ -92,7 +139,9 @@ def needs_confirm(step, current) -> bool:
         return True
     if action in ("keys", "paste"):
         return True
-    return action in ("type", "paste_text") and ("\n" in text or "\r" in text)
+    return action in ("type", "paste_text") and (
+        "\n" in text or "\r" in text or _sensitive(text)
+    )
 
 
 CHOOSE_QUESTION = (
@@ -167,6 +216,21 @@ def gate(
     if HIGH_RISK.search(current.name) or HIGH_RISK.search(instruction):
         return Verdict.CONFIRM, current, "this control can change or lose data"
     return Verdict.DRAW, current, ""
+
+
+_QUOTED = re.compile(r'["\u201c]([^"\u201c\u201d]{1,80})["\u201d]')
+
+
+def _named_once(instruction: str, frame: ObservationFrame, ids) -> str | None:
+    """The one offered id whose name is the step's only quoted name, or None."""
+
+    quoted = _QUOTED.findall(instruction or "")
+    if len(quoted) != 1 or not _norm(quoted[0]):
+        return None
+    want = _norm(quoted[0])
+    offered = set(ids)
+    hits = [c.cid for c in frame.candidates if _norm(c.name or "") == want]
+    return hits[0] if len(hits) == 1 and hits[0] in offered else None
 
 
 def _fact(frame: ObservationFrame, label: str) -> tuple[str, int] | None:
@@ -384,6 +448,15 @@ class ModelTeachSession:
         self._asked = frame
         look = self.look if self._looking else None
         self._asked_seen = False
+        exact = _named_once(step.instruction, frame, ids)
+        if exact is not None:
+            # The step names its control in quotes and exactly one observed
+            # control has that name: no model call (UFO-style). The gate
+            # still checks it like any choice, risky names included.
+            from ghostcursor.providers.schemas import Choice
+
+            self._request = self.slot.submit(lambda cancelled: Choice(exact, {exact: 1.0}))
+            return
 
         def ask(cancelled):
             # Pictures are taken on the worker, never on the UI thread (rule 5).
@@ -650,6 +723,10 @@ class ModelTeachSession:
                     or current.window in frame.minimized + frame.incomplete
                 ):  # as drive_live: never act on a window that was not fully read
                     self._reask("the control moved or went away")
+                    return Display(self.phase, self.message)
+                why = hand_off(step, current)
+                if why:  # never done for the person, even when approved (D195)
+                    self._block(f"step {self.step + 1}: {why}; do it yourself, then start again")
                     return Display(self.phase, self.message)
                 if not getattr(self, "_risk_ok", False) and needs_confirm(step, current):
                     # Relabelled since the gate, or a risky chord/text: ask first.

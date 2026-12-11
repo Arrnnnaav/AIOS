@@ -657,3 +657,29 @@ def test_a_risky_question_hidden_by_a_minimized_window_waits_again(monkeypatch):
     assert "minimized" in session.tick(hidden).message
     tick(9.0, confirm=True)  # back on show this very tick
     assert did == []
+
+
+def test_a_step_naming_one_observed_control_in_quotes_needs_no_model_call():
+    # UFO-style: 'Click "Fade"' with one "Fade" on screen points at it directly.
+    plan = TeachPlan((PlanStep('Click "Fade"', ExpectedChange.CHOSEN_STATE_CHANGES),))
+    session, _ = _session(plan, [])  # any model choice would raise IndexError
+    frame = _frame([_c(1, "Fade"), _c(2, "Push")])
+    session.tick(frame)
+    shown = session.tick(frame)
+    assert session.phase is Phase.SHOWING and shown.target.name == "Fade"
+
+
+def test_a_quoted_name_seen_twice_or_risky_still_goes_through_the_usual_checks():
+    from ghostcursor.harness.teach import _named_once
+
+    frame = _frame([_c(1, "Fade"), _c(2, "Fade", "Button")])
+    assert _named_once('Click "Fade"', frame, frame.ids) is None  # two: ask the model
+    one = _frame([_c(1, "Delete")])
+    assert _named_once('Click "Delete"', one, one.ids) is not None
+    plan = TeachPlan((PlanStep('Click "Delete"', ExpectedChange.CHOSEN_DISAPPEARS),))
+    session, _ = _session(plan, [])
+    session.tick(one)
+    assert session.tick(one).phase is Phase.CONFIRM_RISK  # the gate still asks
+    two = _frame([_c(1, "A"), _c(2, "B")])
+    assert _named_once('Pick "A" or "B"', two, two.ids) is None  # which one: the model
+    assert _named_once('Click "A"', two, two.ids[1:]) is None  # rejected for this step

@@ -8555,3 +8555,28 @@ taken back, so each has its own opt-in and its own last look.
 - **The record.** The audit log says that a letter was sent or a case shared,
   never to whom or what. The case itself lists its letters.
 - This widens hard rule 6's list of what may leave; CLAUDE.md names it.
+
+## D195 — Act asks before more kinds of step, hands some back, and skips the model for an exact name
+
+Date: 2026-12-12. Tier 1. From a read of other agent harnesses (Codex's
+confirmation list, UFO's local name matching).
+
+- **More risky words.** Posting, sharing, inviting, replying, forwarding,
+  accepting, agreeing, allowing, granting, authorising, permissions,
+  confirming, approving, rejecting, declining, uploading, booking, money
+  moves (transfer, subscribe, donate, deposit, withdraw), accounts (sign up,
+  register, create account), API keys and access tokens, merging, archiving,
+  blocking, disabling, turning off, scheduling, calling, proceeding, "run
+  anyway", "unsafe", CAPTCHA. Each asks first, as before. Everyday Office
+  controls (SharePoint, Poster, Callout, Transitions, Print...) stay quiet.
+- **Handed back.** Act never does these, even approved: choosing a new
+  password, getting past a security warning ("(unsafe)", "not recommended",
+  "accept the risk", "run anyway", "bypass"), proving to be human, switching
+  off the PC's protection. The session stops and says to do it yourself.
+  Teach may still point at them, since the person acts there.
+- **Sensitive typing.** Text to type or paste that holds an email address,
+  phone, card, ID number or a secret (redact's own patterns) asks first.
+- **Exact name, no model call.** When a step quotes one name and exactly one
+  observed, still-offered control has it, that control is chosen without
+  asking Jev; the gate checks it like any choice, risky names included.
+- D018: 12 mutants, 12 killed.

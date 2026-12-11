@@ -1220,3 +1220,75 @@ def test_only_keys_that_could_change_a_click_or_typing_count_as_held(monkeypatch
     fake = SimpleNamespace(GetAsyncKeyState=lambda k: 0x8000 if k == vk else 0)
     monkeypatch.setattr(act, "_user32", fake)
     assert REAL_HELD_INPUT() is held
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Post", "Share", "Invite people", "Reply all", "Forward", "Accept", "I agree", "Allow",
+     "Grant access", "Authorize app", "Upload", "Book now", "Transfer", "Subscribe", "Donate",
+     "Confirm", "Approve", "Decline", "Merge cells", "Archive", "Block sender", "Disable",
+     "Turn off", "Schedule", "Call", "Proceed", "Run anyway", "Create account", "Sign up",
+     "Create API keys", "Permissions"],
+)
+def test_what_others_see_or_what_binds_the_person_asks_first(name):
+    # D195: Codex asks before posting, sharing, granting, booking, moving
+    # money, accounts and keys; Orbyn's list missed all of these.
+    from ghostcursor.harness.teach import HIGH_RISK
+
+    assert HIGH_RISK.search(name), name
+
+
+@pytest.mark.parametrize(
+    "name", ["SharePoint", "Poster", "Postcode", "Callout", "Transitions", "Fade", "Print",
+             "Font", "Bold", "Review", "Picture", "Address"],
+)
+def test_the_wider_list_leaves_everyday_office_controls_alone(name):
+    from ghostcursor.harness.teach import HIGH_RISK
+
+    assert not HIGH_RISK.search(name), name
+
+
+@pytest.mark.parametrize(
+    "name, instruction",
+    [
+        ("Proceed to example.com (unsafe)", "Continue to the site"),
+        ("Continue to site (not recommended)", "Continue"),
+        ("Accept the Risk and Continue", "Continue"),
+        ("Run anyway", "Start the download"),
+        ("Continue to example.com (unsafe)", "Continue"),
+        ("OK", "Turn off SmartScreen"),
+        ("I'm not a robot", "Tick the box"),
+        ("OK", "Turn off Microsoft Defender Firewall"),
+        ("Save", "Change your password"),
+        ("Next", "Type the new password"),
+    ],
+)
+def test_act_hands_back_a_password_change_a_warning_a_robot_check_or_the_pcs_protection(name, instruction):
+    # D195: never done for the person, even after the plan and the risky
+    # step were both approved.
+    step = PlanStep(instruction, E.CHOSEN_STATE_CHANGES)
+    session, done, _ = _session([step], [_choice("c1")])
+    frame = _frame([_c(1, name, "Button")])
+    for _ in range(4):
+        session.tick(frame, confirm=True)
+    assert done == [] and session.phase is Phase.BLOCKED
+    assert "only you should do" in session.message
+
+
+def test_typing_an_email_card_or_phone_asks_first_but_plain_words_do_not():
+    from ghostcursor.harness.teach import needs_confirm
+
+    box = _c(1, "Message body", "Edit")
+    for text in ("write to a.b@example.com", "4111 1111 1111 1111", "call +1 415 555 0134"):
+        assert needs_confirm(PlanStep("Fill it in", E.CHOSEN_STATE_CHANGES, "type", text), box), text
+        assert needs_confirm(PlanStep("Fill it in", E.CHOSEN_STATE_CHANGES, "paste_text", text), box), text
+    assert not needs_confirm(PlanStep("Fill it in", E.CHOSEN_STATE_CHANGES, "type", "Hello there"), box)
+
+
+def test_teach_still_points_at_a_hand_off_step_for_the_person():
+    # Teach never acts: pointing at "Change password" helps the person do it.
+    from ghostcursor.harness.teach import Verdict, gate
+
+    frame = _frame([_c(1, "Change password", "Button")])
+    verdict, target, _ = gate(_choice("c1"), frame, frame)
+    assert verdict is Verdict.CONFIRM and target is not None
