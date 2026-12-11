@@ -83,6 +83,17 @@ def no_real_user_settings(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def no_real_guides(monkeypatch, tmp_path_factory):
+    """No test reads the person's own imported SKILL.md guides."""
+
+    from ghostcursor.workspace import guides
+
+    folder = tmp_path_factory.mktemp("guides")
+    real = guides._dir
+    monkeypatch.setattr(guides, "_dir", lambda dest_dir=None: real(dest_dir or folder))
+
+
+@pytest.fixture(autouse=True)
 def no_real_policy(monkeypatch):
     """No test reads this machine's organisation policy (D180); a test sets
     its own values through ``policy._value``."""

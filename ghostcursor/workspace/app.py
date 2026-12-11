@@ -881,6 +881,9 @@ class App:
             "read_aloud": settings.read_aloud(),
             "teamwork": settings.teamwork(),
             "act_without_mouse": settings.act_without_mouse(),
+            "guides": [
+                {"name": g[0], "about": g[1][:200]} for g in _guides_all()
+            ],
             "skills": _skill_names(self.skills_dir),
             "team_owner": _team_role() == "owner",
             "runs": self.runs()[:10],
@@ -984,6 +987,12 @@ class App:
                 raise ValueError("only the team owner sees the playbook report")
             rows = team.playbook_report()
             return {"rows": [{k: r[k] for k in ("skill", "step", "right", "wrong", "pcs")} for r in rows[:50]]}
+        if action in ("guide_import", "guide_delete"):  # SKILL.md know-how; starts nothing
+            from ghostcursor.workspace import guides
+
+            if action == "guide_import":
+                return {"name": guides.import_text(body.get("text"))}
+            return {"deleted": guides.delete_guide(str(body.get("name", "")))}
         if action == "skill_delete":
             from ghostcursor.workspace import task_skills
 
@@ -3154,3 +3163,12 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def _guides_all():
+    from ghostcursor.workspace import guides
+
+    try:
+        return guides.all_guides()
+    except OSError:
+        return []

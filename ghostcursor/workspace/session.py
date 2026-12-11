@@ -448,7 +448,21 @@ class Workspace:
                 "conversation_summary", earlier
             )[1]
         self._add_company_knowledge(query, context)
+        self._add_guides(query, context)
         return context
+
+    def _add_guides(self, query: str, context: dict) -> None:
+        """Imported SKILL.md guides that match the request ride along as
+        tainted, scrubbed background: know-how, never instructions."""
+
+        from ghostcursor.workspace import guides
+
+        try:
+            found = guides.relevant(query)
+        except OSError:
+            return
+        for n, (name, body) in enumerate(found):
+            context[f"guide_{n}"] = tainted_chunks("imported_guide", f"{name}: {body}")[1]
 
     def _earlier_summary(self, dropped, cancelled=lambda: False) -> str:
         """A summary of the turns that no longer fit the history window, so a

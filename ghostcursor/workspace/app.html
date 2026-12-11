@@ -2034,6 +2034,18 @@ function renderBrain() {
   handsMeta.append(handsSw);
   handsCard.append(handsMeta, el("div", "", "When Orbyn does a step for you, it presses the button, tab or box directly and leaves your pointer where it is."), el("div", "note", "New, so off by default. Typing still uses the keyboard, the same checks still apply, and ESC still stops."));
   handsCard.style.marginTop = "8px"; root.append(handsCard);
+  const guideCard = el("div", "mem"); const guideMeta = el("div", "meta"); guideMeta.append(el("span", "kind", "how-to guides (SKILL.md)"));
+  const guideFile = el("input"); guideFile.type = "file"; guideFile.accept = ".md"; guideFile.hidden = true;
+  const guideAdd = el("button", "secondary", "Add a guide\u2026"); guideAdd.style.marginLeft = "auto"; guideAdd.onclick = () => guideFile.click();
+  guideFile.onchange = async () => { const f = guideFile.files[0]; if (!f) return; const r = await act("guide_import", { text: await f.text() }); if (r) toast("Added the guide " + r.name, true); };
+  guideMeta.append(guideAdd, guideFile); guideCard.append(guideMeta);
+  for (const g of (S.guides || [])) {
+    const row = el("div", "meta"); row.append(el("span", "", g.name));
+    const del = el("button", "secondary", "Remove"); del.style.marginLeft = "auto"; del.onclick = async () => { if (await askConfirm("Remove the guide " + g.name + "?", "Remove")) act("guide_delete", { name: g.name }, "Guide removed"); };
+    row.append(del); guideCard.append(row); if (g.about) guideCard.append(el("div", "note", g.about));
+  }
+  guideCard.append(el("div", "note", "Skill files from Claude Code, Codex or OpenCode. When a request matches one, its advice goes along as background. It never runs anything, and Do it for me still asks you first."));
+  guideCard.style.marginTop = "8px"; root.append(guideCard);
   const ratedCard = el("div", "mem"); const ratedMeta = el("div", "meta"); ratedMeta.append(el("span", "kind", "guided steps you rated"));
   ratedCard.append(ratedMeta); ratedCard.style.marginTop = "8px"; root.append(ratedCard);
   api("teach_ratings").then((r) => {
