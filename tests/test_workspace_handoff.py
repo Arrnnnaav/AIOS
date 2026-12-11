@@ -205,3 +205,12 @@ def test_a_received_plan_in_a_fresh_workspace_asks_for_a_goal_before_teach(tmp_p
             app.handle("act", {"step": 1, "windows": []})
     finally:
         app.close()
+
+
+@pytest.fixture(autouse=True)
+def teamwork_on(monkeypatch):
+    """Handing plans over is part of working with teammates, off by default (D194)."""
+
+    from ghostcursor import settings
+
+    monkeypatch.setattr(settings, "teamwork", lambda *a: True)

@@ -39,6 +39,12 @@ _UNFINISHED = re.compile(
 )
 
 
+#: What this PC calls itself to the mail server: not its own name.
+_AS = "[127.0.0.1]"
+#: Characters that show text in another order, or not at all.
+_UNSEEN = re.compile("[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
+
+
 class NotSent(ValueError):
     """Nothing went out."""
 
@@ -74,17 +80,17 @@ def _open(acc: dict, smtp_ssl, smtp):
     client = None
     try:
         try:
-            client = smtp_ssl(acc["host"], 465, timeout=20, context=context)
+            client = smtp_ssl(acc["host"], 465, _AS, timeout=20, context=context)
         except (OSError, smtplib.SMTPException) as exc:
             if isinstance(exc, ssl.SSLError):
                 raise
-            client = smtp(acc["host"], 587, timeout=20)
+            client = smtp(acc["host"], 587, _AS, timeout=20)
             client.starttls(context=context)  # raises if the server will not
         client.login(acc["user"], acc["password"])
         return client
-    except (OSError, smtplib.SMTPException) as exc:
+    except (OSError, smtplib.SMTPException, UnicodeError) as exc:
         _quit(client)
-        if isinstance(exc, smtplib.SMTPAuthenticationError):
+        if isinstance(exc, (smtplib.SMTPAuthenticationError, UnicodeError)):
             raise NotSent(
                 "the mail server refused the sign-in; use an app password"
             ) from None
@@ -161,7 +167,8 @@ class Letter:
 
 def prepare(to, subject, body, files=(), *, sender: str = "") -> Letter:
     to, subject = str(to).strip(), " ".join(str(subject).split())[:MAX_SUBJECT]
-    body = str(body).replace("\r\n", "\n").replace("\0", "").strip()
+    body = _UNSEEN.sub("", str(body).replace("\r\n", "\n").replace("\r", "\n")).strip()
+    subject = _UNSEEN.sub("", subject)
     if not _ADDRESS.match(to) or len(to) > 254:
         raise ValueError("write one email address to send it to")
     if not subject or any(ord(c) < 32 for c in subject):
@@ -175,7 +182,7 @@ def prepare(to, subject, body, files=(), *, sender: str = "") -> Letter:
     kept, total = [], 0
     for name, data in files:
         name = (
-            re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", str(name)).strip(" .")[:100]
+            re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", _UNSEEN.sub("_", str(name))).strip(" .")[:100]
             or "paper"
         )
         total += len(data)

@@ -2011,6 +2011,8 @@ class App:
 
             agents.delete(ws.root, str(body.get("name", "")))
             return {}
+        if action in ("handoff_export", "handoff_import") and not settings.teamwork():
+            raise ValueError("working with teammates is switched off (Settings, Setup)")
         if action == "handoff_export":
             from ghostcursor.workspace import handoff
 
@@ -2253,7 +2255,7 @@ class App:
             try:  # it has gone: failing to note it must not read as failing to send
                 self.cases.note_sent(cid, letter.to, letter.subject)
                 return {"case": self.cases.view(self.cases.sync(cid))}
-            except (OSError, ValueError):
+            except Exception:  # noqa: BLE001 - an error here would get it sent twice
                 return {}
         raise ValueError("unknown action")
 

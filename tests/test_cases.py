@@ -576,3 +576,19 @@ def test_a_pdf_with_words_is_never_read_as_a_scan(monkeypatch):
     monkeypatch.setattr(documents, "pdf_text", lambda d, *a: "words")
     monkeypatch.setattr(documents, "read_pictures", lambda *a: pytest.fail("read as a scan"))
     assert documents.text_of("a.pdf", b"") == "words"
+
+
+def test_only_real_picture_kinds_are_opened(monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("started"))
+    with pytest.raises(ValueError, match="could not be read"):
+        documents.read_pictures([b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n%%EndComments\n"])
+
+
+def test_a_huge_picture_in_a_pdf_is_never_decoded(monkeypatch):
+    data = picture("Hello", kind="PDF")
+    monkeypatch.setattr(documents, "MAX_PIXELS", 100)
+    monkeypatch.setattr(documents, "read_pictures", lambda *a: pytest.fail("read"))
+    with pytest.raises(ValueError, match="no readable text"):
+        documents.scan_text(data)

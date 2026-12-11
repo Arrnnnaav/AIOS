@@ -405,24 +405,23 @@ class Cases:
             path = sharing.folder(share["folder"]) / f"{cid}{sharing.SUFFIX}"
             theirs = sharing.unlock(sharing.read(path), share["code"], cid, self._now())
         except FileNotFoundError:  # the folder is there and the case is not
-            with self._lock:
-                case = self.load(cid)
-                case.pop("share", None)
-                case["unshared"] = True
-                return self._save(case)
+            return self._trouble(cid, "someone stopped sharing it, or the folder has not caught up yet")
         except (OSError, ValueError) as exc:
             return self._trouble(cid, str(exc) if isinstance(exc, ValueError) else "the folder cannot be reached")
         with self._lock:
             before = self.load(cid)
             if before.get("share") != share:
                 return before  # stopped or changed meanwhile
-            case = sharing.merge(before, theirs)
+            try:
+                case = sharing.merge(before, theirs)
+            except ValueError as exc:
+                return self._trouble(cid, str(exc))
             case["share"] = {**share, "problem": ""}
             if case != before:
                 self._save(case)
         try:
             mine = sharing.incoming(json.loads(json.dumps(sharing.outgoing(case))), self._now())
-            if mine != theirs:
+            if mine != theirs and path.exists():  # never back after someone stopped
                 sharing.write(path, sharing.lock(case, share["code"]))
         except (OSError, ValueError) as exc:
             return self._trouble(
@@ -758,7 +757,7 @@ def forget(rounds: list[dict], name: str) -> None:
     """Take a removed paper's words out of every finding."""
 
     for f in (f for r in rounds for f in r["findings"]):
-        if name.casefold() in f["doc"].casefold():
+        if name and f", {name}, ".casefold() in f", {f['doc']}, ".casefold():
             f["quote"], f["why"], f["doc"] = "", "", ""
 
 

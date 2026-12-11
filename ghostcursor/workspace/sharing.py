@@ -87,9 +87,12 @@ def unlock(data: bytes, code: str, cid: str, now: float) -> dict:
             data[10:22], data[22:], cid.encode("ascii")
         )
         value = json.loads(plain)
-    except (InvalidTag, ValueError) as exc:
+    except (InvalidTag, ValueError, RecursionError) as exc:
         raise ValueError("that code does not open this case") from exc
-    case = incoming(value, now)
+    try:
+        case = incoming(value, now)
+    except (TypeError, ArithmeticError, RecursionError, KeyError) as exc:
+        raise ValueError("that shared case is damaged") from exc
     if case["id"] != cid:
         raise ValueError("that is not the case it says it is")
     return case
@@ -266,8 +269,9 @@ def merge(mine: dict, theirs: dict) -> dict:
             name not in docs or rank(d) > rank(docs[name])
         ):
             docs[name] = d
-    newest = sorted(docs.values(), key=lambda d: (-d["added"], d["name"]))[:MAX_DOCS]
-    out["docs"] = sorted(newest, key=lambda d: (d["added"], d["name"]))
+    if len(docs) > MAX_DOCS:  # never quietly lose one
+        raise ValueError(f"together you have {len(docs)} papers and a case holds {MAX_DOCS}; remove some")
+    out["docs"] = sorted(docs.values(), key=lambda d: (d["added"], d["name"]))
     rounds: dict[tuple, dict] = {}
     for r in [*mine["rounds"], *theirs["rounds"]]:
         key = (r["at"], str(r.get("rev", "")))

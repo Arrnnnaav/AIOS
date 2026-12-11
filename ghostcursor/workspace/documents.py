@@ -86,7 +86,7 @@ def read_pictures(pictures: list[bytes], *, timeout_s: float = 60.0) -> list[str
         paths = []
         for n, data in enumerate(pictures[:MAX_SCANS]):
             try:
-                with Image.open(io.BytesIO(data)) as picture:
+                with Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "TIFF", "JPEG2000")) as picture:
                     if picture.width * picture.height > MAX_PIXELS:
                         raise ValueError("too large")
                     upright = ImageOps.exif_transpose(picture).convert("RGB")
@@ -127,9 +127,16 @@ def scan_text(data: bytes) -> str:
         sheets = PdfReader(io.BytesIO(data)).pages
         pictures = []
         for sheet in sheets[:MAX_SCANS]:
-            found = [p.data for p in sheet.images]
-            if found:
-                pictures.append(max(found, key=len))
+            # Sizes first: a picture is decoded only once it is chosen.
+            sizes = {}
+            for name, item in (sheet.get("/Resources", {}).get("/XObject", {}) or {}).items():
+                item = item.get_object()
+                if item.get("/Subtype") == "/Image":
+                    area = int(item.get("/Width", 0)) * int(item.get("/Height", 0))
+                    if 0 < area <= MAX_PIXELS:
+                        sizes[name] = area
+            if sizes:
+                pictures.append(sheet.images[max(sizes, key=sizes.get)].data)
         pages = len(sheets)
     except Exception as exc:
         raise ValueError("that PDF could not be read") from exc

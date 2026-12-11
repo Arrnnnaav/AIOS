@@ -1357,7 +1357,7 @@ function renderCase(root) {
   const done = el("button", "secondary", c.closed ? "Open again" : c.renew ? "Done until next time" : "Mark as done"); done.onclick = () => caseDo("case_close", { closed: !c.closed });
   const remove = el("button", "secondary danger", "Delete case"); remove.disabled = busy; remove.style.marginLeft = "auto";
   remove.onclick = async () => {
-    if (!(await askConfirm("Delete this case and its papers from Orbyn? Your own files stay where they are.", "Delete"))) return;
+    if (!(await askConfirm("Delete this case and its papers from Orbyn? Your own files stay where they are." + (c.share ? " It stays shared with your teammates: stop sharing first to take it out of the folder." : ""), "Delete"))) return;
     try { await api("case_delete", { id: c.id }); } catch (e) { return toast(e.message); }
     caseOpen = null; casesList = null; renderCases();
   };
@@ -1374,7 +1374,7 @@ setInterval(async () => {
   const id = caseOpen.id, was = JSON.stringify(caseOpen);
   try {
     const now = (await api("case_open", { id })).case;
-    if (caseOpen && caseOpen.id === id && JSON.stringify(caseOpen) === was && JSON.stringify(now) !== was && !typingInCase()) { caseOpen = now; renderCases(); toast("A teammate changed this case", true); }
+    if (caseOpen && caseOpen.id === id && JSON.stringify(caseOpen) === was && JSON.stringify(now) !== was && !typingInCase()) { caseOpen = now; caseLetter = null; renderCases(); toast("A teammate changed this case", true); }
   } catch {}
 }, 8000);
 

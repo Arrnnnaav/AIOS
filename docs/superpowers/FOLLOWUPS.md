@@ -3175,3 +3175,13 @@ from 1053b54. Still open:
   mail server (tests and the page trial used stand-ins), the mail-app draft
   in a real mail app, and sharing between two real PCs. Left: one person
   cannot be shut out without a new code; a case takes whole papers with it.
+  Review of 379bd5e..a582069: no BLOCKING. Fixed from it: nothing after a
+  letter has gone can look like a failure; damage to a shared file is one
+  plain error; no paper is dropped when two people have too many; a removed
+  paper takes only its own words; a missing shared file no longer ends the
+  sharing; the mail server is not told this PC's name; only real picture
+  kinds are opened. Left, all with teamwork on: a holder of the code can
+  forge a finding or another's name, and keep a paper removed; only the
+  first share is in the audit log; an organisation's provider list does not
+  block sharing. Left otherwise: the mail-app draft stays in Downloads; Stop
+  pressed on the bar between two files stops only the one being checked.

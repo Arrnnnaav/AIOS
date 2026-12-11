@@ -153,9 +153,7 @@ def test_stopping_removes_the_file_and_it_never_comes_back(office):
     office.ana.unshare(cid)
     assert list(office.folder.iterdir()) == []
     case = office.ben.sync(cid)
-    assert (
-        case["unshared"] and "share" not in case and case["docs"]
-    )  # his copy stays his
+    assert "stopped sharing" in case["share"]["problem"] and case["docs"]  # his copy stays his
     office.ben.edit(cid, title="still mine")
     office.ben.sync(cid)
     assert list(office.folder.iterdir()) == []
@@ -295,7 +293,8 @@ class Server:
         self.said, self.sent = [], []
         self.ssl_down, self.refuse, self.login_error = ssl_down, refuse, login
 
-    def ssl(self, host, port, timeout, context):
+    def ssl(self, host, port, name, timeout, context):
+        self.name = name
         self.said.append(
             ("ssl", host, port, context.verify_mode, context.check_hostname)
         )
@@ -303,7 +302,8 @@ class Server:
             raise OSError("no 465 here")
         return self
 
-    def plain(self, host, port, timeout):
+    def plain(self, host, port, name, timeout):
+        self.name = name
         self.said.append(("plain", host, port))
         return self
 
@@ -410,7 +410,7 @@ def test_no_encryption_or_a_bad_certificate_means_no_password(ready):
             raise smtplib.SMTPNotSupportedError("no TLS")
 
     class Fake(Server):
-        def ssl(self, host, port, timeout, context):
+        def ssl(self, host, port, name, timeout, context):
             raise ssl.SSLCertVerificationError("not who it says")
 
     for server in (NoTls(ssl_down=True), Fake()):
@@ -815,3 +815,96 @@ def test_a_teammates_change_shows_by_itself_but_not_over_typing(made, tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+# --- review of a582069 ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", [{"kind": []}, {"created": int("9" * 401)}, {"rules": None}, {"docs": {}}])
+def test_any_damage_to_a_shared_file_is_one_plain_error(office, monkeypatch, value):
+    case = {**shared_value(office), **value}
+    monkeypatch.setattr(sharing, "outgoing", lambda _: case)
+    raw = sharing.lock({"id": case["id"]}, office.code)
+    with pytest.raises(ValueError):
+        sharing.unlock(raw, office.code, case["id"], 9e9)
+
+
+def test_a_deeply_nested_file_is_refused(office, monkeypatch):
+    cid = office.start()
+    key = sharing._key(office.code, cid)
+    bad = sharing.AESGCM(key).encrypt(b"0" * 12, b"[" * 200_000, cid.encode())
+    with pytest.raises(ValueError):
+        sharing.unlock(b"ORBYNCASE1" + b"0" * 12 + bad, office.code, cid, 9e9)
+
+
+def test_nothing_after_sending_can_look_like_a_failure(made, ready, monkeypatch):  # noqa: F811
+    app, server, real = made(Gateway()), Server(), mailer.send
+    monkeypatch.setattr(mailer, "send", lambda l, **kw: real(l, **kw, **server.doors))
+    monkeypatch.setattr(mailer, "LOOK_S", 0.0)
+    monkeypatch.setattr(app.cases, "note_sent", lambda *a: 1 / 0)
+    ticket = app.handle("letter_preview", {"to": "o@example.org", "subject": "s", "text": "t"})["ticket"]
+    assert app.handle("letter_send", {"ticket": ticket}) == {} and len(server.sent) == 1
+
+
+def test_no_paper_is_lost_when_two_people_have_too_many(office):
+    cid = office.start()
+    for n in range(5):
+        office.ana.add(cid, f"a{n}", "x")
+        office.ben.add(cid, f"b{n}", "x")
+    office.ana.sync(cid)
+    case = office.ben.sync(cid)
+    assert len(case["docs"]) == 7 and "remove some" in case["share"]["problem"]
+    for n in range(3):
+        office.ben.drop(cid, f"b{n}")
+    office.ben.sync(cid)
+    assert len(office.settle(cid)["docs"]) == 9
+
+
+def test_a_removed_paper_takes_only_its_own_words(office):
+    cid = office.start()
+    for name in ("form", "a", ""):
+        rounds = office.ana.load(cid)["rounds"]
+        cases.forget(rounds, name)
+        assert rounds[-1]["findings"][0]["quote"]
+    cases.forget(rounds, "FORM.PDF")
+    assert not rounds[-1]["findings"][0]["quote"]
+
+
+def test_mail_never_says_this_pcs_name_or_shows_the_password(ready):
+    import socket
+
+    server = Server()
+    mailer.send(letter(), **server.doors)
+    assert server.name == "[127.0.0.1]" and socket.gethostname() not in server.name
+    with pytest.raises(mailer.NotSent) as told:
+        mailer.connect(ACC["host"], ACC["user"], "p\u00e4ss", **Server(login=UnicodeEncodeError("ascii", "p\u00e4ss", 1, 2, "x")).doors)
+    assert "\u00e4" not in str(told.value)
+
+
+def test_text_that_reads_differently_from_what_it_is_is_cleaned():
+    one = letter(body="Pay \u202e001$\u202c now\u200b", subject="Hi\u202e", files=[("invoice\u202efdp.exe", b"x")])
+    view = one.view()
+    assert not any(c in view["body"] + view["subject"] + view["files"][0]["name"] for c in "\u202e\u202c\u200b")
+
+
+def test_handing_plans_over_is_off_with_teamwork(made, monkeypatch):  # noqa: F811
+    app = made(Gateway())
+    monkeypatch.setattr(settings, "teamwork", lambda *a: False)
+    for action in ("handoff_export", "handoff_import"):
+        with pytest.raises(ValueError, match="switched off"):
+            app.handle(action, {})
+
+
+def test_stopping_while_a_teammate_is_syncing_does_not_bring_it_back(office, monkeypatch):
+    cid = office.start()
+    office.ben.add(cid, "new", "x")
+    real = sharing.unlock
+
+    def meanwhile(*args):
+        value = real(*args)
+        office.ana.unshare(cid)  # between Ben's read and his write
+        return value
+
+    monkeypatch.setattr(sharing, "unlock", meanwhile)
+    office.ben.sync(cid)
+    assert list(office.folder.iterdir()) == []
