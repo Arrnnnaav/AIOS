@@ -3195,3 +3195,12 @@ from 1053b54. Still open:
 - teach_live.py drive_live.act() and browser.py `_guard` (no product caller today) check HIGH_RISK / deny only, not `hand_off`.
 - teach.py `_sensitive`: a plain password typed into a field asks only because of the field's name; typing into a password-type field is not flagged by itself.
 - HIGH_RISK still open: Join/Start meeting; "Advanced" / "More info" on a warning page are not handed back (the following "(unsafe)" / "Run anyway" step is).
+
+## Review of D197 MCP client (12 Dec 2026) — no BLOCKING, open
+
+- mcp_client `_send` writes stdin with no deadline (a server that never reads can hold the worker); mcp_tools/mcp_call ignore Stop (up to ~64 s); the reader has no line-length cap.
+- `_environment` strips Orbyn's own variables only; the person's other credentials (OPENAI_API_KEY, AWS_*, GITHUB_TOKEN) still reach the child. Allowlist, or say so in the Settings note.
+- `npx`/`uvx` are .cmd shims Popen without a shell cannot find; resolve with shutil.which and give a clear error. Test quoted Windows paths with spaces.
+- Pin with tests: app `mcp_call` refuses when why_not is set; ask_file on a tool answer goes through tainted_chunks.
+- guides.relevant matches a guide name anywhere in the query; a short common name rides along too often. Count words only.
+- Lessons (D198) not yet reviewed.

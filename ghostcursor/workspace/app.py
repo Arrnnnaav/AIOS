@@ -2445,6 +2445,12 @@ class App:
 
         self._runs_path().parent.mkdir(parents=True, exist_ok=True)
         write_atomic(self._runs_path(), json.dumps([row, *self.runs()][: self.MAX_RUNS], indent=1))
+        stopped_at = start - 1 + len(outcome)
+        if code in (2, 3) and 0 <= stopped_at < len(plan.steps):  # D198: blocked or lost
+            from ghostcursor.workspace import lessons
+
+            for app in row["apps"] or [""]:
+                lessons.record(app, plan.steps[stopped_at].instruction, row["ended"])
 
     def _team_skill(self) -> str:
         """The skill being replayed, if a verified team bundle installed it

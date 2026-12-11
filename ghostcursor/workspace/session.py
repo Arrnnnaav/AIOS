@@ -879,6 +879,11 @@ class Workspace:
             trusted["app_guidance"] = [
                 {"app": name, "notes": body} for name, body in guides
             ]
+        from ghostcursor.workspace import lessons
+
+        past = lessons.recent()
+        if past:  # D198: where earlier runs stopped, as data
+            context["past_runs"] = [Tainted.of("run_lesson", lessons.as_text(r)) for r in past]
         envelope = Envelope(task="teach", trusted=trusted, tainted=context)
         try:
             plan = self.gateway.plan(envelope)

@@ -104,6 +104,16 @@ def no_real_tool_servers(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def no_real_lessons(monkeypatch, tmp_path_factory):
+    """No test reads or writes this PC's run lessons (D198)."""
+
+    from ghostcursor.workspace import lessons
+
+    path = tmp_path_factory.mktemp("lessons") / "run-lessons.jsonl"
+    monkeypatch.setattr(lessons, "_path", lambda: path)
+
+
+@pytest.fixture(autouse=True)
 def no_real_policy(monkeypatch):
     """No test reads this machine's organisation policy (D180); a test sets
     its own values through ``policy._value``."""
