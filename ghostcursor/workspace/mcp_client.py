@@ -1,0 +1,248 @@
+"""Tools from other apps: a Model Context Protocol client (D197).
+
+The person adds a tool server by its command line (the same line Claude
+Code, Codex or OpenCode use), lists its tools, and runs one with arguments
+they see first. Orbyn is already a server for other agents
+(``agent_server.py``); this is the other direction.
+
+Rule 6. A server is another program that may send what it gets anywhere, so
+a call is egress: refused at MaxEgress "local" and while "keep everything on
+this computer" is on, and when the organisation's provider list leaves out
+"mcp". Only the person starts a call: no model chooses a server, a tool or
+the arguments, and nothing calls a tool by itself. Orbyn's own keys are kept
+out of the server's environment. What a tool returns is outside text: shown
+as text, capped, and sent to a model only through the tainted channel (the
+caller's ``ws.ask``). Each call leaves a content-free audit line.
+
+ponytail: stdio servers, tools only; no HTTP transport, resources, prompts,
+sampling or model-proposed calls. Add them when a real server needs one.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import re
+import shlex
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from ghostcursor.workspace import write_atomic
+
+#: How long one server may take to start, list or answer a call.
+TIMEOUT_S = 30.0
+#: Characters of a tool's answer kept; the rest is cut and says so.
+MAX_RESULT = 20_000
+#: Most servers a person keeps.
+MAX_SERVERS = 20
+PROTOCOL = "2025-06-18"
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}")
+
+
+def _path() -> Path:
+    base = os.environ.get("LOCALAPPDATA") or str(Path.home())
+    return Path(base) / "GhostCursor" / "mcp-servers.json"
+
+
+def servers() -> list[dict]:
+    """The servers the person added: [{"name", "command": [...]}]."""
+
+    try:
+        data = json.loads(_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [
+        s for s in data if isinstance(s, dict) and isinstance(s.get("name"), str)
+        and isinstance(s.get("command"), list) and all(isinstance(a, str) for a in s["command"])
+    ][:MAX_SERVERS] if isinstance(data, list) else []
+
+
+def add_server(name: str, command: str) -> None:
+    name = " ".join(str(name).split())
+    if not _NAME.fullmatch(name):
+        raise ValueError("give the tool server a short name (letters, digits, spaces)")
+    args = [a.strip('"') for a in shlex.split(str(command), posix=False)]
+    if not args:
+        raise ValueError("give the command that starts the tool server")
+    kept = [s for s in servers() if s["name"] != name]
+    if len(kept) >= MAX_SERVERS:
+        raise ValueError(f"Orbyn keeps at most {MAX_SERVERS} tool servers")
+    _path().parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(_path(), json.dumps(kept + [{"name": name, "command": args}], indent=1))
+
+
+def remove_server(name: str) -> bool:
+    kept = [s for s in servers() if s["name"] != name]
+    if len(kept) == len(servers()):
+        return False
+    write_atomic(_path(), json.dumps(kept, indent=1))
+    return True
+
+
+def why_not() -> str:
+    """Why no tool may be called now, or ""."""
+
+    from ghostcursor import policy
+
+    if policy.max_egress() <= policy.LOCAL:
+        return policy.why_offline("tools from other apps")
+    if not policy.allows("mcp"):
+        return "your organisation does not allow tools from other apps"
+    return ""
+
+
+def _environment() -> dict:
+    """This process's environment without Orbyn's own settings and keys."""
+
+    return {
+        k: v for k, v in os.environ.items()
+        if not k.upper().startswith(("ORBYN", "GHOSTCURSOR", "JEV", "TYPESAFE", "NVIDIA", "TAVILY"))
+    }
+
+
+class _Server:
+    """One running stdio server, spoken to one JSON-RPC line at a time."""
+
+    def __init__(self, command: list[str], *, timeout: float = TIMEOUT_S, spawn=subprocess.Popen):
+        self.timeout = timeout
+        self.proc = spawn(
+            command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env=_environment(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        self.lines: queue.Queue = queue.Queue()
+        threading.Thread(target=self._read, daemon=True, name="mcp-read").start()
+        self.next_id = 0
+
+    def _read(self) -> None:
+        for raw in self.proc.stdout:
+            self.lines.put(raw)
+        self.lines.put(None)
+
+    def _send(self, message: dict) -> None:
+        self.proc.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
+        self.proc.stdin.flush()
+
+    def request(self, method: str, params: dict) -> dict:
+        self.next_id += 1
+        mine = self.next_id
+        self._send({"jsonrpc": "2.0", "id": mine, "method": method, "params": params})
+        deadline = time.monotonic() + self.timeout
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("the tool server did not answer in time")
+            try:
+                raw = self.lines.get(timeout=left)
+            except queue.Empty:
+                continue
+            if raw is None:
+                raise ConnectionError("the tool server stopped")
+            try:
+                message = json.loads(raw)
+            except ValueError:
+                continue  # a log line on stdout: not ours
+            if not isinstance(message, dict) or "method" in message or message.get("id") != mine:
+                continue  # a notification or a request to us (ids are per side): never answered
+            if "error" in message:
+                error = message["error"] if isinstance(message["error"], dict) else {}
+                raise RuntimeError(f"the tool said: {str(error.get('message', 'error'))[:300]}")
+            result = message.get("result")
+            return result if isinstance(result, dict) else {}
+
+    def start(self) -> None:
+        self.request("initialize", {
+            "protocolVersion": PROTOCOL, "capabilities": {},
+            "clientInfo": {"name": "orbyn", "version": "1"},
+        })
+        self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    def close(self) -> None:
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.proc.wait(2)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            try:
+                self.proc.wait(2)
+            except subprocess.TimeoutExpired:
+                pass  # ponytail: a server that ignores kill is left to Windows
+
+
+def _with_server(name: str, job, *, spawn=subprocess.Popen):
+    reason = why_not()
+    if reason:
+        raise PermissionError(reason)
+    found = next((s for s in servers() if s["name"] == name), None)
+    if found is None:
+        raise ValueError(f"no tool server called {name!r}")
+    try:
+        server = _Server(found["command"], spawn=spawn)
+    except OSError as exc:
+        raise ValueError("the tool server could not start; check its command") from exc
+    try:
+        server.start()
+        return job(server)
+    finally:
+        server.close()
+
+
+def list_tools(name: str, *, spawn=subprocess.Popen) -> list[dict]:
+    """[{"name", "description", "arguments": [names]}] of one server."""
+
+    def job(server):
+        tools = server.request("tools/list", {}).get("tools", [])
+        out = []
+        for tool in tools if isinstance(tools, list) else []:
+            if not isinstance(tool, dict) or not isinstance(tool.get("name"), str):
+                continue
+            schema = tool.get("inputSchema") if isinstance(tool.get("inputSchema"), dict) else {}
+            props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+            out.append({
+                "name": tool["name"][:100],
+                "description": str(tool.get("description", ""))[:500],
+                "arguments": [str(k)[:60] for k in props][:30],
+            })
+        return out
+
+    return _with_server(name, job, spawn=spawn)
+
+
+def call_tool(name: str, tool: str, arguments: dict, *, spawn=subprocess.Popen) -> str:
+    """Run one tool the person chose, with the arguments they saw; returns
+    its text answer (capped). Pictures and other content are named, not kept."""
+
+    from ghostcursor import audit
+
+    if not isinstance(arguments, dict):
+        raise ValueError("the arguments must be a JSON object")
+
+    def job(server):
+        result = server.request("tools/call", {"name": str(tool), "arguments": arguments})
+        parts = []
+        for item in result.get("content", []) if isinstance(result.get("content"), list) else []:
+            if isinstance(item, dict) and item.get("type") == "text":
+                parts.append(str(item.get("text", "")))
+            elif isinstance(item, dict):
+                parts.append(f"[{str(item.get('type', 'other'))[:20]} not shown]")
+        text = "\n".join(parts)
+        if len(text) > MAX_RESULT:
+            text = text[:MAX_RESULT] + "\n[cut: the answer was longer]"
+        if result.get("isError") is True:
+            raise RuntimeError(f"the tool said: {text[:300] or 'error'}")
+        return text
+
+    try:
+        text = _with_server(name, job, spawn=spawn)
+    except PermissionError:
+        raise  # refused before anything left: nothing to record
+    except BaseException:
+        audit.record("mcp_call", outcome="failed")
+        raise
+    audit.record("mcp_call", outcome="answered")
+    return text

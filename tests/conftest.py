@@ -94,6 +94,16 @@ def no_real_guides(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def no_real_tool_servers(monkeypatch, tmp_path_factory):
+    """No test starts or edits the person's own MCP tool servers (D197)."""
+
+    from ghostcursor.workspace import mcp_client
+
+    path = tmp_path_factory.mktemp("mcp") / "mcp-servers.json"
+    monkeypatch.setattr(mcp_client, "_path", lambda: path)
+
+
+@pytest.fixture(autouse=True)
 def no_real_policy(monkeypatch):
     """No test reads this machine's organisation policy (D180); a test sets
     its own values through ``policy._value``."""

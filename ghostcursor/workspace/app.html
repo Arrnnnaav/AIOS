@@ -2046,6 +2046,29 @@ function renderBrain() {
   }
   guideCard.append(el("div", "note", "Skill files from Claude Code, Codex or OpenCode. When a request matches one, its advice goes along as background. It never runs anything, and Do it for me still asks you first."));
   guideCard.style.marginTop = "8px"; root.append(guideCard);
+  const toolCard = el("div", "mem"); const toolMeta = el("div", "meta"); toolMeta.append(el("span", "kind", "tools from other apps (MCP)"));
+  const toolAdd = el("button", "secondary", "Add a tool server\u2026"); toolAdd.style.marginLeft = "auto";
+  toolAdd.onclick = async () => {
+    const name = await askText("A short name for the tool server:"); if (!name) return;
+    const command = await askText("The command that starts it (as in Claude Code or Codex), e.g. npx -y @modelcontextprotocol/server-filesystem C:\\Docs"); if (!command) return;
+    if (await act("mcp_add", { name, command })) toast("Added " + name, true), renderToolList();
+  };
+  toolMeta.append(toolAdd); toolCard.append(toolMeta);
+  const toolList = el("div"); toolCard.append(toolList);
+  toolCard.append(el("div", "note", "You run each tool yourself and see what is sent. A tool server is another program and may send what it gets elsewhere, so tools are off when Orbyn keeps everything on this computer."));
+  toolCard.style.marginTop = "8px"; root.append(toolCard);
+  async function renderToolList() {
+    const r = await api("mcp_list", {}).catch(() => null); toolList.replaceChildren(); if (!r) return;
+    if (r.why_not) toolList.append(el("div", "note", "Off: " + r.why_not + "."));
+    for (const srv of r.servers) {
+      const row = el("div", "meta"); row.append(el("span", "", srv.name)); row.title = srv.command;
+      const use = el("button", "secondary", "Run a tool\u2026"); use.style.marginLeft = "auto"; use.disabled = !!r.why_not || !!S.busy; use.onclick = () => openToolRun(srv.name);
+      const del = el("button", "secondary", "Remove"); del.style.marginLeft = "6px";
+      del.onclick = async () => { if (await askConfirm("Remove the tool server " + srv.name + "?", "Remove")) { await act("mcp_remove", { name: srv.name }); renderToolList(); } };
+      row.append(use, del); toolList.append(row);
+    }
+  }
+  renderToolList();
   const ratedCard = el("div", "mem"); const ratedMeta = el("div", "meta"); ratedMeta.append(el("span", "kind", "guided steps you rated"));
   ratedCard.append(ratedMeta); ratedCard.style.marginTop = "8px"; root.append(ratedCard);
   api("teach_ratings").then((r) => {
@@ -2450,6 +2473,27 @@ function skillsCard() {
     card.append(stuck);
   }
   return card;
+}
+
+async function openToolRun(server) {
+  const r = await act("mcp_tools", { name: server }); if (!r) return;
+  const sheet = $("sheet"); sheet.replaceChildren(el("h3", "", "Run a tool from " + server));
+  if (!r.tools.length) { sheet.append(el("p", "", "This server offers no tools.")); }
+  const pick = el("select"); for (const t of r.tools) { const o = el("option", "", t.name); o.value = t.name; pick.append(o); }
+  const about = el("div", "note"); const args = el("textarea"); args.rows = 5; args.setAttribute("aria-label", "Arguments as JSON");
+  const fill = () => { const t = r.tools.find((x) => x.name === pick.value); if (!t) return; about.textContent = t.description; args.value = JSON.stringify(Object.fromEntries(t.arguments.map((a) => [a, ""])), null, 1); };
+  pick.onchange = fill; fill();
+  const out = el("div", "mem"); out.hidden = true; out.style.whiteSpace = "pre-wrap"; out.setAttribute("role", "status");
+  const run = el("button", "cta", "Send these arguments and run");
+  run.onclick = async () => {
+    let parsed; try { parsed = JSON.parse(args.value || "{}"); } catch { return toast("The arguments are not valid JSON"); }
+    const res = await act("mcp_call", { name: server, tool: pick.value, arguments: parsed }); if (!res) return;
+    out.hidden = false; out.textContent = res.text || "(no text came back)";
+    const q = el("button", "secondary", "Ask Orbyn about this answer"); out.append(el("br"), q);
+    q.onclick = async () => { const question = await askText("What do you want to know about the answer?"); if (!question) return; const a = await act("ask_file", { text: question, material: res.text }); if (a) out.append(el("div", "", a.answer)); };
+  };
+  const close = el("button", "secondary", "Close"); close.onclick = closeSheet;
+  sheet.append(pick, about, args, run, out, close); openSheet();
 }
 
 function openTeach(step, doIt) {

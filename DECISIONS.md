@@ -8610,3 +8610,30 @@ Automation instead of moving the pointer.
   checked live only read-only (the lookup found a real window's Invoke and
   refused it because the window was off screen; nothing was pressed).
 - D018: 10 mutants, 10 killed.
+
+## D197 — Tools from other apps: an MCP client the person drives
+
+Date: 2026-12-12. Tier 1 (what leaves the machine). From Claude Code, Codex
+and OpenCode, which all run MCP tool servers.
+
+- **What.** In Settings the person adds a tool server by the command line
+  those agents use, lists its tools, and runs one with JSON arguments they
+  see and edit first. The answer is shown as text; "Ask Orbyn about this
+  answer" sends it to the model as attached, tainted, scrubbed material.
+- **Only the person starts a call.** No model chooses a server, tool or
+  arguments; nothing runs a tool by itself. Model-proposed calls are not
+  built (FOLLOWUPS if a real need appears).
+- **Egress.** A server is another program that may send what it gets
+  anywhere, so starting one (to list or to call) is refused at MaxEgress
+  local, while "keep everything on this computer" is on, and when the
+  organisation's AllowedProviders leaves out `mcp`.
+- **Containment.** Orbyn's own settings and keys (ORBYN*, GHOSTCURSOR*,
+  provider-key variables) are kept out of the server's environment; stdio
+  only; 30 s per request, then the server is stopped; answers capped at
+  20,000 characters; pictures and other content are named, not kept; a
+  server's own requests and notifications are never taken for an answer
+  and never answered.
+- **Record.** Each call leaves a content-free audit line (`mcp_call`,
+  outcome only).
+- D018: 10 mutants, 10 killed (the "server's request taken for the answer"
+  test found a real bug first: ids are per side in JSON-RPC).

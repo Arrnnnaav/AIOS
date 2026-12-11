@@ -231,5 +231,6 @@ with the script named at the bottom; edit the curated table by hand.
 - D194 — A person may share a case and send a letter (owner decision)
 - D195 — Act asks before more kinds of step, hands some back, and skips the model for an exact name
 - D196 — Do it for me may press a control without the mouse (off by default)
+- D197 — Tools from other apps: an MCP client the person drives
 
 _Generated from `DECISIONS.md` headings by `py -3.12 tools/render_decisions_index.py`._

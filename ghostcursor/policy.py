@@ -18,7 +18,8 @@ lowers what the user may switch on; with no policy, behaviour is unchanged.
 - ``AllowedProviders`` (REG_SZ): if set, only these services are contacted:
   model providers, and also ``tavily`` / ``duckduckgo`` (research web
   search), ``web`` (reading one page the person named), ``github``,
-  ``calendar``, ``mail``, ``crash``, ``agents`` (another agent on the
+  ``calendar``, ``mail``, ``crash``, ``mcp`` (a tool server the
+  person added, D197), ``agents`` (another agent on the
   PC reading the Company Brain through ghostcursor.agent_server), ``updates``
   (checking GitHub's public release list when the person presses the button).
 - ``CompanyEndpoint`` / ``CompanyModel`` (REG_SZ): the company's own

@@ -1817,6 +1817,8 @@ class App:
                 "material": research.read_page(url),
                 "link": True,
             }
+        if action.startswith("mcp_"):  # D197: tools the person adds and runs themself
+            return self._mcp(action, body)
         if action == "ask_file":
             material = body.get("material")
             if not isinstance(body.get("text"), str) or not text or len(text) > 500:
@@ -2123,6 +2125,36 @@ class App:
         if action == "brain":
             return {"text": self.run("Brain", lambda: self._brain(body))}
         raise ValueError("unknown action")
+
+    def _mcp(self, action: str, body: dict) -> dict:
+        from ghostcursor.workspace import mcp_client
+
+        name = str(body.get("name", ""))
+        if action == "mcp_list":
+            return {
+                "servers": [
+                    {"name": x["name"], "command": " ".join(x["command"])}
+                    for x in mcp_client.servers()
+                ],
+                "why_not": mcp_client.why_not(),
+            }
+        if action == "mcp_add":
+            mcp_client.add_server(name, str(body.get("command", "")))
+            return {}
+        if action == "mcp_remove":
+            return {"removed": mcp_client.remove_server(name)}
+        try:  # a tool's own failure is the person's to read, not a crash
+            if action == "mcp_tools":
+                return {"tools": self.run("Asking the tool server", lambda: mcp_client.list_tools(name))}
+            if action == "mcp_call":
+                args = body.get("arguments")
+                if not isinstance(args, dict):
+                    raise ValueError("the arguments must be a JSON object")
+                tool = str(body.get("tool", ""))
+                return {"text": self.run("Running a tool", lambda: mcp_client.call_tool(name, tool, args))}
+        except (RuntimeError, TimeoutError, ConnectionError) as exc:
+            raise ValueError(str(exc)[:300]) from exc
+        raise ValueError(f"unknown action {action}")
 
     def _case(self, action: str, body: dict) -> dict:
         """The Cases tab (workspace/cases.py)."""
