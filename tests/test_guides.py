@@ -55,3 +55,8 @@ def test_a_matching_guide_reaches_the_model_only_as_tainted_text(tmp_path):
     assert chunks and all(isinstance(c, Tainted) for c in chunks)
     assert "Wait seven days" in " ".join(c.value if hasattr(c, "value") else str(c) for c in chunks)
     assert "guide_0" not in ws._context("book a flight")
+
+
+def test_a_short_guide_name_alone_does_not_ride_along(tmp_path):
+    guides.import_text("---\nname: email\ndescription: Writing replies\n---\nBe brief.", dest_dir=tmp_path)
+    assert guides.relevant("check my email", dest_dir=tmp_path) == []

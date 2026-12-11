@@ -11,7 +11,7 @@ def test_checks_cover_every_capability_and_never_raise():
     names = {c.name for c in cs}
     assert "cloud models (your accounts)" in names and "model on this computer (Ollama)" in names
     assert any("wake word" in n for n in names)
-    assert any("Act" in n for n in names)
+    assert any("Do it for me" in n for n in names)
     for c in cs:
         assert isinstance(c.ready, bool) and c.name and c.hint  # fully formed
 

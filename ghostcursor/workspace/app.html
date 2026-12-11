@@ -1995,6 +1995,7 @@ function renderBrain() {
   au.append(aumeta, el("div", "", "A tamper-evident record of what Orbyn did on this computer."),
     el("div", "note", "Each entry is chained to the one before, so an edited, removed or reordered entry shows. It records events only: plans approved, steps performed, where requests went. Never your goals, screen text, files or answers. Export gives a copy for an auditor."), auOut);
   au.style.marginTop = "8px"; root.append(au);
+  { const h = el("h3", "", "On this computer"); h.style.margin = "24px 0 8px"; root.append(h); }
   const dot = el("div", "mem"); const dmeta = el("div", "meta"); dmeta.append(el("span", "kind", "companion"));
   const dsw = el("button", "switch"); dsw.setAttribute("role", "switch"); dsw.setAttribute("aria-checked", String(!!S.companion_idle));
   dsw.style.marginLeft = "auto"; dsw.append(document.createTextNode(S.companion_idle ? "On" : "Off"), el("i"));
@@ -2020,6 +2021,7 @@ function renderBrain() {
   aloudCard.append(aloudMeta, el("div", "", "Say each chat reply with Windows\u2019 own voice."),
     el("div", "note", "Spoken on this computer; nothing is sent anywhere. Off by default."));
   aloudCard.style.marginTop = "8px"; root.append(aloudCard);
+  { const h = el("h3", "", "Working with others"); h.style.margin = "24px 0 8px"; root.append(h); }
   const teamCard = el("div", "mem"); const teamMeta = el("div", "meta"); teamMeta.append(el("span", "kind", "work with teammates"));
   const teamSw = el("button", "switch"); teamSw.setAttribute("role", "switch"); teamSw.setAttribute("aria-checked", String(!!S.teamwork)); teamSw.setAttribute("aria-label", "Work with teammates");
   teamSw.style.marginLeft = "auto"; teamSw.append(document.createTextNode(S.teamwork ? "On" : "Off"), el("i"));
@@ -2027,6 +2029,7 @@ function renderBrain() {
   teamMeta.append(teamSw);
   teamCard.append(teamMeta, el("div", "", "Share a case with other people, and hand plans over."), el("div", "note", "Off by default: Orbyn is just yours, and nothing is shared. Turning it on shares nothing until you share a case."));
   teamCard.style.marginTop = "8px"; root.append(teamCard);
+  { const h = el("h3", "", "Doing things for you"); h.style.margin = "24px 0 8px"; root.append(h); }
   const handsCard = el("div", "mem"); const handsMeta = el("div", "meta"); handsMeta.append(el("span", "kind", "do it for me without the mouse"));
   const handsSw = el("button", "switch"); handsSw.setAttribute("role", "switch"); handsSw.setAttribute("aria-checked", String(!!S.act_without_mouse)); handsSw.setAttribute("aria-label", "Do it for me without the mouse");
   handsSw.style.marginLeft = "auto"; handsSw.append(document.createTextNode(S.act_without_mouse ? "On" : "Off"), el("i"));

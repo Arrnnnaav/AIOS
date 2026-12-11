@@ -147,7 +147,7 @@ def checks() -> list[Check]:
     )
     out.append(
         _dep(
-            "Act / Teach (input + windows)",
+            "Guide me and Do it for me",
             _has("win32api") and _has("win32gui"),
             "pip install pywin32 (Windows only)",
         )

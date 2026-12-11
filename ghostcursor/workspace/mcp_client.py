@@ -94,20 +94,35 @@ def why_not() -> str:
     return ""
 
 
-def _environment() -> dict:
-    """This process's environment without Orbyn's own settings and keys."""
+#: The only variables a tool server gets: enough for Windows, Node and
+#: Python to start, and nothing that names a key or a token (review of D197:
+#: a deny-list let the person's other keys, OPENAI_API_KEY and the like, through).
+_KEEP_ENV = frozenset(
+    "SYSTEMROOT WINDIR PATH PATHEXT TEMP TMP USERPROFILE APPDATA LOCALAPPDATA "
+    "HOMEDRIVE HOMEPATH USERNAME USERDOMAIN COMSPEC PROGRAMFILES PROGRAMFILES(X86) "
+    "PROGRAMW6432 PROGRAMDATA COMMONPROGRAMFILES NUMBER_OF_PROCESSORS "
+    "PROCESSOR_ARCHITECTURE OS PUBLIC ALLUSERSPROFILE SYSTEMDRIVE".split()
+)
 
-    return {
-        k: v for k, v in os.environ.items()
-        if not k.upper().startswith(("ORBYN", "GHOSTCURSOR", "JEV", "TYPESAFE", "NVIDIA", "TAVILY"))
-    }
+
+def _environment() -> dict:
+    """A minimal environment: no Orbyn setting and no one's keys."""
+
+    return {k: v for k, v in os.environ.items() if k.upper() in _KEEP_ENV}
 
 
 class _Server:
     """One running stdio server, spoken to one JSON-RPC line at a time."""
 
-    def __init__(self, command: list[str], *, timeout: float = TIMEOUT_S, spawn=subprocess.Popen):
-        self.timeout = timeout
+    def __init__(
+        self, command: list[str], *, timeout: float = TIMEOUT_S, spawn=subprocess.Popen,
+        cancelled=lambda: False,
+    ):
+        import shutil
+
+        self.timeout, self.cancelled = timeout, cancelled
+        # npx and uvx are .cmd shims: found only through PATHEXT, not by Popen.
+        command = [shutil.which(command[0]) or command[0], *command[1:]]
         self.proc = spawn(
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env=_environment(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -122,8 +137,18 @@ class _Server:
         self.lines.put(None)
 
     def _send(self, message: dict) -> None:
-        self.proc.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
-        self.proc.stdin.flush()
+        """Write one line, but never wait on a server that stopped reading."""
+
+        def write():
+            self.proc.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
+            self.proc.stdin.flush()
+
+        writer = threading.Thread(target=write, daemon=True, name="mcp-write")
+        writer.start()
+        writer.join(self.timeout)
+        if writer.is_alive():
+            self.proc.kill()
+            raise TimeoutError("the tool server stopped reading")
 
     def request(self, method: str, params: dict) -> dict:
         self.next_id += 1
@@ -134,8 +159,11 @@ class _Server:
             left = deadline - time.monotonic()
             if left <= 0:
                 raise TimeoutError("the tool server did not answer in time")
+            if self.cancelled():  # Stop frees the worker at once
+                self.proc.kill()
+                raise ConnectionError("stopped")
             try:
-                raw = self.lines.get(timeout=left)
+                raw = self.lines.get(timeout=min(left, 0.25))
             except queue.Empty:
                 continue
             if raw is None:
@@ -174,7 +202,7 @@ class _Server:
                 pass  # ponytail: a server that ignores kill is left to Windows
 
 
-def _with_server(name: str, job, *, spawn=subprocess.Popen):
+def _with_server(name: str, job, *, spawn=subprocess.Popen, cancelled=lambda: False):
     reason = why_not()
     if reason:
         raise PermissionError(reason)
@@ -182,7 +210,7 @@ def _with_server(name: str, job, *, spawn=subprocess.Popen):
     if found is None:
         raise ValueError(f"no tool server called {name!r}")
     try:
-        server = _Server(found["command"], spawn=spawn)
+        server = _Server(found["command"], spawn=spawn, cancelled=cancelled)
     except OSError as exc:
         raise ValueError("the tool server could not start; check its command") from exc
     try:
@@ -192,7 +220,7 @@ def _with_server(name: str, job, *, spawn=subprocess.Popen):
         server.close()
 
 
-def list_tools(name: str, *, spawn=subprocess.Popen) -> list[dict]:
+def list_tools(name: str, *, spawn=subprocess.Popen, cancelled=lambda: False) -> list[dict]:
     """[{"name", "description", "arguments": [names]}] of one server."""
 
     def job(server):
@@ -210,10 +238,12 @@ def list_tools(name: str, *, spawn=subprocess.Popen) -> list[dict]:
             })
         return out
 
-    return _with_server(name, job, spawn=spawn)
+    return _with_server(name, job, spawn=spawn, cancelled=cancelled)
 
 
-def call_tool(name: str, tool: str, arguments: dict, *, spawn=subprocess.Popen) -> str:
+def call_tool(
+    name: str, tool: str, arguments: dict, *, spawn=subprocess.Popen, cancelled=lambda: False
+) -> str:
     """Run one tool the person chose, with the arguments they saw; returns
     its text answer (capped). Pictures and other content are named, not kept."""
 
@@ -238,7 +268,7 @@ def call_tool(name: str, tool: str, arguments: dict, *, spawn=subprocess.Popen) 
         return text
 
     try:
-        text = _with_server(name, job, spawn=spawn)
+        text = _with_server(name, job, spawn=spawn, cancelled=cancelled)
     except PermissionError:
         raise  # refused before anything left: nothing to record
     except BaseException:

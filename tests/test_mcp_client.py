@@ -147,3 +147,37 @@ def test_arguments_must_be_an_object_before_anything_starts(echo):
     with pytest.raises(ValueError, match="JSON object"):
         mcp_client.call_tool(echo, "echo", "rm -rf", spawn=lambda *a, **k: started.append(a))
     assert started == []
+
+
+def test_no_ones_keys_reach_the_server(echo, monkeypatch):
+    # Review of D197: only an allow-list of plain Windows variables passes.
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-other")
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp-x")
+    env = mcp_client._environment()
+    assert "OPENAI_API_KEY" not in env and "GITHUB_TOKEN" not in env and "PATH" in {k.upper() for k in env}
+
+
+def test_stop_frees_a_silent_server_at_once(tmp_path):
+    import time
+
+    slow = tmp_path / "slow.py"
+    slow.write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+    server = mcp_client._Server([sys.executable, "-I", str(slow)], cancelled=lambda: True)
+    began = time.monotonic()
+    with pytest.raises(ConnectionError, match="stopped"):
+        server.start()
+    assert time.monotonic() - began < 2 and server.proc.wait(2) is not None
+
+
+def test_a_command_found_only_through_pathext_is_resolved(monkeypatch):
+    import shutil
+
+    spawned = []
+    monkeypatch.setattr(shutil, "which", lambda c: r"C:\node\npx.cmd" if c == "npx" else None)
+
+    class Fake:
+        stdout = iter(())
+        stdin = None
+
+    mcp_client._Server(["npx", "-y", "srv"], spawn=lambda cmd, **k: spawned.append(cmd) or Fake())
+    assert spawned == [[r"C:\node\npx.cmd", "-y", "srv"]]

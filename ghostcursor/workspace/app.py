@@ -2145,13 +2145,13 @@ class App:
             return {"removed": mcp_client.remove_server(name)}
         try:  # a tool's own failure is the person's to read, not a crash
             if action == "mcp_tools":
-                return {"tools": self.run("Asking the tool server", lambda: mcp_client.list_tools(name))}
+                return {"tools": self.run("Asking the tool server", lambda: mcp_client.list_tools(name, cancelled=self.stop.is_set))}
             if action == "mcp_call":
                 args = body.get("arguments")
                 if not isinstance(args, dict):
                     raise ValueError("the arguments must be a JSON object")
                 tool = str(body.get("tool", ""))
-                return {"text": self.run("Running a tool", lambda: mcp_client.call_tool(name, tool, args))}
+                return {"text": self.run("Running a tool", lambda: mcp_client.call_tool(name, tool, args, cancelled=self.stop.is_set))}
         except (RuntimeError, TimeoutError, ConnectionError) as exc:
             raise ValueError(str(exc)[:300]) from exc
         raise ValueError(f"unknown action {action}")

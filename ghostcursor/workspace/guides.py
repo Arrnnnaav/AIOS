@@ -119,14 +119,13 @@ def _words(text: str) -> set[str]:
 
 def relevant(query: str, *, dest_dir: Path | None = None) -> list[tuple[str, str]]:
     """(name, body) of up to MAX_RELEVANT guides whose name or description
-    shares at least two words with ``query`` (or whose name is in it)."""
+    shares at least two words with ``query``."""
 
     asked = _words(query or "")
-    low = (query or "").casefold()
     scored = []
     for name, description, body in all_guides(dest_dir=dest_dir):
         shared = len(asked & _words(f"{name} {description}"))
-        if shared >= 2 or (len(name) >= 4 and name.casefold().replace("-", " ") in low):
+        if shared >= 2:  # words only: a short name ("email") alone is not enough
             scored.append((shared, name, body))
     scored.sort(key=lambda s: -s[0])
     return [(name, body) for _, name, body in scored[:MAX_RELEVANT]]
