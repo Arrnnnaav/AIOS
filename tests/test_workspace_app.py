@@ -3035,6 +3035,7 @@ def test_stopping_a_check_of_many_files_sends_no_more(served, tmp_path, monkeypa
         try:
             page = edge.new_page(viewport={"width": 640, "height": 860})
             page.goto(f"http://127.0.0.1:{port}/?t=secret-token")
+            page.locator("#nav-work").click()  # the tools live on Work, not the home screen
             page.get_by_role("button", name="Check a document").first.click()
             page.locator("#sheet input[type=file]").set_input_files(files)
             page.locator("#sheet textarea").fill("It is signed")
@@ -3086,6 +3087,7 @@ def test_nothing_is_sent_when_stopped_while_a_file_is_read(served, tmp_path, mon
         try:
             page = edge.new_page(viewport={"width": 640, "height": 860})
             page.goto(f"http://127.0.0.1:{port}/?t=secret-token")
+            page.locator("#nav-work").click()  # the tools live on Work, not the home screen
             page.get_by_role("button", name=screen).first.click()
             page.locator("#sheet input[type=file]").wait_for()
             page.locator("#sheet input[type=file]").set_input_files(files if screen != "Ask a file" else files[0])
