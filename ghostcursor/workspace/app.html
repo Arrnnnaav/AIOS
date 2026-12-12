@@ -328,6 +328,18 @@ nav .count { color: var(--dim); }
 .deskicon .screen { background: var(--gloss-amber); border-color: var(--edge-amber); }
 .deskicon .paper { background: var(--gloss-blue); border-color: var(--edge-blue); }
 .deskicon .sums { background: var(--gloss-green); border-color: var(--edge-green); }
+.starts { display: grid; gap: 10px; margin: 0 0 14px; text-align: left; }
+.start { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--silver-edge); background: var(--surface); text-align: left; }
+.start:hover:not(:disabled) { background: var(--raise); }
+.start span { flex: none; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; border: 1px solid; box-shadow: var(--shine); color: #17181c; }
+.start span svg { width: 22px; height: 22px; }
+.start .screen { background: var(--gloss-amber); border-color: var(--edge-amber); }
+.start .paper { background: var(--gloss-blue); border-color: var(--edge-blue); }
+.start b { display: block; font-size: 15px; font-weight: 600; }
+.start small { display: block; color: var(--dim); font-size: 12.5px; margin-top: 2px; }
+.moretools { background: none; border: 0; color: var(--dim); text-decoration: underline; font-size: 13px; padding: 4px; }
+.shelfgroup { margin: 4px 0 2px; font-size: 13px; color: var(--dim); text-align: left; }
+details.morejobs > summary { cursor: pointer; font-size: 13px; color: var(--dim); margin: 4px 0 8px; text-align: left; }
 
 /* talk */
 .msg.user .bubble { position: relative; background: var(--gloss-blue); border: 1px solid var(--edge-blue); color: #06101f; border-radius: 18px 18px 5px 18px; padding: 9px 14px; font-size: 15px; box-shadow: var(--shine); }
@@ -439,7 +451,7 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
       <button class="send" id="sendBtn" aria-label="Send"></button>
     </div>
   </div>
-  <div class="fine">Teach shows where to act. Act requires your approval.</div>
+  <div class="fine">Orbyn points, or does it after you approve. ESC stops it.</div>
 </footer>
 <dialog class="sheet" id="sheet" closedby="any"></dialog>
 <dialog class="ask" id="ask" aria-labelledby="askText">
@@ -1610,13 +1622,40 @@ const JOBS = [
   ["sums", "sort", "Sort by example", "Teach Orbyn to sort things the way you do, on this computer", () => openTools("decide")],
 ];
 function shelf() {
-  const grid = el("div", "shelf");
-  for (const [kind, icon, title, about, run] of JOBS) {
-    const b = el("button", "deskicon"); b.title = about; b.dataset.workFocus = "job-icon-" + title; b.disabled = !!S.busy;
+  // Grouped, with the specialist number tools folded away: a new person sees
+  // what Orbyn is for first, not every tool it has.
+  const wrap = el("div");
+  const grid = (kind) => {
+    const g = el("div", "shelf");
+    for (const [k, icon, title, about, run] of JOBS) {
+      if (k !== kind) continue;
+      const b = el("button", "deskicon"); b.title = about; b.dataset.workFocus = "job-icon-" + title; b.disabled = !!S.busy;
+      const tile = el("span", k); tile.setAttribute("aria-hidden", "true"); tile.append(iconEl(icon));
+      b.append(tile, document.createTextNode(title)); b.onclick = run; g.append(b);
+    }
+    return g;
+  };
+  wrap.append(el("div", "shelfgroup", "On your screen"), grid("screen"), el("div", "shelfgroup", "With your papers"), grid("paper"));
+  const more = el("details", "morejobs"); more.append(el("summary", "", "Number tools (parts, orders, loans, launches, sorting)"), grid("sums"));
+  wrap.append(more);
+  return wrap;
+}
+
+// The home screen's three ways in: what Orbyn is for, before every tool it has.
+let startMode = "";
+function starts() {
+  const box = el("div", "starts");
+  const item = (kind, icon, title, about, run) => {
+    const b = el("button", "start"); b.disabled = !!S.busy;
     const tile = el("span", kind); tile.setAttribute("aria-hidden", "true"); tile.append(iconEl(icon));
-    b.append(tile, document.createTextNode(title)); b.onclick = run; grid.append(b);
-  }
-  return grid;
+    const words = el("div"); words.append(el("b", "", title), el("small", "", about));
+    b.append(tile, words); b.onclick = run; box.append(b);
+  };
+  const ask = (mode, hint) => () => { startMode = mode; $("input").placeholder = hint; $("input").focus(); };
+  item("screen", "point", "Show me how", "Say what you want to do in any app; Orbyn points at each step", ask("guide", "What do you want to do? e.g. add a fade to every slide"));
+  item("screen", "play", "Do it for me", "Orbyn plans the steps, you approve, it clicks and types; ESC stops", ask("do", "What should Orbyn do? You approve the plan first"));
+  item("paper", "eye", "What is this?", "Point at anything on screen and Orbyn says what it is", () => openPoint());
+  return box;
 }
 
 function buddyEl() {
@@ -1635,7 +1674,7 @@ addEventListener("pointermove", (e) => {
 
 function emptyState() {
   const e = el("div", "empty");
-  e.append(buddyEl(), el("h2", "", "What are we doing?"), el("p", "", "Ask for anything, or pick something below."));
+  e.append(buddyEl(), el("h2", "", "What are we doing?"), el("p", "", "Ask anything, or start here."));
   if (!welcomeSeen) {
     const card = el("div", "welcome"); card.setAttribute("role", "region"); card.setAttribute("aria-label", "Getting started");
     card.append(el("b", "", "New to Orbyn?"), el("p", "", "Connect a model first: choose an account, or one that runs on this computer."));
@@ -1646,7 +1685,9 @@ function emptyState() {
     dismiss.onclick = () => { finishWelcome(); renderChat(true); $("input").focus(); };
     row.append(setup, dismiss); card.append(row); e.append(card);
   }
-  e.append(shelf());
+  e.append(starts());
+  const more = el("button", "moretools", "More tools: research, files, documents, rewrite\u2026"); more.onclick = () => setTab("work");
+  e.append(more);
   return e;
 }
 
@@ -2529,8 +2570,14 @@ async function send() {
   inp.value = ""; pending = researchMode ? "[research] " + text : text;
   const action = researchMode ? "research" : "say";
   setTab("chat"); renderChat(true);
-  try { await api(action, { text }); } catch (e) { toast(e.message); inp.value = text; }
+  const mode = startMode; startMode = ""; inp.placeholder = "Message Orbyn\u2026";
+  let ok = true;
+  try { await api(action, { text }); } catch (e) { ok = false; toast(e.message); inp.value = text; }
   pending = ""; await poll(true); renderChat(true);
+  if (ok && mode && !researchMode) {  // a home start: straight to a plan to read
+    const plan = await act("plan", { idea: 0 });
+    if (plan) { setTab("plan"); toast(mode === "do" ? "Read the plan, then press Do it for me. You approve before anything happens." : "Read the plan, then press Guide me.", true); }
+  }
 }
 $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !imeEnter(e) && !(S && S.busy)) { e.preventDefault(); send(); } });
 $("sendBtn").onclick = send;
