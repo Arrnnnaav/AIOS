@@ -16,6 +16,8 @@ import threading
 import time
 from pathlib import Path
 
+from ghostcursor.redact import scrub
+
 #: Lessons kept (oldest dropped) and offered to one plan.
 MAX_KEPT = 200
 MAX_OFFERED = 5
@@ -31,7 +33,7 @@ def record(app: str, step: str, ended: str, *, path: Path | None = None) -> None
     line = {
         "at": round(time.time()),
         "app": str(app or "").lower()[:80],
-        "step": " ".join(str(step or "").split())[:200],
+        "step": " ".join(scrub(str(step or ""))[0].split())[:200],  # stored scrubbed
         "ended": str(ended)[:40],
     }
     if not line["step"]:

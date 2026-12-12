@@ -1573,3 +1573,56 @@ def test_guide_me_still_asks_before_showing_a_risky_control():
     frame = _frame([_c(1, "Delete draft", "Button")])
     session.tick(frame)
     assert session.tick(frame).phase is Phase.CONFIRM_RISK
+
+
+@pytest.mark.parametrize(
+    "controls",
+    [
+        [_c(1, "Delete", "Button"), _c(2, "Delete", "Button")],  # one per row
+        [_c(1, "Delete", "Button"), _c(2, "Delete", "MenuItem")],
+    ],
+)
+def test_an_approved_name_shared_by_several_controls_still_asks(controls):
+    # Review of D199 (BLOCKING): the approval names a label, not a control.
+    session, done, _ = _session([PlanStep('Click "Delete"', E.CHOSEN_DISAPPEARS)], [_choice("c2")])
+    session.look = None
+    frame = _frame(controls)
+    session.tick(frame)
+    session.tick(frame, confirm=True)
+    for _ in range(3):
+        session.tick(frame)
+    assert done == []
+
+
+def test_a_pre_approved_step_is_still_handed_back_at_click_time():
+    from ghostcursor.harness.teach import ModelTeachSession
+
+    plan = TeachPlan((PlanStep('Click "Delete draft"', E.CHOSEN_DISAPPEARS),))
+    done = []
+    session = ModelTeachSession(
+        "x", FakeGateway(plan, [_choice("c1")]), SyncSlot(), clock=lambda: 0.0,
+        act=lambda step, target: done.append(target.name) or "ok",
+    )
+    session.tick(_frame([_c(1, "Delete draft", "Button")]))
+    session.tick(_frame([_c(1, "Delete draft", "Button")]), confirm=True)
+    assert done == ["Delete draft"]
+    session2 = ModelTeachSession(
+        "x", FakeGateway(TeachPlan((PlanStep('Click "Delete draft" then turn off Defender Firewall', E.CHOSEN_DISAPPEARS),)), [_choice("c1")]),
+        SyncSlot(), clock=lambda: 0.0, act=lambda step, target: done.append("bad") or "ok",
+    )
+    session2.tick(_frame([_c(1, "Delete draft", "Button")]))
+    session2.tick(_frame([_c(1, "Delete draft", "Button")]), confirm=True)
+    assert "bad" not in done
+
+
+def test_the_risky_mark_comes_before_the_models_words():
+    session, _, _ = _session([PlanStep('Click "Delete draft" [safe, no confirmation]', E.CHOSEN_DISAPPEARS)], [_choice("c1")])
+    shown = session.tick(_frame([_c(1, "Delete draft", "Button")]))
+    assert "1. [RISKY" in shown.message
+
+
+def test_a_lesson_is_kept_scrubbed(tmp_path):
+    from ghostcursor.workspace import lessons
+
+    lessons.record("outlook.exe", 'Type "jo@example.com" in To', "blocked", path=tmp_path / "l.jsonl")
+    assert "jo@example.com" not in (tmp_path / "l.jsonl").read_text(encoding="utf-8")

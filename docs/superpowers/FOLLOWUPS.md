@@ -3204,3 +3204,9 @@ from 1053b54. Still open:
 - Pin with tests: app `mcp_call` refuses when why_not is set; ask_file on a tool answer goes through tainted_chunks.
 - guides.relevant matches a guide name anywhere in the query; a short common name rides along too often. Count words only.
 - Lessons (D198) not yet reviewed.
+
+## Review of D199 / lessons / MCP hardening (12 Dec 2026) — BLOCKING fixed, rest open
+
+- teach.py `_QUOTED` counts only straight and curly double quotes; single-quoted names are never pre-approved (safe; say so in the docstring).
+- Lessons: every recent lesson goes to the planner whatever the app or goal (scrubbed, tainted); filter by bound app; test that past_runs never travel in `trusted`.
+- mcp_client: the write deadline has no test; shutil.which searches the current directory first on Windows (a planted npx.cmd) and .cmd shims meet cmd.exe argument parsing; Stop is read only between 0.25 s read slices, not during the write or the spawn.

@@ -651,8 +651,9 @@ class ModelTeachSession:
             ahead = pre_approved(self.plan) if self.act is not None else {}
             if not self._answered(confirm, "plan"):
                 steps = "; ".join(  # with what each step types or presses
-                    f"{n}. {s.describe() if hasattr(s, 'describe') else s.instruction}"
-                    + (" [RISKY: approving the plan also approves this click]" if n - 1 in ahead else "")
+                    f"{n}. "
+                    + ("[RISKY: approving the plan also approves this click] " if n - 1 in ahead else "")
+                    + f"{s.describe() if hasattr(s, 'describe') else s.instruction}"
                     for n, s in enumerate(self.plan.steps, start=1)
                 )
                 return Display(self.phase, f"Approve to let Orbyn do: {steps}")
@@ -720,6 +721,10 @@ class ModelTeachSession:
                             verdict is Verdict.CONFIRM
                             and self.act is not None
                             and getattr(self, "_pre_ok", {}).get(self.step) == _norm(current.name or "")
+                            and sum(  # one control with that name anywhere, or the
+                                # model alone would choose which risky one runs
+                                1 for c in frame.candidates if _norm(c.name or "") == _norm(current.name or "")
+                            ) == 1
                         ):  # the person approved exactly this click with the plan (D199)
                             self.phase, self._risk_ok, self._risk_name = Phase.SHOWING, True, current.name
                         self.message = self._instruction()
