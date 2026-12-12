@@ -141,6 +141,9 @@ def _mixed(m: re.Match) -> str:
 
 
 _RUN = re.compile(r"[A-Za-z0-9_-]+")
+#: Only a run this long can hold a match ({24,}); shorter runs ("a.a.a."
+#: is thousands of them) are skipped without a Python loop each.
+_LONG_RUN = re.compile(r"[A-Za-z0-9_-]{24,}")
 _WORD = re.compile(r"\w")
 _WORDS = re.compile(r"[\w-]*")
 
@@ -158,7 +161,7 @@ def _runs(text: str, ahead: re.Pattern, needs, repl) -> str:
     match; the end is the last boundary at least 24 characters on."""
 
     out, last = [], 0
-    for run in _RUN.finditer(text):
+    for run in _LONG_RUN.finditer(text):
         pos, end = run.start(), run.end()
         while pos < end:
             start = next(
