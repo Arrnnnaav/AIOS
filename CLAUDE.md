@@ -41,7 +41,9 @@ and read only those entries. Never read the whole of `DECISIONS.md`, `FLOW.md`,
 2. **Act acts only after the user approves the whole plan,** only on a control
    the harness observed (never a model-supplied position), still asks before
    risky controls (`harness/teach.py` HIGH_RISK: delete, send, pay, submit,
-   overwrite...), and ESC stops it. The harness is the only Act path (D193).
+   overwrite...; asked on the approval screen only for a click that names
+   that exact control, D199), hands back what only the person may do
+   (D195), and ESC stops it. The harness is the only Act path (D193).
 3. **A pointer that is shown is a pointer at a real, observed control.** Never
    draw at a model-supplied position.
 4. **Kill switch:** ESC and the session time limit always stop a session;

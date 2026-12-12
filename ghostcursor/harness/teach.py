@@ -227,6 +227,26 @@ def gate(
 _QUOTED = re.compile(r'["\u201c]([^"\u201c\u201d]{1,80})["\u201d]')
 
 
+def pre_approved(plan) -> dict[int, str]:
+    """Risky click steps the approval screen can ask about up front (D199):
+    step index -> the one control name the step quotes. Only a click (a key
+    chord, paste or typed text still asks when it comes), only a quoted name,
+    never a step that must be handed back. At click time the control must
+    still carry exactly that name, or Orbyn asks as before."""
+
+    out = {}
+    for n, step in enumerate(plan.steps):
+        instruction = getattr(step, "instruction", "") or ""
+        quoted = _QUOTED.findall(instruction)
+        if getattr(step, "action", "click") != "click" or len(quoted) != 1 or not _norm(quoted[0]):
+            continue
+        if HAND_OFF.search(instruction) or HAND_OFF.search(quoted[0]):
+            continue
+        if HIGH_RISK.search(quoted[0]) or HIGH_RISK.search(instruction):
+            out[n] = _norm(quoted[0])
+    return out
+
+
 def _named_once(instruction: str, frame: ObservationFrame, ids) -> str | None:
     """The one offered id whose name is the step's only quoted name, or None."""
 
@@ -628,15 +648,18 @@ class ModelTeachSession:
             if bad:  # before approval, not after earlier steps already acted
                 self._block(bad)
                 return Display(self.phase, self.message)
+            ahead = pre_approved(self.plan) if self.act is not None else {}
             if not self._answered(confirm, "plan"):
                 steps = "; ".join(  # with what each step types or presses
                     f"{n}. {s.describe() if hasattr(s, 'describe') else s.instruction}"
+                    + (" [RISKY: approving the plan also approves this click]" if n - 1 in ahead else "")
                     for n, s in enumerate(self.plan.steps, start=1)
                 )
                 return Display(self.phase, f"Approve to let Orbyn do: {steps}")
             from ghostcursor import audit
 
-            audit.record("plan_approved", via="harness", steps=len(self.plan.steps))
+            self._pre_ok = ahead  # asked on the approval screen (D199)
+            audit.record("plan_approved", via="harness", steps=len(self.plan.steps), risky=len(ahead))
             self.phase, self.message = Phase.CHOOSING, "finding the control"
             confirm = False
 
@@ -693,6 +716,12 @@ class ModelTeachSession:
                             if verdict is Verdict.DRAW
                             else Phase.CONFIRM_RISK
                         )
+                        if (
+                            verdict is Verdict.CONFIRM
+                            and self.act is not None
+                            and getattr(self, "_pre_ok", {}).get(self.step) == _norm(current.name or "")
+                        ):  # the person approved exactly this click with the plan (D199)
+                            self.phase, self._risk_ok, self._risk_name = Phase.SHOWING, True, current.name
                         self.message = self._instruction()
                         confirm = False  # a stale key press never counts
 
@@ -705,6 +734,7 @@ class ModelTeachSession:
                 else:
                     self._target, self.phase = current, Phase.SHOWING
                     self._risk_ok = True  # the user said yes to this control
+                    self._risk_name = current.name  # ... under this name
                 confirm = False
             else:
                 ask = (  # Act: the press DOES the step, so say that plainly
@@ -734,7 +764,10 @@ class ModelTeachSession:
                 if why:  # never done for the person, even when approved (D195)
                     self._block(f"step {self.step + 1}: {why}; do it yourself, then start again")
                     return Display(self.phase, self.message)
-                if not getattr(self, "_risk_ok", False) and needs_confirm(step, current):
+                agreed = getattr(self, "_risk_ok", False) and current.name == getattr(
+                    self, "_risk_name", None
+                )  # a yes holds only for the name it was given to
+                if not agreed and needs_confirm(step, current):
                     # Relabelled since the gate, or a risky chord/text: ask first.
                     self._chosen = self._target = current
                     self.phase = Phase.CONFIRM_RISK

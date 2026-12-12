@@ -8637,3 +8637,23 @@ and OpenCode, which all run MCP tool servers.
   outcome only).
 - D018: 10 mutants, 10 killed (the "server's request taken for the answer"
   test found a real bug first: ids are per side in JSON-RPC).
+
+## D199 — A risky click named in the plan is approved with the plan (owner decision)
+
+Date: 2026-12-12. Tier 1. The owner chose it after a review of the user
+experience: with D195's longer list, a plan could stop five times to ask.
+
+- **What.** On Do it for me's approval screen, a click step that quotes one
+  control name and is risky is marked "RISKY: approving the plan also
+  approves this click". Approving the plan approves that click.
+- **Only exactly that.** At click time the control must carry exactly the
+  quoted name (case and spacing aside); any other name asks as before. Key
+  chords, pastes and typed text still ask when they come. A step that must be
+  handed back (D195) is never approved this way. Guide me is unchanged.
+- **A yes holds for its name.** Any yes, on the approval screen or at the
+  step, now holds only while the control keeps the name it was given to; a
+  control renamed after its yes is asked about again (before, a renamed
+  control was not rechecked once confirmed).
+- The audit line `plan_approved` counts the risky clicks approved with it.
+- D018: 8 mutants, 6 killed; the 2 left remove the "Do it for me only"
+  checks, which Guide me never reaches (it has no approval screen).

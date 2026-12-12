@@ -1500,3 +1500,76 @@ def test_review_found_warnings_and_protection_are_handed_back(name):
     from ghostcursor.harness.teach import HAND_OFF
 
     assert HAND_OFF.search(name), name
+
+
+# --- D199: risky clicks approved on the approval screen ---------------------
+
+
+def test_a_risky_click_named_in_the_plan_is_approved_with_the_plan():
+    session, done, _ = _session(
+        [PlanStep('Click "Delete draft"', E.CHOSEN_DISAPPEARS)], [_choice("c1")]
+    )
+    frame = _frame([_c(1, "Delete draft", "Button")])
+    shown = session.tick(frame)
+    assert shown.phase is Phase.APPROVE and "RISKY" in shown.message
+    session.tick(frame, confirm=True)  # approves the plan, and this click with it
+    session.tick(frame)
+    assert done == [("click", "Delete draft")]
+
+
+def test_another_name_than_the_one_approved_still_asks():
+    session, done, _ = _session(
+        [PlanStep('Click "Delete draft"', E.CHOSEN_DISAPPEARS)], [_choice("c1")]
+    )
+    frame = _frame([_c(1, "Delete all", "Button")])
+    session.tick(frame)
+    session.tick(frame, confirm=True)
+    assert session.tick(frame).phase is Phase.CONFIRM_RISK and done == []
+
+
+def test_a_control_renamed_after_its_yes_is_asked_about_again():
+    plan = TeachPlan((PlanStep('Click "Delete draft"', E.CHOSEN_DISAPPEARS),))
+    done, busy = [], [True]
+
+    class Busy(Exception):
+        retry = True
+
+    def perform(step, target):
+        if busy.pop() if busy else False:
+            raise Busy("the user is typing")
+        done.append(target.name)
+        return "ok"
+
+    session = ModelTeachSession(
+        "x", FakeGateway(plan, [_choice("c1")]), SyncSlot(), clock=lambda: 0.0, act=perform
+    )
+    frame = _frame([_c(1, "Delete draft", "Button")])
+    session.tick(frame)
+    session.tick(frame, confirm=True)  # plan approved; the act is deferred (busy)
+    renamed = _frame([_c(1, "Delete account", "Button")], frame_id=2)
+    assert session.tick(renamed).phase is Phase.CONFIRM_RISK and done == []
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        PlanStep('Press "Send"', E.CHOSEN_STATE_CHANGES, "keys", "alt+s"),  # chords ask
+        PlanStep("Click Delete", E.CHOSEN_DISAPPEARS),  # no quoted name
+        PlanStep('Click "Run anyway"', E.CHOSEN_DISAPPEARS),  # handed back, never approved
+        PlanStep('Click "Delete" or "Remove"', E.CHOSEN_DISAPPEARS),  # which one?
+    ],
+)
+def test_only_a_single_quoted_risky_click_is_approved_up_front(step):
+    from ghostcursor.harness.teach import pre_approved
+
+    assert pre_approved(TeachPlan((step,))) == {}
+
+
+def test_guide_me_still_asks_before_showing_a_risky_control():
+    from tests.test_harness_teach import _session as teach_session
+
+    plan = TeachPlan((PlanStep('Click "Delete draft"', E.CHOSEN_DISAPPEARS),))
+    session, _ = teach_session(plan, [_choice("c1")])
+    frame = _frame([_c(1, "Delete draft", "Button")])
+    session.tick(frame)
+    assert session.tick(frame).phase is Phase.CONFIRM_RISK

@@ -30,7 +30,7 @@ from pathlib import Path
 
 #: event -> the only fields it may carry.
 EVENTS = {
-    "plan_approved": {"via", "steps", "app", "plugin"},
+    "plan_approved": {"via", "steps", "app", "plugin", "risky"},
     "act_step": {"via", "action", "control_type", "app", "outcome"},
     "act_run": {"via", "plugin", "app", "code", "completed", "steps"},
     "drive_approved": {"max_steps"},
