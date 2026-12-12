@@ -397,7 +397,7 @@ def _default_gateway():
     return Gateway()
 
 
-def _live_perform(step, target, window: int, app: str | None = None, binding=None):
+def _live_perform(step, target, window: int, app: str | None = None, binding=None, press=None):
     """``app`` is the bound window's executable, known since binding; without
     it the window is identified here (an OpenProcess on this thread).
     ``binding``: checked right before acting, since the observer's check can
@@ -433,7 +433,7 @@ def _live_perform(step, target, window: int, app: str | None = None, binding=Non
         app=app,
     )
     try:
-        did = act_mod.perform(step, target, window=window)
+        did = act_mod.perform(step, target, window=window, press=press)
     except PermissionError:
         audit.record("act_step", outcome="refused", **fields)
         raise
@@ -513,6 +513,14 @@ def run_model_teach(
             windows = {b.label: b.hwnd for b in bindings}
             apps = {b.label: b.identity.executable for b in bindings}
             bound = {b.label: b for b in bindings}
+            from ghostcursor.harness import act as act_mod
+
+            # Read once per run, not from disk at every click (review of D196).
+            press = (
+                act_mod.press_without_mouse
+                if settings.act_without_mouse()
+                else (lambda window, target: False)
+            )
 
             def perform(step, target):
                 return _live_perform(
@@ -521,6 +529,7 @@ def run_model_teach(
                     windows[target.window],
                     apps[target.window],
                     bound[target.window],
+                    press,
                 )
         session = ModelTeachSession(
             goal,

@@ -532,7 +532,7 @@ def test_the_live_act_path_passes_the_bound_window(monkeypatch):
     from ghostcursor.harness import teach_live
 
     seen = []
-    monkeypatch.setattr(act, "perform", lambda step, target, window: seen.append(window))
+    monkeypatch.setattr(act, "perform", lambda step, target, window, press=None: seen.append(window))
     teach_live._live_perform(None, None, 9)
     assert seen == [9]
 

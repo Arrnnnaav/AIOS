@@ -1829,7 +1829,19 @@ function renderPlan() {
   };
   const second = el("button", "secondary", "Second opinion"); second.disabled = !!S.busy;
   second.title = "Another look at the plan before Orbyn does it: missing, risky or unclear steps. It advises; you decide.";
-  second.onclick = async () => { const r = await act("critique", {}); if (r && r.result) toast(r.result, true); };
+  second.onclick = async () => {
+    const r = await act("critique", {}); if (!r || !r.result) return;
+    const sheet = $("sheet"); sheet.replaceChildren(el("h3", "", "Second opinion on the plan"));
+    const lines = r.result.split("\n"); const head = lines.shift();
+    const verdict = el("p", "", head.includes("ready") ? "Looks ready." : head.includes("caution") ? "Worth a closer look before Orbyn does it:" : head);
+    sheet.append(verdict);
+    if (lines.length) { const ul = el("ul"); for (const l of lines) ul.append(el("li", "", l.replace(/^\s*-\s*/, ""))); sheet.append(ul); }
+    sheet.append(el("div", "note", "Advice only: it does not change or block the plan. You still approve every step."));
+    const row = el("div", "sheetrow");
+    const edit = el("button", "secondary", "Edit the plan"); edit.onclick = closeSheet;
+    const go = el("button", "cta", "Do it for me"); go.onclick = () => { closeSheet(); openTeach(1, true); };
+    row.append(edit, go); sheet.append(row); openSheet();
+  };
   root.append(go, doit, second); if (S.teamwork) root.append(hand);
   root.append(el("div", "note", "Each edit makes a new revision. Guide me points at real controls; Do it for me clicks and types after you approve the plan."));
 }
@@ -2062,14 +2074,6 @@ function renderBrain() {
   aloudCard.append(aloudMeta, el("div", "", "Say each chat reply with Windows\u2019 own voice."),
     el("div", "note", "Spoken on this computer; nothing is sent anywhere. Off by default."));
   aloudCard.style.marginTop = "8px"; root.append(aloudCard);
-  { const h = el("h3", "", "Working with others"); h.style.margin = "24px 0 8px"; root.append(h); }
-  const teamCard = el("div", "mem"); const teamMeta = el("div", "meta"); teamMeta.append(el("span", "kind", "work with teammates"));
-  const teamSw = el("button", "switch"); teamSw.setAttribute("role", "switch"); teamSw.setAttribute("aria-checked", String(!!S.teamwork)); teamSw.setAttribute("aria-label", "Work with teammates");
-  teamSw.style.marginLeft = "auto"; teamSw.append(document.createTextNode(S.teamwork ? "On" : "Off"), el("i"));
-  teamSw.onclick = () => act("teamwork", { on: !S.teamwork }, S.teamwork ? "Just you now; shared cases stop updating" : "You can share cases now");
-  teamMeta.append(teamSw);
-  teamCard.append(teamMeta, el("div", "", "Share a case with other people, and hand plans over."), el("div", "note", "Off by default: Orbyn is just yours, and nothing is shared. Turning it on shares nothing until you share a case."));
-  teamCard.style.marginTop = "8px"; root.append(teamCard);
   { const h = el("h3", "", "Doing things for you"); h.style.margin = "24px 0 8px"; root.append(h); }
   const handsCard = el("div", "mem"); const handsMeta = el("div", "meta"); handsMeta.append(el("span", "kind", "do it for me without the mouse"));
   const handsSw = el("button", "switch"); handsSw.setAttribute("role", "switch"); handsSw.setAttribute("aria-checked", String(!!S.act_without_mouse)); handsSw.setAttribute("aria-label", "Do it for me without the mouse");
@@ -2115,6 +2119,14 @@ function renderBrain() {
   renderToolList();
   const ratedCard = el("div", "mem"); const ratedMeta = el("div", "meta"); ratedMeta.append(el("span", "kind", "guided steps you rated"));
   ratedCard.append(ratedMeta); ratedCard.style.marginTop = "8px"; root.append(ratedCard);
+  { const h = el("h3", "", "Working with others"); h.style.margin = "24px 0 8px"; root.append(h); }
+  const teamCard = el("div", "mem"); const teamMeta = el("div", "meta"); teamMeta.append(el("span", "kind", "work with teammates"));
+  const teamSw = el("button", "switch"); teamSw.setAttribute("role", "switch"); teamSw.setAttribute("aria-checked", String(!!S.teamwork)); teamSw.setAttribute("aria-label", "Work with teammates");
+  teamSw.style.marginLeft = "auto"; teamSw.append(document.createTextNode(S.teamwork ? "On" : "Off"), el("i"));
+  teamSw.onclick = () => act("teamwork", { on: !S.teamwork }, S.teamwork ? "Just you now; shared cases stop updating" : "You can share cases now");
+  teamMeta.append(teamSw);
+  teamCard.append(teamMeta, el("div", "", "Share a case with other people, and hand plans over."), el("div", "note", "Off by default: Orbyn is just yours, and nothing is shared. Turning it on shares nothing until you share a case."));
+  teamCard.style.marginTop = "8px"; root.append(teamCard);
   api("teach_ratings").then((r) => {
     const apps = Object.entries(r.apps || {});
     if (!apps.length) { ratedCard.append(el("div", "note", "While Orbyn guides you, press Right or Wrong under the step. The counts show here and stay on this computer.")); return; }
