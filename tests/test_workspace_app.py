@@ -3286,3 +3286,24 @@ def test_laughter_is_not_a_yes():
     from ghostcursor.workspace.app import _plain_yes
 
     assert not _plain_yes("ha") and not _plain_yes("haha")
+
+
+def test_a_yes_never_reaches_back_to_an_older_message(served):
+    """The offer belongs to the message it was made on and is used once: a
+    later offer that did not come from a chat reply (no message behind it)
+    is never answered with research on an older message, or on nothing."""
+
+    app, _port = served
+    asked = []
+    app.ws.research = lambda q, **_k: asked.append(q) or "answer"
+
+    def discuss(message, **_kw):
+        app.ws.suggestion = "research" if message == "the fee for a licence" else ""
+        return "Depends on the state."
+
+    app.ws.discuss = discuss
+    app.handle("say", {"text": "the fee for a licence"})
+    app.handle("say", {"text": "hello"})  # no offer on this one
+    app.ws.suggestion = "research"  # an offer with no chat message behind it
+    app.handle("say", {"text": "yes"})
+    assert asked == []
