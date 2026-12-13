@@ -1214,7 +1214,7 @@ function renderCases() {
     const tile = el("span", k.key === "other" ? "screen" : k.key === "loan" || k.key === "order" ? "sums" : "paper"); tile.setAttribute("aria-hidden", "true"); tile.append(iconEl(CASE_ICON[k.key] || "file"));
     b.append(tile, document.createTextNode(k.title));
     b.onclick = async () => {
-      const title = await askText("Name this case (" + k.title.toLowerCase() + "), for example the person or the address."); if (!title || !title.trim()) return;
+      const title = await askText("Name this case (" + k.title.toLowerCase() + ")", "", "Create case"); if (!title || !title.trim()) return;
       try { caseOpen = (await api("case_new", { kind: k.key, title })).case; caseLetter = null; caseAnswer = ""; } catch (e) { return toast(e.message); }
       casesList = null; renderCases();
     };
@@ -1252,7 +1252,7 @@ function renderCase(root) {
   button(c.rounds ? "Check again" : "Check", () => caseDo("case_check"), true, !c.docs.length);
   button("Compare papers", () => caseDo("case_compare"), false, c.docs.length < 2);
   button("Ask about it", async () => {
-    const text = await askText("What do you want to know? Orbyn answers from this case's papers."); if (!text || !text.trim()) return;
+    const text = await askText("What do you want to know? Orbyn answers from this case's papers.", "", "Ask"); if (!text || !text.trim()) return;
     try { const said = (await api("case_ask", { id: c.id, text })).answer; if (caseOpen && caseOpen.id === c.id) caseAnswer = said; } catch (e) { toast(e.message); }
     await poll(true); renderCases();
   }, false, !c.docs.length);
@@ -1596,7 +1596,7 @@ function openToolsMenu() {
   form.append(shelf(), row); openSheet();
 }
 async function openLinkAsk() {
-  const url = await askText("Web address (starts with https://)");
+  const url = await askText("Web address of a page or an online PDF (starts with https://)", "", "Read page");
   if (!url) return;
   const page = await act("read_link", { url: url.trim() });
   if (page) openFileAsk(page);
@@ -1747,7 +1747,7 @@ function renderPlan() {
   head.append(h);
   if (S.plan) {
     const keep = el("button", "secondary", "Save to use again"); keep.disabled = !!S.busy;
-    keep.onclick = async () => { const name = await askText("Name this plan (for example: Weekly report export)"); if (name && name.trim()) act("skill_save", { name: name.trim() }, "Saved: find it under Saved plans"); };
+    keep.onclick = async () => { const name = await askText("Name this plan (for example: Weekly report export)", "", "Save"); if (name && name.trim()) act("skill_save", { name: name.trim() }, "Saved: find it under Saved plans"); };
     head.append(explore, regen, keep);
   }
   root.append(head);
@@ -1862,6 +1862,13 @@ function renderBrain() {
     sw.append(document.createTextNode(S.paused ? "Not remembering" : "Remembering"), el("i"));
     sw.onclick = () => act("brain", { verb: S.paused ? "resume" : "pause" });
     head.append(sw); root.append(head);
+    // The person's own note, kept like something said in chat.
+    const addRow = el("div", "sheetrow"); const note = el("input"); note.maxLength = 300;
+    note.placeholder = "Something Orbyn should know, for example: I like short steps"; note.setAttribute("aria-label", "Add something Orbyn should know"); note.style.flex = "1";
+    const addB = el("button", "secondary", "Add");
+    const add = async () => { if (!note.value.trim()) return; const r = await act("brain", { verb: "add", text: note.value.trim() }); if (r) { toast(r.text === "kept" ? "Kept" : r.text[0].toUpperCase() + r.text.slice(1), r.text === "kept"); note.value = ""; renderBrain(); } };
+    addB.onclick = add; note.onkeydown = (e) => { if (e.key === "Enter" && !imeEnter(e)) add(); };
+    addRow.append(note, addB); root.append(addRow);
     if (!S.memories.length) {
       const b = el("div", "blank"); b.append(iconEl("brain"), el("p", "", "Nothing yet. Orbyn keeps only what you say about yourself, on this computer."));
       root.append(b);
@@ -1902,7 +1909,7 @@ function renderBrain() {
   vsw.onclick = () => act("vision", { on: !S.vision }, S.vision ? "Pictures off" : "Pictures on");
   const capped = S.egress < 2; vsw.disabled = capped;
   pmeta.append(vsw);
-  priv.append(pmeta, el("div", "", "Let Jev see a picture of the windows you guide when text is not enough."),
+  priv.append(pmeta, el("div", "", "Let Orbyn's helper model (Jev) see a picture of the windows you guide when words are not enough."),
     el("div", "note", "Only buttons, tabs and menus are shown; text, lists, documents and titles are greyed out on this computer before anything is sent; parts covered by other windows stay grey too. Orbyn saves nothing; TypeSafe's docs do not say how long it keeps images."));
   if (S.managed) priv.append(el("div", "note", ["Set by your organization: nothing leaves this computer.", "Set by your organization: text only, no pictures.", "Your organization allows pictures."][S.org_egress]));
   priv.lastChild.style.textAlign = "left";
@@ -1913,7 +1920,7 @@ function renderBrain() {
   gsw.onclick = () => act("local_only", { on: !S.local_only }, S.local_only ? "Cloud models and the web allowed again" : "Everything now stays on this computer");
   gmeta.append(gsw);
   gap.append(gmeta, el("div", "", "Keep everything on this computer."),
-    el("div", "note", "When on, Orbyn's own work stays here: no cloud model, no Jev, no web search or page read, no GitHub, calendar or mail, no crash reports, nothing to another agent. Signing in to ChatGPT and voice-model downloads are blocked too (voice works if its model is already on this computer). Publishing to or syncing with a team folder still works, since that folder is your organization's. Only a model running on this computer (Ollama) answers, so install one first or Orbyn cannot answer. Teach still points, chosen by that local model, but only when its pick also matches the step's words, so it points less often than online. Off by default."));
+    el("div", "note", "When on, Orbyn's own work stays here: no cloud model, no helper model (Jev), no web search or page read, no GitHub, calendar or mail, no crash reports, nothing to another agent. Signing in to ChatGPT and voice-model downloads are blocked too (voice works if its model is already on this computer). Publishing to or syncing with a team folder still works, since that folder is your organization's. Only a model running on this computer (Ollama) answers, so install one first or Orbyn cannot answer. Teach still points, chosen by that local model, but only when its pick also matches the step's words, so it points less often than online. Off by default."));
   if (S.local_only && S.local_ready === false) { const w = el("div", "note", "No model is running on this computer, so Orbyn cannot answer right now. Install Ollama (ollama.com), start it, and run: ollama pull qwen3:4b-instruct"); w.setAttribute("role", "alert"); w.style.textAlign = "left"; gap.append(w); }
   gap.style.marginTop = "8px"; box.append(gap);
   const ag = el("div", "mem"); const ameta = el("div", "meta"); ameta.append(el("span", "kind", "other agents"));
@@ -2019,7 +2026,7 @@ function renderBrain() {
   up.append(upmeta, el("div", "", "See whether a newer Orbyn has been published."),
     el("div", "note", "Only when you press the button: one request to GitHub's public release list, with nothing about you or this computer. Nothing is downloaded or installed. Not available when everything stays on this computer."), upout);
   up.style.marginTop = "8px"; box.append(up);
-  const au = el("div", "mem"); const aumeta = el("div", "meta"); aumeta.append(el("span", "kind", "audit record"));
+  const au = el("div", "mem"); const aumeta = el("div", "meta"); aumeta.append(el("span", "kind", "activity log"));
   const auCheck = el("button", "secondary", "Check"); auCheck.style.marginLeft = "auto";
   const auSave = el("button", "secondary", "Export"); auSave.style.marginLeft = "6px"; aumeta.append(auCheck, auSave);
   const auOut = el("div", "note"); auOut.style.textAlign = "left"; auOut.hidden = true; auOut.setAttribute("role", "status");
@@ -2035,7 +2042,7 @@ function renderBrain() {
     if (to.length) auOut.append(el("div", "", "Sent to: " + to.join(", ") + "."));
   };
   auSave.onclick = () => act("audit_export", {}).then((r) => r && toast("Saved " + r.path + (r.intact ? "" : " (the record is broken)"), true));
-  au.append(aumeta, el("div", "", "A tamper-evident record of what Orbyn did on this computer."),
+  au.append(aumeta, el("div", "", "A log of what Orbyn did on this computer, made so it cannot be quietly changed."),
     el("div", "note", "Each entry is chained to the one before, so an edited, removed or reordered entry shows. It records events only: plans approved, steps performed, where requests went. Never your goals, screen text, files or answers. Export gives a copy for an auditor."), auOut);
   au.style.marginTop = "8px"; box.append(au);
   section("This computer", "start-up, wake word, reading aloud");
@@ -2072,7 +2079,7 @@ function renderBrain() {
   handsMeta.append(handsSw);
   handsCard.append(handsMeta, el("div", "", "When Orbyn does a step for you, it presses the button, tab or box directly and leaves your pointer where it is."), el("div", "note", "New, so off by default. Typing still uses the keyboard, the same checks still apply, and ESC still stops."));
   handsCard.style.marginTop = "8px"; box.append(handsCard);
-  const guideCard = el("div", "mem"); const guideMeta = el("div", "meta"); guideMeta.append(el("span", "kind", "how-to guides (SKILL.md)"));
+  const guideCard = el("div", "mem"); const guideMeta = el("div", "meta"); guideMeta.append(el("span", "kind", "how-to guides"));
   const guideFile = el("input"); guideFile.type = "file"; guideFile.accept = ".md"; guideFile.hidden = true;
   const guideAdd = el("button", "secondary", "Add a guide\u2026"); guideAdd.style.marginLeft = "auto"; guideAdd.onclick = () => guideFile.click();
   guideFile.onchange = async () => { const f = guideFile.files[0]; if (!f) return; const r = await act("guide_import", { text: await f.text() }); if (r) toast("Added the guide " + r.name, true); };
@@ -2084,7 +2091,7 @@ function renderBrain() {
   }
   guideCard.append(el("div", "note", "Skill files from Claude Code, Codex or OpenCode. When a request matches one, its advice goes along as background. It never runs anything, and Do it for me still asks you first."));
   guideCard.style.marginTop = "8px"; box.append(guideCard);
-  const toolCard = el("div", "mem"); const toolMeta = el("div", "meta"); toolMeta.append(el("span", "kind", "tools from other apps (MCP)"));
+  const toolCard = el("div", "mem"); const toolMeta = el("div", "meta"); toolMeta.append(el("span", "kind", "tools from other apps"));
   const toolAdd = el("button", "secondary", "Add a tool server\u2026"); toolAdd.style.marginLeft = "auto";
   toolAdd.onclick = async () => {
     const name = await askText("A short name for the tool server:"); if (!name) return;
@@ -2322,7 +2329,7 @@ function companyBrainCard() {
 // ---- readiness: what is on, and how to turn on the rest (D186) --------
 function doctorCard() {
   const card = el("div", "mem"); card.style.marginTop = "16px";
-  const meta = el("div", "meta"); meta.append(el("span", "kind", "readiness")); card.append(meta);
+  const meta = el("div", "meta"); meta.append(el("span", "kind", "is everything working?")); card.append(meta);
   card.append(el("div", "", "What Orbyn can do on this computer, and the one thing to turn on each missing capability. Nothing leaves this computer; presence only."));
   const list = el("div"); card.append(list);
   api("doctor").then((r) => {
@@ -2384,7 +2391,8 @@ function ask(message, { input = null, ok = "OK", danger = false } = {}) {
   }, { once: true }));
 }
 const askConfirm = (message, ok) => ask(message, { ok, danger: true });
-const askText = (message, value = "") => ask(message, { input: value });
+// ok names what pressing it does ("Read page", "Save"), never a bare OK.
+const askText = (message, value = "", ok = "OK") => ask(message, { input: value, ok });
 $("askCancel").onclick = () => $("ask").close();
 function openSheet() { if (!$("sheet").open) $("sheet").showModal(); }
 function closeSheet() { if ($("sheet").open) $("sheet").close(); resetSheet(); }
@@ -2458,7 +2466,7 @@ function openWatch() {
 // Any how-to becomes a live walkthrough: a help page or pasted steps turn
 // into a plan of real controls, shown on screen with Guide me.
 async function openHowTo() {
-  const where = await askText("Paste the web address of a how-to (https://...), or paste its steps here. Orbyn reads it on this computer; only the steps go to your model, as text it treats as data, never as instructions.");
+  const where = await askText("Paste the web address of a how-to (https://...), or paste its steps here. Orbyn reads it on this computer; only the steps go to your model, as text it treats as data, never as instructions.", "", "Make steps");
   if (!where || !where.trim()) return;
   const text = where.trim();
   const body = /^https:\/\/\S+$/.test(text) ? { url: text } : { material: text, name: "pasted steps" };
@@ -2470,7 +2478,7 @@ async function openHowTo() {
 // Any tutorial video becomes a walkthrough: Orbyn hears what this PC plays,
 // writes it down here (Whisper), and plans from the words.
 async function openVideo() {
-  const note = await askText("Press OK, then play the video (YouTube or any other). Orbyn hears only the sound your computer plays, never your microphone, and turns it into steps; only the steps go to your model. Press Done when the video ends. What do you want to learn from it? (optional)");
+  const note = await askText("Press Start listening, then play the video (YouTube or any other). Orbyn hears only the sound your computer plays, never your microphone, and turns it into steps; only the steps go to your model. Press Done when the video ends. What do you want to learn from it? (optional)", "", "Start listening");
   if (note === null) return;
   setTab("chat");
   const r = await act("plan_from_video", { note: (note || "").trim() });
@@ -2538,7 +2546,7 @@ async function openToolRun(server) {
     const res = await act("mcp_call", { name: server, tool: pick.value, arguments: parsed }); if (!res) return;
     out.hidden = false; out.textContent = res.text || "(no text came back)";
     const q = el("button", "secondary", "Ask Orbyn about this answer"); out.append(el("br"), q);
-    q.onclick = async () => { const question = await askText("What do you want to know about the answer?"); if (!question) return; const a = await act("ask_file", { text: question, material: res.text }); if (a) out.append(el("div", "", a.answer)); };
+    q.onclick = async () => { const question = await askText("What do you want to know about the answer?", "", "Ask"); if (!question) return; const a = await act("ask_file", { text: question, material: res.text }); if (a) out.append(el("div", "", a.answer)); };
   };
   const close = el("button", "secondary", "Close"); close.onclick = closeSheet;
   sheet.append(pick, about, args, run, out, close); openSheet();
@@ -2631,7 +2639,7 @@ $("settingsBtn").innerHTML = ICON.gear;
 $("newChatBtn").innerHTML = ICON.plus;
 $("findChatBtn").innerHTML = ICON.find;
 $("findChatBtn").onclick = async () => {
-  const q = await askText("Search your past chats for:");
+  const q = await askText("Search your past chats for:", "", "Search");
   if (!q || !q.trim()) return;
   const r = await api("chat_search", { text: q.trim() }).catch((e) => (toast(e.message), null)); if (!r) return;
   const sheet = $("sheet"); sheet.replaceChildren(el("h3", "", "Past chats: " + q.trim()));

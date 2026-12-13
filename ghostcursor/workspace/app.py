@@ -2640,6 +2640,17 @@ class App:
             return (
                 f"corrected as #{fixed.mid}" if fixed else "no such memory (or refused)"
             )
+        if verb == "add":  # the person's own note, under the same promotion rule
+            text = body.get("text")
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError("write what Orbyn should know")
+            if brain.paused:
+                return "not kept: remembering is off"
+            kept = brain.remember(
+                "fact", text, origin="user_stated", confidence=1.0,
+                user_turn=text, source="added in Memory",
+            )
+            return "kept" if kept else "not kept: it looks private, or is too long"
         if verb in ("pause", "resume"):
             brain.pause(verb == "pause")
             return f"learning {verb}d"

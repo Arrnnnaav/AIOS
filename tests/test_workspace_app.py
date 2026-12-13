@@ -1344,7 +1344,7 @@ def test_chat_plan_and_brain_views_keep_a_clear_next_action(served):
             assert page.evaluate("document.activeElement.textContent") == "Company"
             sections.get_by_role("button", name="Setup").click()
             page.get_by_text("Privacy", exact=True).click()  # each group is folded
-            page.get_by_text("Let Jev see a picture", exact=False).wait_for()
+            page.get_by_text("see a picture of the windows you guide", exact=False).wait_for()
             assert (
                 page.locator("#tab-brain").get_by_text("[object Object]").count() == 0
             )
@@ -3211,3 +3211,18 @@ def test_a_connected_account_shows_no_setup_card(served, monkeypatch):
             assert page.get_by_role("region", name="Getting started").count() == 0
         finally:
             edge.close()
+
+
+def test_a_note_the_person_adds_is_kept_and_a_secret_is_refused(served):
+    """Memory has an "Add" box: the person's own words become a kept fact
+    (the same promotion rule as chat); a key or password is refused."""
+
+    app, port = served
+    assert call(port, "/api/brain", {"verb": "add", "text": "I am learning Excel pivot tables"})[0] == 200
+    kept = [m for m in app.state()["memories"] if m["text"] == "I am learning Excel pivot tables"]
+    assert kept and kept[0]["scope"] == "durable" and kept[0]["origin"] == "user_stated"
+    status, body = call(port, "/api/brain", {"verb": "add", "text": "my password is hunter2-Secret!"})
+    assert status == 200 and json.loads(body)["text"] == "not kept: it looks private, or is too long"
+    assert not any("hunter2" in m["text"] for m in app.state()["memories"])
+    for bad in ("", "   ", 5, None):
+        assert call(port, "/api/brain", {"verb": "add", "text": bad})[0] == 400
