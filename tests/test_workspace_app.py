@@ -3254,3 +3254,35 @@ def test_no_offer_when_the_reply_already_asks_or_already_cites(served):
     app.ws.research = lambda q, **_kw: "answer"
     app.handle("say", {"text": "yes"})
     assert said == [("user", "yes")]
+
+
+def test_a_yes_to_a_plan_offer_only_drafts_the_plan(served):
+    app, _port = served
+    drafted, acted = [], []
+    app.ws.discuss = lambda m, **_k: setattr(app.ws, "suggestion", "plan") or "Here is how."
+    app.ws.make_plan = lambda *a, **k: drafted.append(1) or object()
+    real = app.handle
+
+    def handle(action, body):
+        if action in ("teach", "act", "act_run", "guide"):
+            acted.append(action)
+        return real(action, body)
+
+    app.handle = handle
+    app.handle("say", {"text": "add page numbers in Word"})
+    assert app.handle("say", {"text": "ok do it"}) == {"did": "plan"}
+    assert drafted == [1] and acted == []
+
+
+def test_a_note_is_not_kept_while_remembering_is_off(served):
+    app, port = served
+    call(port, "/api/brain", {"verb": "pause"})
+    status, body = call(port, "/api/brain", {"verb": "add", "text": "I like short steps"})
+    assert status == 200 and json.loads(body)["text"] == "not kept: remembering is off"
+    assert app.state()["memories"] == []
+
+
+def test_laughter_is_not_a_yes():
+    from ghostcursor.workspace.app import _plain_yes
+
+    assert not _plain_yes("ha") and not _plain_yes("haha")

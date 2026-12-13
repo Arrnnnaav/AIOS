@@ -1764,6 +1764,8 @@ class App:
 
             self.run("Signing in", lambda: chatgpt.sign_in(cancelled=self.stop.is_set))
             return {}
+        # Read-only actions above return before here and keep the offer;
+        # anything that changes state belongs below this line.
         offered, about = ws.suggestion, self.offer_about
         ws.suggestion = self.offer_about = ""  # a suggestion is for the message just answered
         if action == "say":
@@ -1776,9 +1778,13 @@ class App:
                 if offered == "research":
                     answer = self.run("Researching", lambda: ws.research(about))
                     return {"answer": answer, "did": "research"}
-                if offered in ("ideate", "plan"):
-                    self.handle(offered, {})
-                    return {"did": offered}
+                # A plan is only drafted here; Guide me / Do it for me and
+                # their approval still come after (rule 2).
+                if offered == "ideate" and self.run("Suggesting ways", ws.ideate):
+                    return {"did": "ideate"}
+                if offered == "plan" and self.run("Planning", ws.make_plan) is not None:
+                    return {"did": "plan"}
+                raise ValueError("Nothing came back: the model is not available.")
             reply = self.run("Thinking", lambda: ws.discuss(text, cancelled=self.stop.is_set))
             if reply.rstrip().endswith("?") or (
                 ws.suggestion == "research" and "http" in reply
@@ -2685,7 +2691,7 @@ def _default_workspace(topic: str):
 #: model's guess, so a vague or qualified reply never starts a job.
 _YES = frozenset(
     "yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|go for it|please|please do|"
-    "yes please|sure please|ok please|ok do it|yes do it|sounds good|haan|ha|ji".split("|")
+    "yes please|sure please|ok please|ok do it|yes do it|sounds good|haan|ji".split("|")
 )
 
 
