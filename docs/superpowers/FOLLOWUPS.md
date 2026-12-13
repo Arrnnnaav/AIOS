@@ -3210,3 +3210,15 @@ from 1053b54. Still open:
 - teach.py `_QUOTED` counts only straight and curly double quotes; single-quoted names are never pre-approved (safe; say so in the docstring).
 - Lessons: every recent lesson goes to the planner whatever the app or goal (scrubbed, tainted); filter by bound app; test that past_runs never travel in `trusted`.
 - mcp_client: the write deadline has no test; shutil.which searches the current directory first on Windows (a planted npx.cmd) and .cmd shims meet cmd.exe argument parsing; Stop is read only between 0.25 s read slices, not during the write or the spawn.
+
+## From the simulated-user reviews (13 Dec 2026, D200/D201)
+
+- Research cited blogs ("unknown" sources) for a government-fees question while the chat answer had named official sites: prefer official sources for official questions.
+- A drafted letter added a fact the person never gave: keep letters to what was said.
+- Activity as one feed (running item, plans, research, routine runs, newest first); move connections to Settings › Connections.
+- Settings sections: Account and model / Memory / Privacy / Connections / Advanced; header says "Orbyn", not the workspace slug, and its subtitle not the last message.
+- Tools: put Show me how and Do it for me in it, and a type-to-filter field.
+- A bare "yes" with no offer goes to the model; answer locally "Yes to what?".
+- Try again re-sends the question, so it shows twice in the thread.
+- Case kinds are for organisations (permits, supplier orders); consider kinds for a person (a form, a letter, a claim).
+- test_harness_browser::test_drive_clicks_toward_a_goal_then_stops_on_done failed once in the full desktop lane and passed twice alone: flaky under load.
