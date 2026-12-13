@@ -563,8 +563,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) poll
 
 function render(busyChanged) {
   document.body.classList.toggle("busy", !!S.busy);
-  $("topic").textContent = S.topic.replace(/-/g, " ");
-  $("goal").textContent = S.goal || "Tell Orbyn what you want to get done";
+  // The app's name, not the workspace's file name; the subtitle stays put
+  // rather than echoing the last message.
+  $("topic").textContent = "Orbyn"; $("topic").title = "Workspace: " + S.topic.replace(/-/g, " ");
   // Activity's badge counts what is waiting for you: a plan to read and
   // research still running; a plain chat reply adds nothing.
   $("workCount").textContent = ((S.plan ? 1 : 0) + S.jobs.filter((j) => j.state === "running").length) || "";
@@ -660,7 +661,7 @@ function renderWork() {
   // across the page's refreshes.
   const more = el("details", "more"); more.open = workMoreOpen;
   more.ontoggle = () => { workMoreOpen = more.open; };
-  more.append(el("summary", "", "Routines, agents and connections"), routinesCard(), agentsCard(), githubCard(), inboxCard());
+  more.append(el("summary", "", "Routines and agents"), routinesCard(), agentsCard());
   root.append(more);
   if (focusedCardControl) {
     const target = root.querySelector('[data-work-focus="' + focusedCardControl + '"]');
@@ -833,7 +834,7 @@ function inboxCard() {
   const row = el("div", "sheetrow");
   if (S.calendar_connected) {
     const today = el("button", "secondary", "Today's calendar");
-    today.onclick = async () => { try { inboxEvents = (await api("calendar_agenda", { days: 1 })).events; renderWork(); } catch (e) { toast(e.message); } };
+    today.onclick = async () => { try { inboxEvents = (await api("calendar_agenda", { days: 1 })).events; render(); } catch (e) { toast(e.message); } };
     const off = el("button", "secondary", "Disconnect calendar");
     off.onclick = async () => { if (await askConfirm("Remove the calendar address from Windows Credential Manager?", "Remove")) { await act("calendar_disconnect", {}, "Calendar disconnected"); inboxEvents = null; } };
     row.append(today, off);
@@ -844,7 +845,7 @@ function inboxCard() {
   }
   if (S.mail_connected) {
     const unread = el("button", "secondary", "Unread mail");
-    unread.onclick = async () => { try { inboxMail = (await api("mail_unread", {})).mail; renderWork(); } catch (e) { toast(e.message); } };
+    unread.onclick = async () => { try { inboxMail = (await api("mail_unread", {})).mail; render(); } catch (e) { toast(e.message); } };
     const off = el("button", "secondary", "Disconnect mail");
     off.onclick = async () => { if (await askConfirm("Remove the mail sign-in from Windows Credential Manager?", "Remove")) { await act("mail_disconnect", {}, "Mail disconnected"); inboxMail = null; } };
     row.append(unread, off);
@@ -1573,6 +1574,8 @@ function suggestEl(kind) {
 // Everything Orbyn can start, as desktop icons: on your screen, with your
 // papers, and with your numbers (one tool for each YC Winter 2027 request).
 const JOBS = [
+  ["screen", "point", "Show me how", "Say what you want to do in any app; Orbyn points at each step", () => startAs("guide")],
+  ["screen", "play", "Do it for me", "You see every step first; only after you say yes does Orbyn click for you", () => startAs("do")],
   ["screen", "point", "What is this?", "Hover over a control; Orbyn reads what it is", () => openPoint()],
   ["screen", "book", "Follow a how-to", "Paste a help page or its steps; Orbyn shows you each one on screen", () => openHowTo()],
   ["screen", "film", "Follow a video", "Play a tutorial; Orbyn listens and turns it into steps", () => openVideo()],
@@ -1595,7 +1598,15 @@ function openToolsMenu() {
   const form = sheetForm("Tools", "Pick one. Each tool says what it needs before anything starts.");
   const close = el("button", "secondary", "Close"); close.onclick = closeSheet;
   const row = el("div", "sheetrow"); row.append(close);
-  form.append(shelf(), row); openSheet();
+  const find = el("input"); find.placeholder = "Find a tool"; find.setAttribute("aria-label", "Find a tool"); find.style.width = "100%";
+  const list = shelf();
+  find.oninput = () => {  // type to narrow: names and what they do
+    const q = find.value.trim().toLowerCase();
+    for (const b of list.querySelectorAll(".deskicon")) b.hidden = !!q && !(b.textContent + " " + b.title).toLowerCase().includes(q);
+    for (const d of list.querySelectorAll("details")) d.open = !!q || d.open;
+    for (const g of list.querySelectorAll(".shelfgroup")) { const grid = g.nextElementSibling; g.hidden = !!grid && ![...grid.children].some((b) => !b.hidden); }
+  };
+  form.append(find, list, row); openSheet(); find.focus();
 }
 async function openLinkAsk() {
   const url = await askText("Web address of a page or an online PDF (starts with https://)", "", "Read page");
@@ -1625,6 +1636,12 @@ function shelf() {
 
 // The home screen's three ways in: what Orbyn is for, before every tool it has.
 let startMode = "";
+// Show me how / Do it for me: the next message becomes the goal of a plan.
+function startAs(mode) {
+  startMode = mode; setTab("chat");
+  $("input").placeholder = mode === "do" ? "What should Orbyn do? You approve the plan first" : "What do you want to do? e.g. add a fade to every slide";
+  $("input").focus();
+}
 function starts() {
   const box = el("div", "starts");
   const item = (kind, icon, title, about, run) => {
@@ -1633,9 +1650,8 @@ function starts() {
     const words = el("div"); words.append(el("b", "", title), el("small", "", about));
     b.append(tile, words); b.onclick = run; box.append(b);
   };
-  const ask = (mode, hint) => () => { startMode = mode; $("input").placeholder = hint; $("input").focus(); };
-  item("screen", "point", "Show me how", "Say what you want to do in any app; Orbyn points at each step", ask("guide", "What do you want to do? e.g. add a fade to every slide"));
-  item("screen", "play", "Do it for me", "You see every step first; only after you say yes does Orbyn click for you. Esc stops it", ask("do", "What should Orbyn do? You approve the plan first"));
+  item("screen", "point", "Show me how", "Say what you want to do in any app; Orbyn points at each step", () => startAs("guide"));
+  item("screen", "play", "Do it for me", "You see every step first; only after you say yes does Orbyn click for you. Esc stops it", () => startAs("do"));
   item("paper", "eye", "What is this?", "Point at anything on screen and Orbyn says what it is", () => openPoint());
   return box;
 }
@@ -2125,6 +2141,8 @@ function renderBrain() {
   renderToolList();
   const ratedCard = el("div", "mem"); const ratedMeta = el("div", "meta"); ratedMeta.append(el("span", "kind", "guided steps you rated"));
   ratedCard.append(ratedMeta); ratedCard.style.marginTop = "8px"; box.append(ratedCard);
+  section("Connections", "calendar, mail and GitHub, read-only");
+  box.append(inboxCard(), githubCard());
   section("Working with others", "sharing, off unless you turn it on");
   const teamCard = el("div", "mem"); const teamMeta = el("div", "meta"); teamMeta.append(el("span", "kind", "work with teammates"));
   const teamSw = el("button", "switch"); teamSw.setAttribute("role", "switch"); teamSw.setAttribute("aria-checked", String(!!S.teamwork)); teamSw.setAttribute("aria-label", "Work with teammates");
@@ -2360,7 +2378,10 @@ function accountsCard() {
   card.append(el("div", "", "Orbyn runs on your own account: sign in with ChatGPT, or paste an API key. Your plan or credit pays; keys stay in Windows Credential Manager on this computer."));
   const body = el("div"); card.append(body);
   api("accounts").then((a) => {
-    const row = (label, right) => { const r = el("div", "sheetrow"); r.append(el("span", "", label), right); right.style.marginLeft = "auto"; body.append(r); };
+    // Connected accounts show; adding a key folds away (five empty rows read as homework).
+    const connected = a.chatgpt || Object.values(a.keys).some(Boolean);
+    const more = el("details", "setupfold"); more.append(el("summary", "", connected ? "Add another account" : "Or use an API key"));
+    const row = (label, right, to = body) => { const r = el("div", "sheetrow"); r.append(el("span", "", label), right); right.style.marginLeft = "auto"; to.append(r); };
     const gpt = el("button", a.chatgpt ? "secondary" : "pill go", a.chatgpt ? "Sign out" : "Sign in with ChatGPT");
     gpt.onclick = () => act(a.chatgpt ? "chatgpt_sign_out" : "chatgpt_sign_in", {}, a.chatgpt ? "Signed out" : "Signed in").then(() => renderBrain());
     row("ChatGPT" + (a.chatgpt ? " (signed in)" : ""), gpt);
@@ -2374,11 +2395,12 @@ function accountsCard() {
         const inp = el("input"); inp.type = "password"; inp.placeholder = "paste key"; inp.autocomplete = "off"; inp.style.minWidth = "0"; inp.setAttribute("aria-label", label);
         const save = el("button", "secondary", "Save");
         save.onclick = () => inp.value.trim() && act("key_set", { name, key: inp.value.trim() }, "Key saved").then(() => renderBrain());
-        wrap.append(inp, save); row(label, wrap);
+        wrap.append(inp, save); row(label, wrap, more);
       }
     }
-    body.append(el("div", "note", "Anthropic does not let other apps use a Claude Free/Pro/Max login, so Claude works here with an API key."));
-    body.append(el("div", "note", "No account? Install Ollama (ollama.com) and run: ollama pull qwen3:4b-instruct. Orbyn then answers on this computer, with nothing sent anywhere."));
+    more.append(el("div", "note", "Anthropic does not let other apps use a Claude Free/Pro/Max login, so Claude works here with an API key."));
+    body.append(more);
+    if (!connected) body.append(el("div", "note", "No account? Install Ollama (ollama.com) and run: ollama pull qwen3:4b-instruct. Orbyn then answers on this computer, with nothing sent anywhere."));
   }).catch(() => body.append(el("div", "note", "Accounts unavailable.")));
   return card;
 }

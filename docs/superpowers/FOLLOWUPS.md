@@ -3214,11 +3214,10 @@ from 1053b54. Still open:
 ## From the simulated-user reviews (13 Dec 2026, D200/D201)
 
 - Research cited blogs ("unknown" sources) for a government-fees question while the chat answer had named official sites: prefer official sources for official questions.
-- A drafted letter added a fact the person never gave: keep letters to what was said.
-- Activity as one feed (running item, plans, research, routine runs, newest first); move connections to Settings › Connections.
-- Settings sections: Account and model / Memory / Privacy / Connections / Advanced; header says "Orbyn", not the workspace slug, and its subtitle not the last message.
-- Tools: put Show me how and Do it for me in it, and a type-to-filter field.
-- A bare "yes" with no offer goes to the model; answer locally "Yes to what?".
+- A drafted letter added a fact the person never gave: the chat prompt now asks for a [placeholder] instead (14 Dec); not yet measured on real replies.
+- Activity as one feed (running item, plans, research, routine runs, newest first). Connections moved to Settings › Setup › Connections (14 Dec).
+- Settings sections as Account and model / Memory / Privacy / Connections / Advanced tabs (today: Memory, Setup with folds). Header now says Orbyn (14 Dec).
+- Not done on purpose: answering a bare "yes" locally with "Yes to what?" -- it may answer the model's own question, which only the model can follow.
 - Try again re-sends the question, so it shows twice in the thread.
-- Case kinds are for organisations (permits, supplier orders); consider kinds for a person (a form, a letter, a claim).
+- Case kinds are for organisations, and every case letter speaks as the organisation ("Before we can go on"); a kind for a person needs its own letter voice first.
 - test_harness_browser::test_drive_clicks_toward_a_goal_then_stops_on_done failed once in the full desktop lane and passed twice alone: flaky under load.
