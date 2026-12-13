@@ -89,7 +89,7 @@ ACTIVITY_LABELS = frozenset(
         "Deep research",
         "Running a crew",
         "Asking file",
-        "Exploring",
+        "Suggesting ways",
         "Planning",
         "Designing the agent",
         "Saving the agent",
@@ -1772,6 +1772,7 @@ class App:
             if offered and about and _plain_yes(text):
                 # Orbyn asked "Want me to ...?" in chat; a plain yes starts
                 # that job for the message it was asked on, once.
+                ws._say("user", text)  # the yes shows, so the job has a cause
                 if offered == "research":
                     answer = self.run("Researching", lambda: ws.research(about))
                     return {"answer": answer, "did": "research"}
@@ -1779,6 +1780,12 @@ class App:
                     self.handle(offered, {})
                     return {"did": offered}
             reply = self.run("Thinking", lambda: ws.discuss(text, cancelled=self.stop.is_set))
+            if reply.rstrip().endswith("?") or (
+                ws.suggestion == "research" and "http" in reply
+            ):
+                # The reply asks its own question (two would make "yes"
+                # ambiguous), or already gives web sources.
+                ws.suggestion = ""
             if ws.suggestion:
                 self.offer_about = text
             self.speak(reply)
@@ -2004,7 +2011,7 @@ class App:
         if action == "evidence":
             return {"text": ws.evidence(_whole(body.get("n")))}
         if action == "ideate":
-            if not self.run("Exploring", ws.ideate):
+            if not self.run("Suggesting ways", ws.ideate):
                 raise ValueError("No ideas: the model is not available.")
             return {}
         if action == "plan":

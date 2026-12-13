@@ -366,7 +366,7 @@ details.morejobs > summary { cursor: pointer; font-size: 13px; color: var(--dim)
 .sheet::backdrop, .ask::backdrop { background: rgba(0,0,0,.28); }
 .ask { border-radius: 16px; border-color: var(--silver-edge); box-shadow: 0 18px 50px rgba(0,0,0,.35); }
 
-.fileask input:not([type="file"]), .fileask select, .sheet > select { border: 1px solid var(--silver-edge); border-radius: 10px; background: var(--bg); color: var(--text); padding: 8px 10px; font: inherit; }
+.fileask input:not([type="file"]), .fileask select, .sheet > select, .noteadd input { border: 1px solid var(--silver-edge); border-radius: 10px; background: var(--bg); color: var(--text); padding: 8px 10px; font: inherit; }
 input[type="file"] { font: inherit; color: var(--dim); }
 input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; padding: 5px 14px; border-radius: 999px; border: 1px solid var(--silver-edge); background: var(--silver); color: var(--text); cursor: pointer; }
 
@@ -404,7 +404,7 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
 
 @media (min-width: 760px) {
   header, main, footer { width: min(100%, 760px); margin-inline: auto; }
-  nav { width: min(calc(100% - 32px), 728px); margin-inline: auto; }
+  nav, #live { width: min(calc(100% - 32px), 728px); margin-inline: auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
@@ -446,7 +446,6 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
     <textarea id="input" rows="1" placeholder="Message Orbyn…" aria-label="Message"></textarea>
     <div class="tools">
       <button class="tool" id="toolsBtn" title="Everything Orbyn can do, in one list" aria-haspopup="dialog"></button>
-      <button class="tool" id="pointBtn" title="What is this? Point at something on screen"></button>
       <button class="tool" id="voiceBtn" title="Say it instead of typing"></button>
       <button class="tool" id="researchBtn" aria-pressed="false" title="Answer from cited web sources"></button>
       <button class="send" id="sendBtn" aria-label="Send"></button>
@@ -570,7 +569,7 @@ function render(busyChanged) {
   // research still running; a plain chat reply adds nothing.
   $("workCount").textContent = ((S.plan ? 1 : 0) + S.jobs.filter((j) => j.state === "running").length) || "";
   renderLive();
-  ["toolsBtn", "pointBtn", "voiceBtn", "researchBtn", "sendBtn"].forEach((id) => ($(id).disabled = !!S.busy));
+  ["toolsBtn", "voiceBtn", "researchBtn", "sendBtn"].forEach((id) => ($(id).disabled = !!S.busy));
   $("input").disabled = !!S.busy && S.busy !== "Listening";
   if (tab === "chat") renderChat(busyChanged);
   else if (tab === "brain") { if (!typingIn("tab-brain")) renderBrain(); }
@@ -649,7 +648,10 @@ function renderWork() {
   const focusedCardControl = root.contains(document.activeElement) ? document.activeElement.dataset.workFocus : null;
   root.replaceChildren();
   const plan = el("div"); plan.id = "tab-plan"; root.append(plan); renderPlan();
-  root.append(todayCard());
+  // Today shows only when there is something on it (cases due, events,
+  // mail, finished research); connecting is under Routines below.
+  if (!todayData) loadToday();
+  else if (todayData.cases?.length || todayData.events.length || todayData.mail.length || todayData.finished.length) root.append(todayCard());
   if ((S.runs || []).length) root.append(runsCard());
   // Nothing to show yet: Chat already says where to start, so no card here.
   const stage = workStage(); if (!stage.dataset.empty) root.append(stage);
@@ -1077,7 +1079,7 @@ function openCheck() {
     finally { go.disabled = false; go.textContent = "Check"; stop.hidden = true; poll(true); }
   };
   row.append(close, stop, go);
-  form.append(label, rules, team, out, row); openSheet(); rules.focus();
+  form.append(label, rules, ...(S.company_brain_available ? [team] : []), out, row); openSheet(); rules.focus();
 }
 
 // A report's headings, tables and bold, built as text only (never as HTML).
@@ -1526,7 +1528,7 @@ function renderChat(scrollDown) {
   if (!S.turns.length && !pending) { for (const g of (S.agent_goals || [])) thread.append(agentGoalEl(g)); thread.append(emptyState()); return; }
   for (const t of S.turns) thread.append(turnEl(t));
   const last = S.turns[S.turns.length - 1];
-  if (S.answered_by && last && last.speaker === "assistant" && !pending) {
+  if (S.answered_by && last && last.speaker === "assistant" && !pending && !last.text.startsWith("(no reply:")) {
     thread.append(el("div", "note answered", "answered by " + S.answered_by));
   }
   // The server records the message as soon as it starts; show it once.
@@ -1559,10 +1561,10 @@ function agentGoalEl(g) {
 // Orbyn's offer for the last message, asked in words: typing "yes" (or
 // pressing Yes) starts it; anything else is a normal message. Never automatic.
 function suggestEl(kind) {
-  const ask = { research: "Want me to look this up on the web, with sources?", ideate: "Want me to suggest a few ways to go about this?", plan: "Want me to write the steps out as a plan?" }[kind];
+  const ask = { research: "Want me to look this up on the web, with sources?", ideate: "Want me to suggest a few ways to go about this?", plan: "Want me to make these into steps I can show you on screen, one at a time? Nothing is clicked." }[kind];
   const m = el("div", "msg assistant offer"); m.append(el("div", "orb mini"));
   const body = el("div", "body"); body.append(el("div", "", ask));
-  const yes = el("button", "chip"); yes.textContent = "Yes";
+  const yes = el("button", "pill go"); yes.textContent = "Yes";
   yes.onclick = () => { $("input").value = "yes"; send(); };
   body.append(yes, el("span", "note", " or just type yes")); m.append(body);
   return m;
@@ -1670,6 +1672,10 @@ function emptyState() {
   return e;
 }
 
+// A reply's Markdown links and bullets, as plain readable text (never HTML).
+function plainReply(text) {
+  return text.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, "$1 ($2)").replace(/^(\s*)[*-] /gm, "$1\u2022 ");
+}
 function turnEl(t) {
   const text = t.text;
   if (t.speaker === "user" && text.startsWith(S.point_prefix)) {
@@ -1690,13 +1696,19 @@ function turnEl(t) {
   } else {
     m.append(el("div", "orb mini"));
     const body = el("div", "body");
-    if (text.includes("\nSources:") || text.startsWith("No answer:")) body.append(researchEl(text)); else text.split("**").forEach((bit, i) => body.append(i % 2 ? el("b", "", bit) : document.createTextNode(bit)));  // bold, as text only
+    if (text.includes("\nSources:") || text.startsWith("No answer:")) body.append(researchEl(text)); else if (text.startsWith("(no reply:")) body.append(el("b", "", "Orbyn couldn't get an answer from your model."), el("div", "note", text.slice(1, -1)));
+    else plainReply(text).split("**").forEach((bit, i) => body.append(i % 2 ? el("b", "", bit) : document.createTextNode(bit)));  // bold, as text only
     m.append(body);
+    if (!text.startsWith("(no reply:") && t === S.turns[S.turns.length - 1]) {
+      const copy = el("button", "chip", "Copy"); copy.title = "Copy this reply";
+      copy.onclick = () => navigator.clipboard.writeText(plainReply(text).replaceAll("**", "")).then(() => toast("Copied", true), () => toast("Could not copy"));
+      const row = el("div", "sheetrow"); row.append(copy); body.append(row);
+    }
     if (text.startsWith("(no reply:") && t === S.turns[S.turns.length - 1]) {
       // A failed reply is never a dead end: try again, or open Setup.
-      const again = el("button", "chip", "Try again");
+      const again = el("button", "pill go", "Try again");
       again.onclick = () => { const u = [...S.turns].reverse().find((x) => x.speaker === "user"); if (u) { $("input").value = u.text; send(); } };
-      const fix = el("button", "chip", "Open Setup");
+      const fix = el("button", "secondary", "Open Setup");
       fix.onclick = () => { brainView = "setup"; setTab("brain"); };
       const row = el("div", "sheetrow"); row.append(again, fix); body.append(row);
     }
@@ -1741,9 +1753,9 @@ function renderPlan() {
   const regen = el("button", "secondary", S.plan ? "Redraft" : "Draft from chat");
   regen.disabled = !!S.busy || !S.goal;
   regen.onclick = () => act("plan", {}, "Plan drafted");
-  const explore = el("button", "secondary", S.ideas.length ? "New approaches" : "Explore approaches");
+  const explore = el("button", "secondary", S.ideas.length ? "Suggest other ways" : "Suggest a few ways");
   explore.disabled = !!S.busy || !S.goal;
-  explore.onclick = () => act("ideate", {}, "Approaches ready");
+  explore.onclick = () => act("ideate", {}, "Ways ready");
   head.append(h);
   if (S.plan) {
     const keep = el("button", "secondary", "Save to use again"); keep.disabled = !!S.busy;
@@ -1766,20 +1778,17 @@ function renderPlan() {
   if (!S.plan) {
     const b = el("div", "planempty");
     b.append(iconEl("plan"), el("h2", "", S.goal ? "Turn your goal into steps" : "Start with a goal"),
-      el("p", "", S.goal ? "Draft a plan from your conversation, then review and edit every step before using it." : "Tell Orbyn what you want to do. A plan will appear here when you ask for one."));
+      el("p", "", S.goal ? "Draft a plan from your conversation, then review and edit every step before using it." : "Ask in Chat. When Orbyn offers to make steps, say yes, and the plan appears here."));
     const row = el("div", "sheetrow");
-    const primary = el("button", "pill go", S.goal ? "Make a plan from our chat" : "Describe a goal");
+    const primary = el("button", "pill go", S.goal ? "Make a plan from our chat" : "Go to Chat");
     primary.disabled = !!S.busy;
     primary.onclick = S.goal ? () => act("plan", {}, "Plan drafted") : () => { setTab("chat"); $("input").placeholder = "Say what you want to get done, for example: add page numbers in Word"; $("input").focus(); };
     row.append(primary);
-    if (S.goal) { const ideas = el("button", "secondary", "Explore approaches"); ideas.disabled = !!S.busy; ideas.onclick = explore.onclick; row.append(ideas); }
+    if (S.goal) { const ideas = el("button", "secondary", "Suggest a few ways"); ideas.disabled = !!S.busy; ideas.onclick = explore.onclick; row.append(ideas); }
     const file = el("input"); file.type = "file"; file.accept = ".json"; file.hidden = true;
     file.onchange = async () => { const f = file.files[0]; if (f) act("handoff_import", { data: await f.text() }, "Handoff opened"); };
     const open = el("button", "secondary", "Open a teammate's handoff"); open.disabled = !!S.busy; open.onclick = () => file.click();
-    const watchBtn = el("button", "secondary", "Watch me do it"); watchBtn.disabled = !!S.busy; watchBtn.onclick = openWatch;
-    const howto = el("button", "secondary", "Follow a how-to"); howto.disabled = !!S.busy; howto.onclick = openHowTo;
-    const video = el("button", "secondary", "Follow a video"); video.disabled = !!S.busy; video.onclick = openVideo;
-    row.append(howto, video, watchBtn); if (S.teamwork) row.append(open); b.append(row, file); root.append(b); root.append(skillsCard()); return;
+    if (S.teamwork) row.append(open); b.append(row, file); root.append(b); if ((S.skills || []).length) root.append(skillsCard()); return;
   }
   const ol = el("ol", "steps");
   S.plan.steps.forEach((text, i) => {
@@ -1799,7 +1808,7 @@ function renderPlan() {
   });
   root.append(ol);
   if (S.skill_repair) root.append(repairCard());
-  root.append(skillsCard());
+  if ((S.skills || []).length) root.append(skillsCard());
   if (S.plan_memories.length) root.append(el("div", "note", "Made with what Orbyn remembers: " + S.plan_memories.join(" · ")));
   const row = el("div", "addrow"); const inp = el("input"); inp.placeholder = "Add a step…"; inp.maxLength = 300;
   const add = el("button", "secondary", "Add"); add.onclick = () => inp.value.trim() && act("plan_edit", { verb: "add", args: [inp.value] });
@@ -1842,7 +1851,7 @@ function renderBrain() {
   theme.title = "Switch light/dark"; theme.setAttribute("aria-label", "Switch theme"); theme.onclick = switchTheme;
   head.append(theme); root.replaceChildren(head);
   const nav = el("div", "brainviews"); nav.setAttribute("role", "group"); nav.setAttribute("aria-label", "Settings sections");
-  for (const [name, label] of [["personal", "Memory"], ["setup", "Setup"], ["company", "Company"]]) {
+  for (const [name, label] of [["personal", "Memory"], ["setup", "Setup"], ...(S.company_brain_available ? [["company", "Company"]] : [])]) {
     const button = el("button", "", label); button.dataset.brainView = name;
     button.setAttribute("aria-pressed", String(brainView === name));
     button.onclick = () => { brainView = name; renderBrain(); $("main").scrollTop = 0; };
@@ -1863,7 +1872,7 @@ function renderBrain() {
     sw.onclick = () => act("brain", { verb: S.paused ? "resume" : "pause" });
     head.append(sw); root.append(head);
     // The person's own note, kept like something said in chat.
-    const addRow = el("div", "sheetrow"); const note = el("input"); note.maxLength = 300;
+    const addRow = el("div", "sheetrow noteadd"); const note = el("input"); note.maxLength = 300;
     note.placeholder = "Something Orbyn should know, for example: I like short steps"; note.setAttribute("aria-label", "Add something Orbyn should know"); note.style.flex = "1";
     const addB = el("button", "secondary", "Add");
     const add = async () => { if (!note.value.trim()) return; const r = await act("brain", { verb: "add", text: note.value.trim() }); if (r) { toast(r.text === "kept" ? "Kept" : r.text[0].toUpperCase() + r.text.slice(1), r.text === "kept"); note.value = ""; renderBrain(); } };
@@ -2597,7 +2606,6 @@ async function send() {
 $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !imeEnter(e) && !(S && S.busy)) { e.preventDefault(); send(); } });
 $("sendBtn").onclick = send;
 $("researchBtn").onclick = () => setResearch(!researchMode);
-$("pointBtn").onclick = openPoint;
 $("toolsBtn").onclick = openToolsMenu;
 $("voiceBtn").onclick = async () => {
   const r = await act("voice", {});
@@ -2632,6 +2640,7 @@ function setTab(name) {
   });
   for (const t of ["chat", "cases", "brain", "work"]) $("tab-" + t).hidden = t !== name;
   $("settingsBtn").setAttribute("aria-pressed", String(name === "brain"));
+  document.querySelector("footer").hidden = name === "brain";  // Settings is not a place to chat
   if (S) render(name === "chat");
   if (toPlan && $("tab-plan")) { $("main").scrollTop = 0; $("tab-plan").scrollIntoView({ block: "start" }); }
 }
@@ -2671,7 +2680,6 @@ function switchTheme() {
 }
 
 $("toolsBtn").innerHTML = ICON.plus + "Tools";
-$("pointBtn").innerHTML = ICON.point + "What is this?";
 $("voiceBtn").innerHTML = ICON.mic + "Voice";
 $("researchBtn").innerHTML = ICON.globe + "Research";
 $("sendBtn").innerHTML = ICON.send;

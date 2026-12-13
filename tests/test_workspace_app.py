@@ -1320,7 +1320,7 @@ def test_chat_plan_and_brain_views_keep_a_clear_next_action(served):
                 "heading", name="What are we doing?"
             ).wait_for()
             page.get_by_role("tab", name="Activity").click()  # the plan is the top of Activity
-            page.get_by_role("button", name="Describe a goal").click()
+            page.get_by_role("button", name="Go to Chat").click()
             assert (
                 page.get_by_role("tab", name="Chat").get_attribute("aria-selected")
                 == "true"
@@ -1337,11 +1337,9 @@ def test_chat_plan_and_brain_views_keep_a_clear_next_action(served):
                 )
                 == "true"
             )
-            sections.get_by_role("button", name="Company").click()
-            page.get_by_text(
-                "Shared work knowledge is for teams, and is off."
-            ).wait_for()
-            assert page.evaluate("document.activeElement.textContent") == "Company"
+            # No Company Brain here: its section is not shown at all.
+            assert sections.get_by_role("button", name="Company").count() == 0
+            assert page.locator("footer").is_hidden()  # no message box on Settings
             sections.get_by_role("button", name="Setup").click()
             page.get_by_text("Privacy", exact=True).click()  # each group is folded
             page.get_by_text("see a picture of the windows you guide", exact=False).wait_for()
@@ -3226,3 +3224,33 @@ def test_a_note_the_person_adds_is_kept_and_a_secret_is_refused(served):
     assert not any("hunter2" in m["text"] for m in app.state()["memories"])
     for bad in ("", "   ", 5, None):
         assert call(port, "/api/brain", {"verb": "add", "text": bad})[0] == 400
+
+
+def test_no_offer_when_the_reply_already_asks_or_already_cites(served):
+    """Round 2 (first-timer): two questions under one reply made "yes"
+    ambiguous, and a research offer under an answer that already gave web
+    sources read as nonsense. Either way no offer is made."""
+
+    app, _port = served
+
+    def reply_with(text):
+        def discuss(message, **_kw):
+            app.ws.suggestion = "research"
+            return text
+        app.ws.discuss = discuss
+
+    reply_with("Here are the steps. Would you like me to explain step 2?")
+    app.handle("say", {"text": "how do I file"})
+    assert app.state()["suggest"] == ""
+    reply_with("See https://www.irs.gov/forms for the form.")
+    app.handle("say", {"text": "which form"})
+    assert app.state()["suggest"] == ""
+    reply_with("The fee depends on your state.")
+    app.handle("say", {"text": "what is the fee"})
+    assert app.state()["suggest"] == "research"
+    # The person's "yes" shows in the chat before the job it starts.
+    said = []
+    app.ws._say = lambda role, text: said.append((role, text))
+    app.ws.research = lambda q, **_kw: "answer"
+    app.handle("say", {"text": "yes"})
+    assert said == [("user", "yes")]

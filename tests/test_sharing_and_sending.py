@@ -767,7 +767,7 @@ def test_the_page_shows_teammate_controls_only_when_on(made, monkeypatch, on):  
             page.get_by_role("button", name="All cases").wait_for()
             assert page.get_by_role("button", name="Share").count() == on
             page.get_by_role("tab", name="Activity").click()
-            page.get_by_role("button", name="Follow a how-to").wait_for()
+            page.get_by_role("button", name="Go to Chat").wait_for()
             assert page.get_by_role("button", name="Open a teammate's handoff").count() == on
             edge.close()
     finally:
