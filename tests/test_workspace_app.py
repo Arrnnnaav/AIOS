@@ -1319,7 +1319,7 @@ def test_chat_plan_and_brain_views_keep_a_clear_next_action(served):
             page.get_by_role(
                 "heading", name="What are we doing?"
             ).wait_for()
-            page.get_by_role("tab", name="Plan").click()
+            page.get_by_role("tab", name="Activity").click()  # the plan is the top of Activity
             page.get_by_role("button", name="Describe a goal").click()
             assert (
                 page.get_by_role("tab", name="Chat").get_attribute("aria-selected")
@@ -3041,7 +3041,7 @@ def test_stopping_a_check_of_many_files_sends_no_more(served, tmp_path, monkeypa
         try:
             page = edge.new_page(viewport={"width": 640, "height": 860})
             page.goto(f"http://127.0.0.1:{port}/?t=secret-token")
-            page.locator("#nav-work").click()  # the tools live on Work, not the home screen
+            page.get_by_role("button", name="Tools").click()  # every tool is in the Tools menu
             page.get_by_role("button", name="Check a document").first.click()
             page.locator("#sheet input[type=file]").set_input_files(files)
             page.locator("#sheet textarea").fill("It is signed")
@@ -3064,7 +3064,7 @@ def test_stopping_a_check_of_many_files_sends_no_more(served, tmp_path, monkeypa
 
 
 @pytest.mark.interactive
-@pytest.mark.parametrize("screen", ["Check a document", "Compare papers", "Ask a file"])
+@pytest.mark.parametrize("screen", ["Check a document", "Compare documents", "Ask a file"])
 @pytest.mark.parametrize("how", ["Escape", "Close"])
 def test_nothing_is_sent_when_stopped_while_a_file_is_read(served, tmp_path, monkeypatch, screen, how):
     """Review 11 Dec: Stop during a PDF's reading was lost, and it was sent."""
@@ -3093,13 +3093,13 @@ def test_nothing_is_sent_when_stopped_while_a_file_is_read(served, tmp_path, mon
         try:
             page = edge.new_page(viewport={"width": 640, "height": 860})
             page.goto(f"http://127.0.0.1:{port}/?t=secret-token")
-            page.locator("#nav-work").click()  # the tools live on Work, not the home screen
+            page.get_by_role("button", name="Tools").click()  # every tool is in the Tools menu
             page.get_by_role("button", name=screen).first.click()
             page.locator("#sheet input[type=file]").wait_for()
             page.locator("#sheet input[type=file]").set_input_files(files if screen != "Ask a file" else files[0])
-            if screen != "Compare papers":
+            if screen != "Compare documents":
                 page.locator("#sheet textarea").fill("It is signed")
-            start = {"Check a document": "Check", "Compare papers": "Work it out", "Ask a file": "Ask file"}[screen]
+            start = {"Check a document": "Check", "Compare documents": "Work it out", "Ask a file": "Ask file"}[screen]
             page.locator("#sheet").get_by_role("button", name=start, exact=True).click()
             deadline = time.monotonic() + 8
             while not reading.is_set() and time.monotonic() < deadline:

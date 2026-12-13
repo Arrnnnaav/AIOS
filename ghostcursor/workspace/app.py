@@ -2533,14 +2533,14 @@ class App:
             except Exception as exc:  # noqa: BLE001 - shown on the card
                 out["notes"].append(f"Calendar: {exc}")
         else:
-            out["notes"].append("Calendar not connected (Work › Routines, agents and connections).")
+            out["notes"].append("Calendar not connected (Activity › Routines, agents and connections).")
         if connectors.mail_connected():
             try:
                 out["mail"] = connectors.unread(limit=5)
             except Exception as exc:  # noqa: BLE001 - shown on the card
                 out["notes"].append(f"Mail: {exc}")
         else:
-            out["notes"].append("Mail not connected (Work › Routines, agents and connections).")
+            out["notes"].append("Mail not connected (Activity › Routines, agents and connections).")
         day_ago = self.clock() - 24 * 3600
         with self._job_lock:
             jobs = list(self.background_jobs)

@@ -306,7 +306,7 @@ h2, h3, h4, .topic { font-family: "Segoe UI Variable Display", "Segoe UI", syste
 /* header and tabs */
 header { padding: 14px 16px 8px; }
 nav { background: var(--silver); border: 1px solid var(--silver-edge); border-radius: 999px; padding: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
-nav button { border-radius: 999px; text-transform: lowercase; font-size: 14px; border: 1px solid transparent; color: var(--text); }
+nav button { border-radius: 999px; font-size: 14px; border: 1px solid transparent; color: var(--text); }
 nav button[aria-selected="true"] { background: var(--gloss-amber); border-color: var(--edge-amber); color: #2a1700; font-weight: 600; box-shadow: var(--shine); }
 nav button[aria-selected="true"] .count { color: #6b4300; }
 nav .count { color: var(--dim); }
@@ -319,7 +319,7 @@ nav .count { color: var(--dim); }
 .empty > p { margin: 0 auto 22px; font-size: 15px; }
 .welcome { text-align: left; border-radius: 16px; border-color: var(--silver-edge); }
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 6px 0; margin: 0 0 18px; }
-.deskicon { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 2px 8px; border-radius: 14px; font-size: 12.5px; line-height: 1.25; text-transform: lowercase; }
+.deskicon { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 2px 8px; border-radius: 14px; font-size: 12.5px; line-height: 1.25; }
 .deskicon:hover:not(:disabled) { background: var(--raise); }
 .deskicon span { width: 54px; height: 54px; border-radius: 15px; display: grid; place-items: center; color: #17181c; border: 1px solid; box-shadow: var(--shine); transition: transform .12s; }
 .deskicon:hover:not(:disabled) span { transform: translateY(-2px); }
@@ -390,7 +390,7 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
 .answers button[aria-pressed="true"] { background: var(--gloss-amber); color: #2a1700; font-weight: 600; }
 
 /* work */
-.workhead h3 { font-size: 22px; letter-spacing: -.03em; text-transform: lowercase; }
+.workhead h3 { font-size: 22px; letter-spacing: -.03em; }
 .workstage { background: var(--surface); color: var(--text); border: 1px solid var(--silver-edge); border-radius: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
 .workstage::before { content: none; }
 .workstagebar span { color: var(--dim); }
@@ -398,7 +398,7 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
 .workstagebar button:hover:not(:disabled) { background: var(--raise); }
 .workstagecard { background: var(--amber-soft); color: var(--text); }
 .workstagecard .eyebrow, .workstagecard p { color: var(--dim); }
-.workstagecard .eyebrow { text-transform: lowercase; }
+.workstagecard .eyebrow { }
 .workstagecard .stageaction, .workstagecard .stageaction:hover:not(:disabled) { background: var(--gloss-amber); border: 1px solid var(--edge-amber); color: #2a1700; }
 .kind, .tag { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
 
@@ -422,9 +422,8 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
 </header>
 <nav role="tablist">
   <button id="nav-chat" role="tab" data-tab="chat" aria-controls="tab-chat" aria-selected="true" tabindex="0">Chat</button>
-  <button id="nav-plan" role="tab" data-tab="plan" aria-controls="tab-plan" aria-selected="false" tabindex="-1">Plan<span class="count" id="planCount"></span></button>
+  <button id="nav-work" role="tab" data-tab="work" aria-controls="tab-work" aria-selected="false" tabindex="-1">Activity<span class="count" id="workCount"></span></button>
   <button id="nav-cases" role="tab" data-tab="cases" aria-controls="tab-cases" aria-selected="false" tabindex="-1">Cases<span class="count" id="casesCount"></span></button>
-  <button id="nav-work" role="tab" data-tab="work" aria-controls="tab-work" aria-selected="false" tabindex="-1">Work<span class="count" id="workCount"></span></button>
 </nav>
 <div id="live" role="status" aria-live="polite">
   <div class="row">
@@ -438,7 +437,6 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
 </div>
 <main id="main">
   <section id="tab-chat" role="tabpanel" aria-labelledby="nav-chat"><div id="thread"></div></section>
-  <section id="tab-plan" role="tabpanel" aria-labelledby="nav-plan" hidden></section>
   <section id="tab-brain" role="region" aria-label="Settings" hidden></section>
   <section id="tab-cases" role="tabpanel" aria-labelledby="nav-cases" hidden></section>
   <section id="tab-work" role="tabpanel" aria-labelledby="nav-work" hidden></section>
@@ -447,7 +445,8 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
   <div class="composer" id="composer">
     <textarea id="input" rows="1" placeholder="Message Orbyn…" aria-label="Message"></textarea>
     <div class="tools">
-      <button class="tool" id="pointBtn" title="Point at something on screen"></button>
+      <button class="tool" id="toolsBtn" title="Everything Orbyn can do, in one list" aria-haspopup="dialog"></button>
+      <button class="tool" id="pointBtn" title="What is this? Point at something on screen"></button>
       <button class="tool" id="voiceBtn" title="Say it instead of typing"></button>
       <button class="tool" id="researchBtn" aria-pressed="false" title="Answer from cited web sources"></button>
       <button class="send" id="sendBtn" aria-label="Send"></button>
@@ -567,17 +566,16 @@ function render(busyChanged) {
   document.body.classList.toggle("busy", !!S.busy);
   $("topic").textContent = S.topic.replace(/-/g, " ");
   $("goal").textContent = S.goal || "Tell Orbyn what you want to get done";
-  $("planCount").textContent = S.plan ? S.plan.steps.length : "";
-
-  $("workCount").textContent = S.activity.length || "";
+  // Activity's badge counts what is waiting for you: a plan to read and
+  // research still running; a plain chat reply adds nothing.
+  $("workCount").textContent = ((S.plan ? 1 : 0) + S.jobs.filter((j) => j.state === "running").length) || "";
   renderLive();
-  ["pointBtn", "voiceBtn", "researchBtn", "sendBtn"].forEach((id) => ($(id).disabled = !!S.busy));
+  ["toolsBtn", "pointBtn", "voiceBtn", "researchBtn", "sendBtn"].forEach((id) => ($(id).disabled = !!S.busy));
   $("input").disabled = !!S.busy && S.busy !== "Listening";
   if (tab === "chat") renderChat(busyChanged);
-  else if (tab === "plan") { if (!typingIn("tab-plan")) renderPlan(); }
   else if (tab === "brain") { if (!typingIn("tab-brain")) renderBrain(); }
   else if (tab === "cases") { if (!typingInCase()) renderCases(); }
-  else renderWork();
+  else if (!typingIn("tab-work")) renderWork();
 }
 
 // A poll must not rebuild a tab over what the person is typing: "Add a fact",
@@ -650,19 +648,7 @@ function renderWork() {
   const root = $("tab-work");
   const focusedCardControl = root.contains(document.activeElement) ? document.activeElement.dataset.workFocus : null;
   root.replaceChildren();
-  const head = el("div", "workhead");
-  head.append(el("h3", "", "Work"));
-  const linkAsk = el("button", "secondary", "Ask a link"); linkAsk.disabled = !!S.busy;
-  linkAsk.onclick = async () => {
-    const url = await askText("Paste a web address (https://) of a page or a PDF to read and ask about. Orbyn fetches the page itself; only the passages that match your question go to your model.");
-    if (!url) return;
-    linkAsk.disabled = true; linkAsk.textContent = "Reading\u2026";
-    const page = await act("read_link", { url: url.trim() });
-    linkAsk.disabled = false; linkAsk.textContent = "Ask a link";
-    if (page) openFileAsk(page);
-  };
-  head.append(linkAsk);
-  root.append(head, shelf());
+  const plan = el("div"); plan.id = "tab-plan"; root.append(plan); renderPlan();
   root.append(todayCard());
   if ((S.runs || []).length) root.append(runsCard());
   // Nothing to show yet: Chat already says where to start, so no card here.
@@ -674,28 +660,6 @@ function renderWork() {
   more.ontoggle = () => { workMoreOpen = more.open; };
   more.append(el("summary", "", "Routines, agents and connections"), routinesCard(), agentsCard(), githubCard(), inboxCard());
   root.append(more);
-  root.append(el("h3", "", "Recent work"));
-  if (!S.activity.length) {
-    root.append(el("p", "note", "Tasks started here appear below. Create a task or run a saved agent."));
-  } else {
-    const list = el("div", "worklist");
-    for (const item of S.activity) {
-      const card = el("div", "workcard" + (item.state === "running" ? " running" : ""));
-      card.append(el("b", "", item.label), el("span", "workstate", item.state));
-      if (item.state === "running" && S.busy) {
-        const stop = el("button", "", "Stop"); stop.onclick = () => api("stop").catch((e) => toast(e.message)); card.append(stop);
-      } else if (item.label === "Asking file") {
-        const again = el("button", "", "Ask another"); again.disabled = !!S.busy; again.onclick = openFileAsk; card.append(again);
-      } else if (item.state === "finished") {
-        const destination = ["Planning", "Editing plan", "Guiding", "Acting"].includes(item.label) ? "plan" : "chat";
-        const open = el("button", "", destination === "plan" ? "Go to Plan" : "Go to Chat");
-        open.onclick = () => setTab(destination); card.append(open);
-      }
-      list.append(card);
-    }
-    root.append(list);
-    root.append(el("p", "note", "The latest 20 states are saved locally. Interrupted work is not resumed after restart."));
-  }
   if (focusedCardControl) {
     const target = root.querySelector('[data-work-focus="' + focusedCardControl + '"]');
     (target && !target.disabled ? target : stage).focus({ preventScroll: true });
@@ -986,9 +950,6 @@ function workStage() {
   if (S.busy) card("IN PROGRESS", S.busy, "Orbyn is working in this session. Stop is available here and in the live bar.", "Stop work", () => api("stop").catch((e) => toast(e.message)));
   const latestJob = S.jobs.filter((job) => !job.archived && job.state === "finished" && job.answer).sort((a, b) => b.ended - a.ended)[0];
   if (latestJob) card("Research ready", latestJob.question, latestJob.answer.slice(0, 360), "Read result", () => openJobResult(latestJob));
-  const answer = [...S.turns].reverse().find((t) => t.speaker === "assistant" && !/^\[(teach|plan)\b/.test(t.text));
-  if (answer) card("LATEST ANSWER", "Continue where you left off", answer.text.slice(0, 480), "Open answer", () => setTab("chat"));
-  if (S.plan && S.plan.steps.length) card("CURRENT PLAN", "Plan revision " + S.plan.revision, S.plan.steps.slice(0, 2).join("\n") + (S.plan.steps.length > 2 ? "\n…and " + (S.plan.steps.length - 2) + " more steps" : ""), "Review plan", () => setTab("plan"));
   const empty = !cards.length;
   if (empty) card("START HERE", "What should Orbyn help with?", "Ask a question, make a plan, or point to a control on your screen.", "Start a task", () => { setTab("chat"); $("input").focus(); });
   workCardIndex = Math.min(workCardIndex, cards.length - 1);
@@ -1610,14 +1571,15 @@ function suggestEl(kind) {
 // Everything Orbyn can start, as desktop icons: on your screen, with your
 // papers, and with your numbers (one tool for each YC Winter 2027 request).
 const JOBS = [
-  ["screen", "point", "Point at it", "Hover over a control; Orbyn reads what it is", () => openPoint()],
+  ["screen", "point", "What is this?", "Hover over a control; Orbyn reads what it is", () => openPoint()],
   ["screen", "book", "Follow a how-to", "Paste a help page or its steps; Orbyn shows you each one on screen", () => openHowTo()],
   ["screen", "film", "Follow a video", "Play a tutorial; Orbyn listens and turns it into steps", () => openVideo()],
   ["screen", "eye", "Watch me do it", "Do a task once; Orbyn remembers the clicks", () => openWatch()],
   ["paper", "globe", "Research", "A cited answer from web sources", () => { setTab("chat"); setResearch(true); $("input").focus(); }],
   ["paper", "file", "Ask a file", "Ask about a PDF, Word or text file", () => openFileAsk()],
+  ["paper", "find", "Ask a web page", "Ask about a web page or an online PDF", () => openLinkAsk()],
   ["paper", "tick", "Check a document", "Forms, permits and claims against your rules, with the words that prove it", () => openCheck()],
-  ["paper", "pair", "Compare papers", "Do the papers in one application agree?", () => openTools("compare")],
+  ["paper", "pair", "Compare documents", "Do the papers in one application agree?", () => openTools("compare")],
   ["paper", "pen", "Rewrite", "A draft in your own voice", () => openRewrite()],
   ["sums", "coins", "Monthly income", "What pay stubs come to in a month, and whether that is under a limit", () => openTools("income")],
   ["sums", "robot", "US-made parts", "How much of a parts list is US-made", () => openTools("us_content")],
@@ -1626,6 +1588,19 @@ const JOBS = [
   ["sums", "rocket", "Mission cost", "The launch price where a mission starts to pay", () => openTools("launch")],
   ["sums", "sort", "Sort by example", "Teach Orbyn to sort things the way you do, on this computer", () => openTools("decide")],
 ];
+// Every tool in one list, from the Tools button in the message box.
+function openToolsMenu() {
+  const form = sheetForm("Tools", "Pick one. Each tool says what it needs before anything starts.");
+  const close = el("button", "secondary", "Close"); close.onclick = closeSheet;
+  const row = el("div", "sheetrow"); row.append(close);
+  form.append(shelf(), row); openSheet();
+}
+async function openLinkAsk() {
+  const url = await askText("Web address (starts with https://)");
+  if (!url) return;
+  const page = await act("read_link", { url: url.trim() });
+  if (page) openFileAsk(page);
+}
 function shelf() {
   // Grouped, with the specialist number tools folded away: a new person sees
   // what Orbyn is for first, not every tool it has.
@@ -1634,13 +1609,13 @@ function shelf() {
     const g = el("div", "shelf");
     for (const [k, icon, title, about, run] of JOBS) {
       if (k !== kind) continue;
-      const b = el("button", "deskicon"); b.title = about; b.dataset.workFocus = "job-icon-" + title; b.disabled = !!S.busy;
+      const b = el("button", "deskicon"); b.title = about; b.disabled = !!S.busy;
       const tile = el("span", k); tile.setAttribute("aria-hidden", "true"); tile.append(iconEl(icon));
-      b.append(tile, document.createTextNode(title)); b.onclick = run; g.append(b);
+      b.append(tile, document.createTextNode(title)); b.onclick = () => { closeSheet(); run(); }; g.append(b);
     }
     return g;
   };
-  wrap.append(el("div", "shelfgroup", "On your screen"), grid("screen"), el("div", "shelfgroup", "With your papers"), grid("paper"));
+  wrap.append(el("div", "shelfgroup", "On your screen"), grid("screen"), el("div", "shelfgroup", "With your files and the web"), grid("paper"));
   const more = el("details", "morejobs"); more.append(el("summary", "", "More tools for business numbers"), grid("sums"));
   wrap.append(more);
   return wrap;
@@ -1692,8 +1667,6 @@ function emptyState() {
     row.append(setup, dismiss); card.append(row); e.append(card);
   }
   e.append(starts());
-  const more = el("button", "moretools", "More tools: research, files, documents, rewrite\u2026"); more.onclick = () => setTab("work");
-  e.append(more);
   return e;
 }
 
@@ -1773,8 +1746,8 @@ function renderPlan() {
   explore.onclick = () => act("ideate", {}, "Approaches ready");
   head.append(h);
   if (S.plan) {
-    const keep = el("button", "secondary", "Save as skill"); keep.disabled = !!S.busy;
-    keep.onclick = async () => { const name = await askText("Name this skill (for example: Weekly report export)"); if (name && name.trim()) act("skill_save", { name: name.trim() }, "Saved as a skill"); };
+    const keep = el("button", "secondary", "Save to use again"); keep.disabled = !!S.busy;
+    keep.onclick = async () => { const name = await askText("Name this plan (for example: Weekly report export)"); if (name && name.trim()) act("skill_save", { name: name.trim() }, "Saved: find it under Saved plans"); };
     head.append(explore, regen, keep);
   }
   root.append(head);
@@ -2421,7 +2394,7 @@ function resetSheet() {
   $("sheet").replaceChildren(); $("sheet").removeAttribute("aria-labelledby");
   if (sheetOpener) {
     const key = sheetOpener.dataset.workFocus;
-    const target = sheetOpener.isConnected ? sheetOpener : $("tab-work").querySelector('[data-work-focus="' + (key || "job-icon-Ask a file") + '"]');
+    const target = sheetOpener.isConnected ? sheetOpener : (key && $("tab-work").querySelector('[data-work-focus="' + key + '"]')) || $("toolsBtn");
     sheetOpener = null; target?.focus();
   }
 }
@@ -2478,7 +2451,7 @@ function openWatch() {
   windowSheet("Watch me do it", "Choose the windows you will work in, then do the task once. Orbyn notes each control you click (its name, on this computer; nothing you type). Press Done when finished; ESC stops.", "Start watching", sel, async (wins) => {
     setTab("chat");
     const r = await act("watch", { windows: wins, seconds: Number(sel.value) });
-    if (r && r.steps) { toast(r.steps + " step(s) recorded: review them, then Save as skill", true); setTab("plan"); }
+    if (r && r.steps) { toast(r.steps + " step(s) recorded: review them, then Save to use again", true); setTab("plan"); }
     else if (r) toast("Nothing was recorded.");
   });
 }
@@ -2497,7 +2470,7 @@ async function openHowTo() {
 // Any tutorial video becomes a walkthrough: Orbyn hears what this PC plays,
 // writes it down here (Whisper), and plans from the words.
 async function openVideo() {
-  const note = await askText("Play any tutorial video after you press OK (YouTube, Loom, a recording). Orbyn listens to this PC's sound and writes it down on this computer; only the steps go to your model. What should it teach you? (optional)");
+  const note = await askText("Press OK, then play the video (YouTube or any other). Orbyn hears only the sound your computer plays, never your microphone, and turns it into steps; only the steps go to your model. Press Done when the video ends. What do you want to learn from it? (optional)");
   if (note === null) return;
   setTab("chat");
   const r = await act("plan_from_video", { note: (note || "").trim() });
@@ -2508,7 +2481,7 @@ async function openVideo() {
 function repairCard() {
   const r = S.skill_repair;
   const card = el("div", "mem"); card.style.marginTop = "12px";
-  const meta = el("div", "meta"); meta.append(el("span", "kind", "update this skill?")); card.append(meta);
+  const meta = el("div", "meta"); meta.append(el("span", "kind", "Update this saved plan?")); card.append(meta);
   card.append(el("div", "", "While guiding, the app's controls had new names. Update the skill " + r.skill.replace(/-/g, " ") + " so it matches?"));
   for (const c of r.changes) card.append(el("div", "note", "Step " + c.step + ": \u201c" + c.old + "\u201d is now \u201c" + c.new + "\u201d"));
   const row = el("div", "sheetrow");
@@ -2520,8 +2493,8 @@ function repairCard() {
 
 function skillsCard() {
   const card = el("div", "mem"); card.style.marginTop = "12px";
-  const meta = el("div", "meta"); meta.append(el("span", "kind", "your skills")); card.append(meta);
-  if (!(S.skills || []).length) { card.append(el("div", "note", "Save a plan as a skill to use it again, or press Watch me do it to make one by doing the task once.")); return card; }
+  const meta = el("div", "meta"); meta.append(el("span", "kind", "Saved plans")); card.append(meta);
+  if (!(S.skills || []).length) { card.append(el("div", "note", "Press Save to use again on a plan, or Watch me do it to make one by doing the task once.")); return card; }
   for (const name of S.skills) {
     const row = el("div", "meta");
     const team = name.startsWith("team-");
@@ -2617,6 +2590,7 @@ $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shif
 $("sendBtn").onclick = send;
 $("researchBtn").onclick = () => setResearch(!researchMode);
 $("pointBtn").onclick = openPoint;
+$("toolsBtn").onclick = openToolsMenu;
 $("voiceBtn").onclick = async () => {
   const r = await act("voice", {});
   if (r && r.draft) { $("input").value = r.draft; $("input").focus(); }
@@ -2641,14 +2615,17 @@ document.addEventListener("keydown", (e) => {
 });
 
 function setTab(name) {
+  const toPlan = name === "plan";  // the plan is the top of Activity
+  if (toPlan) name = "work";
   tab = name;
   document.querySelectorAll("nav button").forEach((b) => {
     const active = b.dataset.tab === name;
     b.setAttribute("aria-selected", String(active)); b.tabIndex = active ? 0 : -1;
   });
-  for (const t of ["chat", "plan", "cases", "brain", "work"]) $("tab-" + t).hidden = t !== name;
+  for (const t of ["chat", "cases", "brain", "work"]) $("tab-" + t).hidden = t !== name;
   $("settingsBtn").setAttribute("aria-pressed", String(name === "brain"));
   if (S) render(name === "chat");
+  if (toPlan && $("tab-plan")) { $("main").scrollTop = 0; $("tab-plan").scrollIntoView({ block: "start" }); }
 }
 $("settingsBtn").innerHTML = ICON.gear;
 $("newChatBtn").innerHTML = ICON.plus;
@@ -2685,7 +2662,8 @@ function switchTheme() {
   try { if (next === systemTheme()) localStorage.removeItem("orbyn-theme"); else localStorage.setItem("orbyn-theme", next); } catch {}
 }
 
-$("pointBtn").innerHTML = ICON.point + "Point";
+$("toolsBtn").innerHTML = ICON.plus + "Tools";
+$("pointBtn").innerHTML = ICON.point + "What is this?";
 $("voiceBtn").innerHTML = ICON.mic + "Voice";
 $("researchBtn").innerHTML = ICON.globe + "Research";
 $("sendBtn").innerHTML = ICON.send;

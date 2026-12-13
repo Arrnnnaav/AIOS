@@ -8681,3 +8681,23 @@ asking first.
   connected, hidden buttons stay hidden, a failed reply offers Try again and
   Open Setup, and grant-programme names leave the tool descriptions.
   Reports: session scratch, not retained.
+
+## D201 — Chat, Activity, Cases: every tool in one Tools menu (owner decision)
+
+Date: 2026-12-13. Tier 2. Five simulated users (D200) found the four tabs
+split by feature: one tool sat in two or three places under different
+names, and Work had become a drawer of fifteen tiles, jobs, routines,
+agents and connections. The owner chose to restructure.
+
+- **Tabs.** Chat, Activity, Cases; Settings behind the gear. Activity holds
+  the plan at its top (the Plan tab is gone; `setTab("plan")` opens Activity
+  at the plan), then today, recent runs, background research, and the
+  folded routines, agents and connections. Its badge counts a plan to read
+  and research still running, not chat replies.
+- **One Tools menu** in the message box opens every tool, one name each
+  ("What is this?", "Compare documents", "Ask a web page"); the business
+  number tools stay folded in it. The home "More tools" link, Work's "Ask a
+  link" button and the Activity cards that repeated the last answer and the
+  plan are gone.
+- Plain words: "Save to use again" and "Saved plans" for skills, sentence
+  case instead of forced lowercase.
