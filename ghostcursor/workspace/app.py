@@ -335,6 +335,7 @@ class App:
         self.routines = self._load_routines()
         self.companion_idle = settings.companion_idle()  # the island reads it live
         self.dismissed_suggestions: set[str] = set()  # this session only
+        self.offer_about = ""  # the message the chat's offer was made on
         from ghostcursor.workspace.cases import Cases
 
         self.cases = Cases(self.ws.root / "cases", clock=self.clock)
@@ -1454,8 +1455,8 @@ class App:
                 raise ValueError("nothing to add")
             if len(t) > ws.MAX_CLIP_CHARS:
                 raise ValueError(
-                    "that is too long for one fact; ingest it as a document "
-                    "with /know in the console"
+                    "that is too long for one fact; save it to a file and "
+                    "use Add from file instead"
                 )
             # The same words again are not a second fact to review. Exact match
             # only: a near match may be a correction ("is" against "is not").
@@ -1763,11 +1764,23 @@ class App:
 
             self.run("Signing in", lambda: chatgpt.sign_in(cancelled=self.stop.is_set))
             return {}
-        ws.suggestion = ""  # a suggestion is for the message just answered
+        offered, about = ws.suggestion, self.offer_about
+        ws.suggestion = self.offer_about = ""  # a suggestion is for the message just answered
         if action == "say":
             if not text:
                 raise ValueError("say something")
+            if offered and about and _plain_yes(text):
+                # Orbyn asked "Want me to ...?" in chat; a plain yes starts
+                # that job for the message it was asked on, once.
+                if offered == "research":
+                    answer = self.run("Researching", lambda: ws.research(about))
+                    return {"answer": answer, "did": "research"}
+                if offered in ("ideate", "plan"):
+                    self.handle(offered, {})
+                    return {"did": offered}
             reply = self.run("Thinking", lambda: ws.discuss(text, cancelled=self.stop.is_set))
+            if ws.suggestion:
+                self.offer_about = text
             self.speak(reply)
             return {"reply": reply}
         if action == "research":
@@ -1865,16 +1878,16 @@ class App:
                 {
                     "key": "compare",
                     "title": "Compare documents",
-                    "about": "Government Benefits: do the papers in one application agree? Choose 2 to 6. "
+                    "about": "Do these papers agree with each other? Choose 2 to 6. "
                     "Their text may go to your model provider; private numbers are hidden and not compared.",
-                    "fields": [["facts", "Facts to compare", "name, address, monthly income"]],
+                    "fields": [["facts", "Facts to compare", "name, date, amount"]],
                     "example": "",
                     "files": True,
                 },
                 {
                     "key": "decide",
                     "title": "Decide from examples",
-                    "about": "Vertical models: sort new items the way you sorted old ones, on this computer (Ollama). "
+                    "about": "Sort new items the way you sorted old ones, on this computer (Ollama). "
                     "Rows with a label teach it; rows without one are decided.",
                     "fields": [],
                     "example": decide.EXAMPLE,
@@ -2648,6 +2661,19 @@ def _default_workspace(topic: str):
     from ghostcursor.workspace.session import Workspace
 
     return Workspace(topic, Gateway(), Brain(), knowledge=Knowledge())
+
+
+#: A reply that means only "yes, do it" (D200). A fixed list, never the
+#: model's guess, so a vague or qualified reply never starts a job.
+_YES = frozenset(
+    "yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|go for it|please|please do|"
+    "yes please|sure please|ok please|ok do it|yes do it|sounds good|haan|ha|ji".split("|")
+)
+
+
+def _plain_yes(text: str) -> bool:
+    words = "".join(c for c in text.lower() if c.isalpha() or c.isspace()).split()
+    return " ".join(words) in _YES
 
 
 def _whole(value) -> int:

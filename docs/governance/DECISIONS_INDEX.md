@@ -233,5 +233,6 @@ with the script named at the bottom; edit the curated table by hand.
 - D196 — Do it for me may press a control without the mouse (off by default)
 - D197 — Tools from other apps: an MCP client the person drives
 - D199 — A risky click named in the plan is approved with the plan (owner decision)
+- D200 — Chat asks in words; a plain yes starts the job (owner decision)
 
 _Generated from `DECISIONS.md` headings by `py -3.12 tools/render_decisions_index.py`._

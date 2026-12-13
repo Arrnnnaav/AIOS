@@ -1339,10 +1339,11 @@ def test_chat_plan_and_brain_views_keep_a_clear_next_action(served):
             )
             sections.get_by_role("button", name="Company").click()
             page.get_by_text(
-                "Company Brain is not set up in this workspace."
+                "Shared work knowledge is for teams, and is off."
             ).wait_for()
             assert page.evaluate("document.activeElement.textContent") == "Company"
             sections.get_by_role("button", name="Setup").click()
+            page.get_by_text("Privacy", exact=True).click()  # each group is folded
             page.get_by_text("Let Jev see a picture", exact=False).wait_for()
             assert (
                 page.locator("#tab-brain").get_by_text("[object Object]").count() == 0
@@ -1353,8 +1354,13 @@ def test_chat_plan_and_brain_views_keep_a_clear_next_action(served):
 
 
 @pytest.mark.interactive
-def test_first_run_guide_uses_existing_setup_and_remembers_dismissal(served):
+def test_first_run_guide_uses_existing_setup_and_remembers_dismissal(served, monkeypatch):
     playwright = pytest.importorskip("playwright.sync_api")
+    from ghostcursor.providers import chatgpt, keys
+
+    # A first run: no account yet (a connected one hides the guide).
+    monkeypatch.setattr(chatgpt, "signed_in", lambda *_a, **_k: False)
+    monkeypatch.setattr(keys, "get_key", lambda *_a, **_k: None)
     _, port = served
     with playwright.sync_playwright() as browser:
         edge = browser.chromium.launch(executable_path=str(appmod.EDGE), headless=True)
@@ -3146,3 +3152,62 @@ def test_past_chats_are_searched_on_this_computer(served, tmp_path):
     assert search_briefs(root, "   ") == []
     status, body = call(port, "/api/chat_search", {"text": "Lisbon"})
     assert status == 200 and len(json.loads(body)["hits"]) == 2
+
+
+def test_chat_offers_a_job_and_a_plain_yes_starts_it(served):
+    """Orbyn asks in words ("Want me to research this?"); a plain yes typed in
+    chat starts that job for the message it was offered on. Anything else is
+    an ordinary message and the offer goes away. No slash commands."""
+
+    app, _port = served
+    asked, said = [], []
+
+    def discuss(message, **_kw):
+        said.append(message)
+        app.ws.suggestion = "research" if "subsidies" in message else ""
+        return "reply"
+
+    app.ws.discuss = discuss
+    app.ws.research = lambda q, **_kw: asked.append(q) or "cited answer"
+    app.handle("say", {"text": "solar subsidies in India"})
+    assert app.state()["suggest"] == "research"
+    assert app.handle("say", {"text": "Yes please!"}) == {"answer": "cited answer", "did": "research"}
+    assert asked == ["solar subsidies in India"] and said == ["solar subsidies in India"]
+    assert app.state()["suggest"] == ""
+    # The offer is used once: another yes is just a message.
+    app.handle("say", {"text": "yes"})
+    assert asked == ["solar subsidies in India"] and said[-1] == "yes"
+    # Anything that is not a plain yes is a normal message; the offer is gone.
+    app.handle("say", {"text": "solar subsidies in India"})
+    app.handle("say", {"text": "yes, but only for Kerala"})
+    app.handle("say", {"text": "sure"})
+    assert asked == ["solar subsidies in India"]
+    assert said[-2:] == ["yes, but only for Kerala", "sure"]
+
+
+def test_a_plain_yes_is_a_short_fixed_phrase():
+    from ghostcursor.workspace.app import _plain_yes
+
+    for yes in ("yes", "Yes!", "yeah", "sure.", "ok", "okay", "go ahead", "do it", "yes please", "please do", "haan"):
+        assert _plain_yes(yes), yes
+    for other in ("no", "not now", "yes but cheaper", "sure, tell me more first", "", "yesterday", "okay so what about Kerala"):
+        assert not _plain_yes(other), other
+
+
+@pytest.mark.interactive
+def test_a_connected_account_shows_no_setup_card(served, monkeypatch):
+    playwright = pytest.importorskip("playwright.sync_api")
+    from ghostcursor.providers import chatgpt
+
+    monkeypatch.setattr(chatgpt, "signed_in", lambda *_a, **_k: True)
+    _, port = served
+    with playwright.sync_playwright() as browser:
+        edge = browser.chromium.launch(executable_path=str(appmod.EDGE), headless=True)
+        try:
+            page = edge.new_page(viewport={"width": 500, "height": 800})
+            page.goto(f"http://127.0.0.1:{port}/?t=secret-token#chat")
+            page.get_by_role("button", name="Show me how").wait_for()
+            page.wait_for_function("modelReady === true")
+            assert page.get_by_role("region", name="Getting started").count() == 0
+        finally:
+            edge.close()

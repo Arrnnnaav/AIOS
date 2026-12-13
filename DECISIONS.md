@@ -8657,3 +8657,27 @@ experience: with D195's longer list, a plan could stop five times to ask.
 - The audit line `plan_approved` counts the risky clicks approved with it.
 - D018: 8 mutants, 6 killed; the 2 left remove the "Do it for me only"
   checks, which Guide me never reaches (it has no approval screen).
+
+## D200 — Chat asks in words; a plain yes starts the job (owner decision)
+
+Date: 2026-12-13. Tier 2. The owner wants Orbyn used as a normal
+conversation: no slash commands, nothing to learn. Asked whether a request
+in chat should start its job at once or be asked about first, the owner chose
+asking first.
+
+- **What.** After a reply, when Jev is sure the message wants research, a
+  plan or a choice of approaches, Orbyn asks in words under the reply ("Want
+  me to look this up on the web, with sources?"). Typing a plain yes, or
+  pressing Yes, starts that job for the message it was asked on, once.
+- **A plain yes is a fixed list** (`app._YES`: yes, sure, ok, go ahead, do
+  it, haan...), never the model's guess. "yes, but only for Kerala" is an
+  ordinary message, and the offer goes away.
+- Nothing that acts on the screen starts this way: a plan still waits for
+  Guide me or Do it for me and its approval (rule 2).
+- The same change takes in five simulated users' review of the app (a
+  student, an operations manager, a nervous first-time user, a learner and a
+  product designer, each a different model on a private copy): Setup folds
+  all but the account, the first-run card hides once an account is
+  connected, hidden buttons stay hidden, a failed reply offers Try again and
+  Open Setup, and grant-programme names leave the tool descriptions.
+  Reports: session scratch, not retained.

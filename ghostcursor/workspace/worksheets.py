@@ -368,24 +368,24 @@ def income(fields: dict, text: str) -> str:
 TOOLS = {
     "us_content": (
         "US-made parts",
-        "Robots Made in America: how much of a parts list is US-made, against a target, and which parts to move first.",
+        "How much of a parts list is US-made, against a target, and which parts to move first.",
         (("target", "Target share, %", "65"),),
         "part,cost,quantity,origin\nMotor,400,6,China\nFrame,900,1,US\nController,650,1,US\n",
         us_content,
     ),
     "supply": (
         "Order plan",
-        "Data Center Supply Chain: when to order each item, what is already late, and what has a single supplier.",
+        "When to order each item, what is already late, and what has a single supplier.",
         (("buffer", "Safety weeks", "2"),),
         "item,supplier,lead weeks,needed by,price\nTransformer,Acme Power,150,2029-06-30,900000\nSwitchgear,North Electric,60,2028-01-31,210000\n",
         supply,
     ),
     "income": (
         "Monthly income",
-        "Government benefits: what pay stubs come to in a month, and whether that is under a limit.",
+        "What pay stubs come to in a month, and whether that is under a limit.",
         (
             ("often", "Paid: weekly, biweekly, twice a month or monthly", "biweekly"),
-            ("factor", "Multiply by (leave empty for the federal rule)", ""),
+            ("factor", "Multiply by (leave empty for the usual rule)", ""),
             ("limit", "Monthly income limit, $ (optional)", ""),
         ),
         "pay date,gross pay,employer\n2027-01-08,820.50,Corner Store\n2027-01-22,790.00,Corner Store\n",
@@ -393,7 +393,7 @@ TOOLS = {
     ),
     "machine_loan": (
         "Machine loan",
-        "Wall Street for the Physical Buildout: what a robot or GPU cluster costs to finance, and what happens if income falls.",
+        "What a robot or GPU cluster costs to finance, and what happens if income falls.",
         (
             ("price", "Price, $", "250000"),
             ("down", "Down payment, %", "20"),
@@ -407,7 +407,7 @@ TOOLS = {
     ),
     "launch": (
         "Mission cost",
-        "Space Access: the launch price at which a mission starts to pay.",
+        "The launch price at which a mission starts to pay.",
         (
             ("mass", "Mass, kg", "500"),
             ("per_kg", "Launch price today, $ per kg", "3000"),

@@ -92,7 +92,7 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 1px 5px; border-rad
 main { flex: 1; overflow-y: auto; padding: 4px 16px 16px; scroll-behavior: smooth; }
 main { scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
 @supports not (scrollbar-color: auto) { main::-webkit-scrollbar { width: 8px; } main::-webkit-scrollbar-thumb { background: var(--faint); border-radius: 8px; } }
-section[hidden] { display: none !important; }
+[hidden] { display: none !important; } /* a styled button stays hidden too */
 
 /* chat */
 .empty { text-align: left; padding: 24px 8px 0; }
@@ -339,6 +339,8 @@ nav .count { color: var(--dim); }
 .start small { display: block; color: var(--dim); font-size: 12.5px; margin-top: 2px; }
 .moretools { background: none; border: 0; color: var(--dim); text-decoration: underline; font-size: 13px; padding: 4px; }
 .shelfgroup { margin: 4px 0 2px; font-size: 13px; color: var(--dim); text-align: left; }
+details.setupfold { margin-top: 10px; border-top: 1px solid var(--line, rgba(127,127,127,.2)); padding-top: 8px; }
+details.setupfold > summary { cursor: pointer; padding: 6px 0; text-align: left; }
 details.morejobs > summary { cursor: pointer; font-size: 13px; color: var(--dim); margin: 4px 0 8px; text-align: left; }
 
 /* talk */
@@ -451,7 +453,7 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
       <button class="send" id="sendBtn" aria-label="Send"></button>
     </div>
   </div>
-  <div class="fine">Orbyn points, or does it after you approve. ESC stops it.</div>
+  <div class="fine">Nothing happens on your screen until you say yes. Press the Esc key to stop.</div>
 </footer>
 <dialog class="sheet" id="sheet" closedby="any"></dialog>
 <dialog class="ask" id="ask" aria-labelledby="askText">
@@ -523,8 +525,14 @@ async function act(action, body, quietOk) {
 }
 
 // ---- state ------------------------------------------------------------
-let S = null, lastJson = "", tab = "chat", brainView = "personal", researchMode = false, pending = "", workCardIndex = 0, backgroundStarting = false, showArchived = false;
-let welcomeSeen = false;
+let S = null, lastJson = "", tab = "chat", brainView = "personal", researchMode = false, pending = "", pendingAt = 0, workCardIndex = 0, backgroundStarting = false, showArchived = false;
+let welcomeSeen = false, modelReady = null, modelAsked = false;
+// Asked once: with an account connected the "New to Orbyn?" card never shows.
+function checkModel() {
+  if (modelAsked) return; modelAsked = true;
+  api("accounts").then((a) => { modelReady = !!(a.chatgpt || Object.values(a.keys || {}).some(Boolean)); })
+    .catch(() => { modelReady = false; }).finally(() => { if (S && tab === "chat") renderChat(); });
+}
 try { welcomeSeen = localStorage.getItem("orbyn-welcome-v1") === "seen"; } catch {}
 function finishWelcome() {
   welcomeSeen = true;
@@ -654,10 +662,7 @@ function renderWork() {
     if (page) openFileAsk(page);
   };
   head.append(linkAsk);
-  const fresh = el("button", "pill go", "New task");
-  fresh.dataset.workFocus = "newtask";
-  fresh.onclick = () => { setTab("chat"); $("input").focus(); };
-  head.append(fresh); root.append(head, shelf());
+  root.append(head, shelf());
   root.append(todayCard());
   if ((S.runs || []).length) root.append(runsCard());
   // Nothing to show yet: Chat already says where to start, so no card here.
@@ -1136,7 +1141,7 @@ function reportEl(text) {
 
 async function openTools(key) {
   let tools; try { tools = (await api("tools_list")).tools; } catch (e) { return toast(e.message); }
-  const form = sheetForm("Tools", "Worksheets use only your numbers, on this computer. Nothing is saved.");
+  const form = sheetForm("Tools", "Nothing you enter here is saved.");
   const pick = el("select"); pick.setAttribute("aria-label", "Tool");
   for (const t of tools) { const o = el("option", "", t.title); o.value = t.key; pick.append(o); }
   if (key) pick.value = key;
@@ -1563,7 +1568,8 @@ function renderChat(scrollDown) {
   if (S.answered_by && last && last.speaker === "assistant" && !pending) {
     thread.append(el("div", "note answered", "answered by " + S.answered_by));
   }
-  if (pending) thread.append(turnEl({ speaker: "user", text: pending }));
+  // The server records the message as soon as it starts; show it once.
+  if (pending && S.turns.length <= pendingAt) thread.append(turnEl({ speaker: "user", text: pending }));
   if (S.suggest && !S.busy && !pending) thread.append(suggestEl(S.suggest));
   for (const g of (S.agent_goals || [])) thread.append(agentGoalEl(g));
   if (S.busy === "Thinking" || S.busy === "Researching" || S.busy === "Planning") {
@@ -1589,17 +1595,16 @@ function agentGoalEl(g) {
   return card;
 }
 
-// Jev's suggestion for the last message: one tap, never automatic.
+// Orbyn's offer for the last message, asked in words: typing "yes" (or
+// pressing Yes) starts it; anything else is a normal message. Never automatic.
 function suggestEl(kind) {
-  const last = [...S.turns].reverse().find((t) => t.speaker === "user");
-  const label = { research: "Research this with cited sources", ideate: "Explore approaches first", plan: "Draft a step plan" }[kind];
-  const w = el("div", "event"); const c = el("button", "chip"); c.append(document.createTextNode(label));
-  c.onclick = () => {
-    if (kind === "research") { setResearch(true); $("input").value = last ? last.text : ""; $("input").focus(); }
-    else if (kind === "ideate") { act("ideate", {}, "Approaches ready"); setTab("plan"); }
-    else { act("plan", {}, "Plan drafted"); setTab("plan"); }
-  };
-  w.append(c); return w;
+  const ask = { research: "Want me to look this up on the web, with sources?", ideate: "Want me to suggest a few ways to go about this?", plan: "Want me to write the steps out as a plan?" }[kind];
+  const m = el("div", "msg assistant offer"); m.append(el("div", "orb mini"));
+  const body = el("div", "body"); body.append(el("div", "", ask));
+  const yes = el("button", "chip"); yes.textContent = "Yes";
+  yes.onclick = () => { $("input").value = "yes"; send(); };
+  body.append(yes, el("span", "note", " or just type yes")); m.append(body);
+  return m;
 }
 
 // Everything Orbyn can start, as desktop icons: on your screen, with your
@@ -1614,7 +1619,7 @@ const JOBS = [
   ["paper", "tick", "Check a document", "Forms, permits and claims against your rules, with the words that prove it", () => openCheck()],
   ["paper", "pair", "Compare papers", "Do the papers in one application agree?", () => openTools("compare")],
   ["paper", "pen", "Rewrite", "A draft in your own voice", () => openRewrite()],
-  ["paper", "coins", "Monthly income", "What pay stubs come to in a month, and whether that is under a limit", () => openTools("income")],
+  ["sums", "coins", "Monthly income", "What pay stubs come to in a month, and whether that is under a limit", () => openTools("income")],
   ["sums", "robot", "US-made parts", "How much of a parts list is US-made", () => openTools("us_content")],
   ["sums", "truck", "Order plan", "When to order long-lead parts, and what is already late", () => openTools("supply")],
   ["sums", "coins", "Machine loan", "What a robot or GPU cluster costs to finance", () => openTools("machine_loan")],
@@ -1636,7 +1641,7 @@ function shelf() {
     return g;
   };
   wrap.append(el("div", "shelfgroup", "On your screen"), grid("screen"), el("div", "shelfgroup", "With your papers"), grid("paper"));
-  const more = el("details", "morejobs"); more.append(el("summary", "", "Number tools (parts, orders, loans, launches, sorting)"), grid("sums"));
+  const more = el("details", "morejobs"); more.append(el("summary", "", "More tools for business numbers"), grid("sums"));
   wrap.append(more);
   return wrap;
 }
@@ -1653,7 +1658,7 @@ function starts() {
   };
   const ask = (mode, hint) => () => { startMode = mode; $("input").placeholder = hint; $("input").focus(); };
   item("screen", "point", "Show me how", "Say what you want to do in any app; Orbyn points at each step", ask("guide", "What do you want to do? e.g. add a fade to every slide"));
-  item("screen", "play", "Do it for me", "Orbyn plans the steps, you approve, it clicks and types; ESC stops", ask("do", "What should Orbyn do? You approve the plan first"));
+  item("screen", "play", "Do it for me", "You see every step first; only after you say yes does Orbyn click for you. Esc stops it", ask("do", "What should Orbyn do? You approve the plan first"));
   item("paper", "eye", "What is this?", "Point at anything on screen and Orbyn says what it is", () => openPoint());
   return box;
 }
@@ -1675,7 +1680,8 @@ addEventListener("pointermove", (e) => {
 function emptyState() {
   const e = el("div", "empty");
   e.append(buddyEl(), el("h2", "", "What are we doing?"), el("p", "", "Ask anything, or start here."));
-  if (!welcomeSeen) {
+  if (!welcomeSeen && modelReady === null) checkModel();
+  if (!welcomeSeen && modelReady === false) {
     const card = el("div", "welcome"); card.setAttribute("role", "region"); card.setAttribute("aria-label", "Getting started");
     card.append(el("b", "", "New to Orbyn?"), el("p", "", "Connect a model first: choose an account, or one that runs on this computer."));
     const row = el("div", "sheetrow");
@@ -1711,8 +1717,16 @@ function turnEl(t) {
   } else {
     m.append(el("div", "orb mini"));
     const body = el("div", "body");
-    if (text.includes("\nSources:") || text.startsWith("No answer:")) body.append(researchEl(text)); else body.textContent = text;
+    if (text.includes("\nSources:") || text.startsWith("No answer:")) body.append(researchEl(text)); else text.split("**").forEach((bit, i) => body.append(i % 2 ? el("b", "", bit) : document.createTextNode(bit)));  // bold, as text only
     m.append(body);
+    if (text.startsWith("(no reply:") && t === S.turns[S.turns.length - 1]) {
+      // A failed reply is never a dead end: try again, or open Setup.
+      const again = el("button", "chip", "Try again");
+      again.onclick = () => { const u = [...S.turns].reverse().find((x) => x.speaker === "user"); if (u) { $("input").value = u.text; send(); } };
+      const fix = el("button", "chip", "Open Setup");
+      fix.onclick = () => { brainView = "setup"; setTab("brain"); };
+      const row = el("div", "sheetrow"); row.append(again, fix); body.append(row);
+    }
   }
   return m;
 }
@@ -1781,9 +1795,9 @@ function renderPlan() {
     b.append(iconEl("plan"), el("h2", "", S.goal ? "Turn your goal into steps" : "Start with a goal"),
       el("p", "", S.goal ? "Draft a plan from your conversation, then review and edit every step before using it." : "Tell Orbyn what you want to do. A plan will appear here when you ask for one."));
     const row = el("div", "sheetrow");
-    const primary = el("button", "pill go", S.goal ? "Draft plan" : "Describe a goal");
+    const primary = el("button", "pill go", S.goal ? "Make a plan from our chat" : "Describe a goal");
     primary.disabled = !!S.busy;
-    primary.onclick = S.goal ? () => act("plan", {}, "Plan drafted") : () => { setTab("chat"); $("input").focus(); };
+    primary.onclick = S.goal ? () => act("plan", {}, "Plan drafted") : () => { setTab("chat"); $("input").placeholder = "Say what you want to get done, for example: add page numbers in Word"; $("input").focus(); };
     row.append(primary);
     if (S.goal) { const ideas = el("button", "secondary", "Explore approaches"); ideas.disabled = !!S.busy; ideas.onclick = explore.onclick; row.append(ideas); }
     const file = el("input"); file.type = "file"; file.accept = ".json"; file.hidden = true;
@@ -1855,7 +1869,7 @@ function renderBrain() {
   theme.title = "Switch light/dark"; theme.setAttribute("aria-label", "Switch theme"); theme.onclick = switchTheme;
   head.append(theme); root.replaceChildren(head);
   const nav = el("div", "brainviews"); nav.setAttribute("role", "group"); nav.setAttribute("aria-label", "Settings sections");
-  for (const [name, label] of [["personal", "Memory"], ["company", "Company"], ["setup", "Setup"]]) {
+  for (const [name, label] of [["personal", "Memory"], ["setup", "Setup"], ["company", "Company"]]) {
     const button = el("button", "", label); button.dataset.brainView = name;
     button.setAttribute("aria-pressed", String(brainView === name));
     button.onclick = () => { brainView = name; renderBrain(); $("main").scrollTop = 0; };
@@ -1865,13 +1879,14 @@ function renderBrain() {
   if (focusedView) nav.querySelector('[data-brain-view="' + focusedView + '"]').focus({ preventScroll: true });
   if (brainView === "company") {
     if (S.company_brain_available) root.append(companyBrainCard());
-    else root.append(el("p", "blank", "Company Brain is not set up in this workspace."));
+    else root.append(el("p", "blank", "Shared work knowledge is for teams, and is off. Your own memory is under Memory."));
     return;
   }
   if (brainView === "personal") {
     const head = el("div", "panelhead"); head.append(el("h3", "", "What Orbyn remembers"));
     const sw = el("button", "switch"); sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", String(!S.paused));
-    sw.append(document.createTextNode(S.paused ? "Paused" : "Learning"), el("i"));
+    sw.setAttribute("aria-label", "Remember what I tell Orbyn"); sw.title = "When on, Orbyn keeps what you say about yourself";
+    sw.append(document.createTextNode(S.paused ? "Not remembering" : "Remembering"), el("i"));
     sw.onclick = () => act("brain", { verb: S.paused ? "resume" : "pause" });
     head.append(sw); root.append(head);
     if (!S.memories.length) {
@@ -1881,7 +1896,7 @@ function renderBrain() {
     const list = el("div", "mems");
     for (const m of S.memories) {
       const card = el("div", "mem"); const meta = el("div", "meta");
-      meta.append(el("span", "kind", m.kind), el("span", "", "· " + m.scope));
+      meta.append(el("span", "kind", m.kind), el("span", "", "· " + ({ durable: "kept", session: "this chat only" }[m.scope] || m.scope)));
       const acts = el("div", "acts");
       const fix = el("button", "", "Correct"); const forget = el("button", "danger", "Forget");
       fix.onclick = () => {
@@ -1902,9 +1917,11 @@ function renderBrain() {
   }
   // A first-time user comes here from "Check setup": what is ready and which
   // account answers come first; the privacy controls follow.
+  // Only the account is open; each other group folds under one plain line.
   root.append(accountsCard());
-  root.append(doctorCard());
-  const privHead = el("h3", "", "Privacy and data"); privHead.style.margin = "24px 0 8px"; root.append(privHead);
+  let box = root;
+  const section = (title, about) => { const d = el("details", "setupfold"); const s = el("summary"); s.append(el("b", "", title), el("span", "note", " " + about)); d.append(s); root.append(d); box = d; };
+  section("Privacy", "what may leave this computer");
   const priv = el("div", "mem");
   const pmeta = el("div", "meta"); pmeta.append(el("span", "kind", "privacy"));
   const vsw = el("button", "switch"); vsw.setAttribute("role", "switch"); vsw.setAttribute("aria-checked", String(!!S.vision));
@@ -1916,7 +1933,7 @@ function renderBrain() {
     el("div", "note", "Only buttons, tabs and menus are shown; text, lists, documents and titles are greyed out on this computer before anything is sent; parts covered by other windows stay grey too. Orbyn saves nothing; TypeSafe's docs do not say how long it keeps images."));
   if (S.managed) priv.append(el("div", "note", ["Set by your organization: nothing leaves this computer.", "Set by your organization: text only, no pictures.", "Your organization allows pictures."][S.org_egress]));
   priv.lastChild.style.textAlign = "left";
-  root.append(priv);
+  box.append(priv);
   const gap = el("div", "mem"); const gmeta = el("div", "meta"); gmeta.append(el("span", "kind", "offline"));
   const gsw = el("button", "switch"); gsw.setAttribute("role", "switch"); gsw.setAttribute("aria-checked", String(!!S.local_only));
   gsw.style.marginLeft = "auto"; gsw.append(document.createTextNode(S.local_only ? "On" : "Off"), el("i"));
@@ -1925,7 +1942,7 @@ function renderBrain() {
   gap.append(gmeta, el("div", "", "Keep everything on this computer."),
     el("div", "note", "When on, Orbyn's own work stays here: no cloud model, no Jev, no web search or page read, no GitHub, calendar or mail, no crash reports, nothing to another agent. Signing in to ChatGPT and voice-model downloads are blocked too (voice works if its model is already on this computer). Publishing to or syncing with a team folder still works, since that folder is your organization's. Only a model running on this computer (Ollama) answers, so install one first or Orbyn cannot answer. Teach still points, chosen by that local model, but only when its pick also matches the step's words, so it points less often than online. Off by default."));
   if (S.local_only && S.local_ready === false) { const w = el("div", "note", "No model is running on this computer, so Orbyn cannot answer right now. Install Ollama (ollama.com), start it, and run: ollama pull qwen3:4b-instruct"); w.setAttribute("role", "alert"); w.style.textAlign = "left"; gap.append(w); }
-  gap.style.marginTop = "8px"; root.append(gap);
+  gap.style.marginTop = "8px"; box.append(gap);
   const ag = el("div", "mem"); const ameta = el("div", "meta"); ameta.append(el("span", "kind", "other agents"));
   const asw = el("button", "switch"); asw.setAttribute("role", "switch"); asw.setAttribute("aria-checked", String(!!S.agent_access));
   asw.style.marginLeft = "auto"; asw.append(document.createTextNode(S.agent_access ? "On" : "Off"), el("i"));
@@ -1937,7 +1954,7 @@ function renderBrain() {
   if (S.agent_access) {
     const cmd = el("div", "note", "Add this command to your agent as an MCP server: " + S.agent_command); cmd.style.textAlign = "left"; cmd.style.userSelect = "all"; ag.append(cmd);
   }
-  ag.style.marginTop = "8px"; root.append(ag);
+  ag.style.marginTop = "8px"; box.append(ag);
   const red = el("div", "mem"); const rmeta = el("div", "meta"); rmeta.append(el("span", "kind", "private details"));
   const rsw = el("button", "switch"); rsw.setAttribute("role", "switch"); rsw.setAttribute("aria-checked", String(!!S.redact));
   rsw.style.marginLeft = "auto"; rsw.append(document.createTextNode(S.redact ? "On" : "Off"), el("i"));
@@ -1972,7 +1989,7 @@ function renderBrain() {
   kssw.onclick = () => act("keep_secrets_hidden", { on: !S.keep_secrets_hidden }, S.keep_secrets_hidden ? "Keys and numbers put back in answers" : "Keys and numbers stay hidden in answers");
   ksrow.append(el("span", "", "Keep keys, card, bank and ID numbers as placeholders in answers too"), kssw);
   red.append(ksrow, el("div", "note", "When on, an answer shows [KEY_1] or [CARD_1] instead of the real value, so a step Orbyn types never contains it. Email addresses, phone numbers and private words still come back. Off by default."));
-  red.style.marginTop = "8px"; root.append(red);
+  red.style.marginTop = "8px"; box.append(red);
   if (S.company_offered) {
     const comp = el("div", "mem"); const cmeta = el("div", "meta"); cmeta.append(el("span", "kind", "company model"));
     const csw = el("button", "switch"); csw.setAttribute("role", "switch"); csw.setAttribute("aria-checked", String(!!S.company_on));
@@ -1981,7 +1998,7 @@ function renderBrain() {
     cmeta.append(csw);
     comp.append(cmeta, el("div", "", "Use your organization's model service for planning and answers."),
       el("div", "note", "Your organization set this service up. When on, your goal and the scrubbed names of on-screen controls go to it, before any account of your own. Off by default."));
-    comp.style.marginTop = "8px"; root.append(comp);
+    comp.style.marginTop = "8px"; box.append(comp);
   }
   if (S.crash_offered) {
     const crash = el("div", "mem"); const xmeta = el("div", "meta"); xmeta.append(el("span", "kind", "crash reports"));
@@ -1991,7 +2008,7 @@ function renderBrain() {
     xmeta.append(xsw);
     crash.append(xmeta, el("div", "", "Help your organization fix Orbyn when it crashes."),
       el("div", "note", "When on and Orbyn crashes, the error's type and where in Orbyn's code it happened go to your organization's crash service, with the Orbyn and Windows versions. Never the error text, your files, names or screen. Off by default."));
-    crash.style.marginTop = "8px"; root.append(crash);
+    crash.style.marginTop = "8px"; box.append(crash);
   }
   const rec = el("div", "mem"); const recmeta = el("div", "meta"); recmeta.append(el("span", "kind", "what left this computer"));
   const recbtn = el("button", "secondary", "Show"); recbtn.style.marginLeft = "auto"; recmeta.append(recbtn);
@@ -2014,7 +2031,7 @@ function renderBrain() {
   };
   rec.append(recmeta, el("div", "", "A receipt of the last 20 requests to a model, web searches, page reads and answers to another agent: when, which service and model, and whether private details were hidden first. For a web search, private details are always hidden from the question; the result pages a search then opens are not listed."),
     el("div", "note", "Kept on this computer only. It never holds what you asked or what was answered."), reclist);
-  rec.style.marginTop = "8px"; root.append(rec);
+  rec.style.marginTop = "8px"; box.append(rec);
   const up = el("div", "mem"); const upmeta = el("div", "meta"); upmeta.append(el("span", "kind", "updates"));
   const upbtn = el("button", "secondary", "Check for updates"); upbtn.style.marginLeft = "auto"; upbtn.disabled = S.egress < 1; upmeta.append(upbtn);
   const upout = el("div", "note"); upout.style.textAlign = "left"; upout.hidden = true; upout.setAttribute("role", "status");
@@ -2028,7 +2045,7 @@ function renderBrain() {
   };
   up.append(upmeta, el("div", "", "See whether a newer Orbyn has been published."),
     el("div", "note", "Only when you press the button: one request to GitHub's public release list, with nothing about you or this computer. Nothing is downloaded or installed. Not available when everything stays on this computer."), upout);
-  up.style.marginTop = "8px"; root.append(up);
+  up.style.marginTop = "8px"; box.append(up);
   const au = el("div", "mem"); const aumeta = el("div", "meta"); aumeta.append(el("span", "kind", "audit record"));
   const auCheck = el("button", "secondary", "Check"); auCheck.style.marginLeft = "auto";
   const auSave = el("button", "secondary", "Export"); auSave.style.marginLeft = "6px"; aumeta.append(auCheck, auSave);
@@ -2047,8 +2064,8 @@ function renderBrain() {
   auSave.onclick = () => act("audit_export", {}).then((r) => r && toast("Saved " + r.path + (r.intact ? "" : " (the record is broken)"), true));
   au.append(aumeta, el("div", "", "A tamper-evident record of what Orbyn did on this computer."),
     el("div", "note", "Each entry is chained to the one before, so an edited, removed or reordered entry shows. It records events only: plans approved, steps performed, where requests went. Never your goals, screen text, files or answers. Export gives a copy for an auditor."), auOut);
-  au.style.marginTop = "8px"; root.append(au);
-  { const h = el("h3", "", "On this computer"); h.style.margin = "24px 0 8px"; root.append(h); }
+  au.style.marginTop = "8px"; box.append(au);
+  section("This computer", "start-up, wake word, reading aloud");
   const dot = el("div", "mem"); const dmeta = el("div", "meta"); dmeta.append(el("span", "kind", "companion"));
   const dsw = el("button", "switch"); dsw.setAttribute("role", "switch"); dsw.setAttribute("aria-checked", String(!!S.companion_idle));
   dsw.style.marginLeft = "auto"; dsw.append(document.createTextNode(S.companion_idle ? "On" : "Off"), el("i"));
@@ -2056,7 +2073,7 @@ function renderBrain() {
   dmeta.append(dsw);
   dot.append(dmeta, el("div", "", "Keep a small dot beside your pointer when Orbyn is idle."),
     el("div", "note", "While Orbyn works or listens, a label beside your pointer says what it is doing; this keeps a quiet dot there the rest of the time. It hides over full-screen apps. Off by default."));
-  dot.style.marginTop = "8px"; root.append(dot);
+  dot.style.marginTop = "8px"; box.append(dot);
   const bootCard = el("div", "mem"); const bootMeta = el("div", "meta"); bootMeta.append(el("span", "kind", "start with Windows"));
   const bootSw = el("button", "switch"); bootSw.setAttribute("role", "switch"); bootSw.setAttribute("aria-checked", String(!!S.autostart));
   bootSw.style.marginLeft = "auto"; bootSw.disabled = !S.autostart_possible && !S.autostart;
@@ -2065,7 +2082,7 @@ function renderBrain() {
   bootMeta.append(bootSw);
   bootCard.append(bootMeta, el("div", "", "Open Orbyn's bar when you sign in to Windows."),
     el("div", "note", S.autostart_possible ? "A shortcut in your Startup folder; turn it off here or remove it there. Off by default." : "Available in the installed app."));
-  bootCard.style.marginTop = "8px"; root.append(bootCard);
+  bootCard.style.marginTop = "8px"; box.append(bootCard);
   const aloudCard = el("div", "mem"); const aloudMeta = el("div", "meta"); aloudMeta.append(el("span", "kind", "read replies aloud"));
   const aloudSw = el("button", "switch"); aloudSw.setAttribute("role", "switch"); aloudSw.setAttribute("aria-checked", String(!!S.read_aloud));
   aloudSw.style.marginLeft = "auto"; aloudSw.append(document.createTextNode(S.read_aloud ? "On" : "Off"), el("i"));
@@ -2073,15 +2090,15 @@ function renderBrain() {
   aloudMeta.append(aloudSw);
   aloudCard.append(aloudMeta, el("div", "", "Say each chat reply with Windows\u2019 own voice."),
     el("div", "note", "Spoken on this computer; nothing is sent anywhere. Off by default."));
-  aloudCard.style.marginTop = "8px"; root.append(aloudCard);
-  { const h = el("h3", "", "Doing things for you"); h.style.margin = "24px 0 8px"; root.append(h); }
+  aloudCard.style.marginTop = "8px"; box.append(aloudCard);
+  section("Doing things for you", "how Orbyn clicks, guides and adds tools");
   const handsCard = el("div", "mem"); const handsMeta = el("div", "meta"); handsMeta.append(el("span", "kind", "do it for me without the mouse"));
   const handsSw = el("button", "switch"); handsSw.setAttribute("role", "switch"); handsSw.setAttribute("aria-checked", String(!!S.act_without_mouse)); handsSw.setAttribute("aria-label", "Do it for me without the mouse");
   handsSw.style.marginLeft = "auto"; handsSw.append(document.createTextNode(S.act_without_mouse ? "On" : "Off"), el("i"));
   handsSw.onclick = () => act("act_without_mouse", { on: !S.act_without_mouse }, S.act_without_mouse ? "Orbyn clicks with the mouse again" : "Orbyn presses buttons without moving your mouse");
   handsMeta.append(handsSw);
   handsCard.append(handsMeta, el("div", "", "When Orbyn does a step for you, it presses the button, tab or box directly and leaves your pointer where it is."), el("div", "note", "New, so off by default. Typing still uses the keyboard, the same checks still apply, and ESC still stops."));
-  handsCard.style.marginTop = "8px"; root.append(handsCard);
+  handsCard.style.marginTop = "8px"; box.append(handsCard);
   const guideCard = el("div", "mem"); const guideMeta = el("div", "meta"); guideMeta.append(el("span", "kind", "how-to guides (SKILL.md)"));
   const guideFile = el("input"); guideFile.type = "file"; guideFile.accept = ".md"; guideFile.hidden = true;
   const guideAdd = el("button", "secondary", "Add a guide\u2026"); guideAdd.style.marginLeft = "auto"; guideAdd.onclick = () => guideFile.click();
@@ -2093,7 +2110,7 @@ function renderBrain() {
     row.append(del); guideCard.append(row); if (g.about) guideCard.append(el("div", "note", g.about));
   }
   guideCard.append(el("div", "note", "Skill files from Claude Code, Codex or OpenCode. When a request matches one, its advice goes along as background. It never runs anything, and Do it for me still asks you first."));
-  guideCard.style.marginTop = "8px"; root.append(guideCard);
+  guideCard.style.marginTop = "8px"; box.append(guideCard);
   const toolCard = el("div", "mem"); const toolMeta = el("div", "meta"); toolMeta.append(el("span", "kind", "tools from other apps (MCP)"));
   const toolAdd = el("button", "secondary", "Add a tool server\u2026"); toolAdd.style.marginLeft = "auto";
   toolAdd.onclick = async () => {
@@ -2104,7 +2121,7 @@ function renderBrain() {
   toolMeta.append(toolAdd); toolCard.append(toolMeta);
   const toolList = el("div"); toolCard.append(toolList);
   toolCard.append(el("div", "note", "You run each tool yourself and see what is sent. A tool server is another program and may send what it gets elsewhere, so tools are off when Orbyn keeps everything on this computer."));
-  toolCard.style.marginTop = "8px"; root.append(toolCard);
+  toolCard.style.marginTop = "8px"; box.append(toolCard);
   async function renderToolList() {
     const r = await api("mcp_list", {}).catch(() => null); toolList.replaceChildren(); if (!r) return;
     if (r.why_not) toolList.append(el("div", "note", "Off: " + r.why_not + "."));
@@ -2118,21 +2135,23 @@ function renderBrain() {
   }
   renderToolList();
   const ratedCard = el("div", "mem"); const ratedMeta = el("div", "meta"); ratedMeta.append(el("span", "kind", "guided steps you rated"));
-  ratedCard.append(ratedMeta); ratedCard.style.marginTop = "8px"; root.append(ratedCard);
-  { const h = el("h3", "", "Working with others"); h.style.margin = "24px 0 8px"; root.append(h); }
+  ratedCard.append(ratedMeta); ratedCard.style.marginTop = "8px"; box.append(ratedCard);
+  section("Working with others", "sharing, off unless you turn it on");
   const teamCard = el("div", "mem"); const teamMeta = el("div", "meta"); teamMeta.append(el("span", "kind", "work with teammates"));
   const teamSw = el("button", "switch"); teamSw.setAttribute("role", "switch"); teamSw.setAttribute("aria-checked", String(!!S.teamwork)); teamSw.setAttribute("aria-label", "Work with teammates");
   teamSw.style.marginLeft = "auto"; teamSw.append(document.createTextNode(S.teamwork ? "On" : "Off"), el("i"));
   teamSw.onclick = () => act("teamwork", { on: !S.teamwork }, S.teamwork ? "Just you now; shared cases stop updating" : "You can share cases now");
   teamMeta.append(teamSw);
   teamCard.append(teamMeta, el("div", "", "Share a case with other people, and hand plans over."), el("div", "note", "Off by default: Orbyn is just yours, and nothing is shared. Turning it on shares nothing until you share a case."));
-  teamCard.style.marginTop = "8px"; root.append(teamCard);
+  teamCard.style.marginTop = "8px"; box.append(teamCard);
   api("teach_ratings").then((r) => {
     const apps = Object.entries(r.apps || {});
     if (!apps.length) { ratedCard.append(el("div", "note", "While Orbyn guides you, press Right or Wrong under the step. The counts show here and stay on this computer.")); return; }
     for (const [app, c] of apps) ratedCard.append(el("div", "", `${app}: ${c.right} right, ${c.wrong} wrong (${Math.round(100 * c.right / Math.max(1, c.right + c.wrong))}% right)`));
   }).catch(() => {});
-  const stats = el("div", "stats"); root.append(stats);
+  section("Checks and numbers", "is everything working, and what Orbyn has done");
+  box.append(doctorCard());
+  const stats = el("div", "stats"); box.append(stats);
   api("stats").then((s) => { for (const [k, v] of Object.entries(s).filter(([, v]) => typeof v === "number").slice(0, 6)) { const d = el("div", "stat"); d.append(el("b", "", String(v)), el("span", "", k.replace(/_/g, " "))); stats.append(d); } }).catch(() => {});
 }
 
@@ -2579,17 +2598,20 @@ async function send() {
   const inp = $("input"); const text = inp.value.trim();
   if (!text || (S && S.busy)) return;
   finishWelcome();
-  inp.value = ""; pending = researchMode ? "[research] " + text : text;
+  inp.value = ""; pending = researchMode ? "[research] " + text : text; pendingAt = S.turns.length;
   const action = researchMode ? "research" : "say";
   setTab("chat"); renderChat(true);
   const mode = startMode; startMode = ""; inp.placeholder = "Message Orbyn\u2026";
   let ok = true;
-  try { await api(action, { text }); } catch (e) { ok = false; toast(e.message); inp.value = text; }
+  let did = "";
+  try { did = ((await api(action, { text })) || {}).did || ""; } catch (e) { ok = false; toast(e.message); inp.value = text; }
   pending = ""; await poll(true); renderChat(true);
+  if (did === "ideate" || did === "plan") setTab("plan");
   if (ok && mode && !researchMode) {  // a home start: straight to a plan to read
     const plan = await act("plan", { idea: 0 });
     if (plan) { setTab("plan"); toast(mode === "do" ? "Read the plan, then press Do it for me. You approve before anything happens." : "Read the plan, then press Guide me.", true); }
   }
+  if (ok && action === "research") setResearch(false);  // one question at a time; it never stays on silently
 }
 $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !imeEnter(e) && !(S && S.busy)) { e.preventDefault(); send(); } });
 $("sendBtn").onclick = send;
