@@ -251,6 +251,7 @@ def test_drive_stops_and_never_clicks_once_the_mouse_moved(monkeypatch):
 
     def click(*a, **k):
         clicks.append(a)
+        assert callable(k.get("took_over"))  # the check reaches act.perform
         pos[0] = (5, 5)  # Orbyn's click leaves the pointer on the target's centre
         return "clicked"
 
@@ -294,3 +295,93 @@ def test_a_move_while_a_step_settles_stops_before_the_next_one(monkeypatch):
     )
     assert any("moved the mouse" in s for s in said)
     assert len(performed) == 1
+
+
+def test_a_move_after_the_pre_step_check_still_stops_the_click():
+    """perform can wait (a held key, the mouse-free lookup) after the loop's
+    check; the move is read again right before the click or the press, so
+    Orbyn's click never puts the pointer back and hides it (review of 50eb83b)."""
+
+    from ghostcursor.providers import ExpectedChange, PlanStep
+    from tests.test_harness_act import _c, _frame
+
+    target = _frame([_c(1, "Title", "Edit", rect=(100, 200, 300, 240))]).candidates[0]
+    clicks, presses = [], []
+    common = dict(
+        send=lambda e: None,
+        click=lambda x, y: clicks.append((x, y)),
+        pause=lambda s: None,
+        check=lambda x, y, window: None,
+        window=7,
+        focus=lambda: 7,
+        held=lambda: False,
+        took_over=lambda: True,
+    )
+    step = PlanStep("s", ExpectedChange.TITLE_CHANGES, "click", "")
+    with pytest.raises(act_mod.TookOver):
+        act_mod.perform(step, target, **common)
+    with pytest.raises(act_mod.TookOver):
+        act_mod.perform(step, target, press=lambda w, t: presses.append(t) or True, **common)
+    typing = PlanStep("s", ExpectedChange.TITLE_CHANGES, "type", "hi")
+    with pytest.raises(act_mod.TookOver):
+        act_mod.perform(typing, target, **common)
+    assert clicks == [] and presses == []
+    common["took_over"] = lambda: False
+    assert act_mod.perform(step, target, **common) == "clicked Title"
+
+
+def test_a_move_during_the_mouse_free_lookup_stops_the_fallback_click():
+    from ghostcursor.providers import ExpectedChange, PlanStep
+    from tests.test_harness_act import _c, _frame
+
+    target = _frame([_c(1, "Title", "Edit", rect=(100, 200, 300, 240))]).candidates[0]
+    reads, clicks = iter([False, True]), []  # still before the lookup, moved after
+    with pytest.raises(act_mod.TookOver):
+        act_mod.perform(
+            PlanStep("s", ExpectedChange.TITLE_CHANGES, "click", ""),
+            target,
+            send=lambda e: None,
+            click=lambda x, y: clicks.append((x, y)),
+            pause=lambda s: None,
+            check=lambda x, y, window: None,
+            window=7,
+            focus=lambda: 7,
+            held=lambda: False,
+            press=lambda w, t: False,  # the lookup found nothing: the mouse would do it
+            took_over=lambda: next(reads),
+        )
+    assert clicks == []
+
+
+def test_every_live_path_hands_the_takeover_check_to_perform(monkeypatch):
+    """The check inside perform only works if each layer passes it on:
+    _guarded -> run_model_teach's live -> _live_perform -> act.perform."""
+
+    from ghostcursor.harness import teach_live
+
+    take = act_mod.Takeover(cursor=lambda: (1, 1))
+    seen = {}
+
+    class _At:
+        rect = (0, 0, 2, 2)
+
+    teach_live._guarded(lambda s, t, **k: seen.update(k), take)("step", _At())
+    assert seen["took_over"] == take.moved
+
+    monkeypatch.setattr(act_mod, "perform", lambda *a, **k: seen.update(perform=k) or "ok")
+    monkeypatch.setattr(teach_live, "still_bound", lambda b: True)
+    from ghostcursor import audit
+
+    monkeypatch.setattr(audit, "record", lambda *a, **k: True)  # never the real log
+    check = lambda: False  # noqa: E731
+    teach_live._live_perform(
+        "step", _At(), 7, "notepad.exe", None, None, took_over=check
+    )  # fmt: skip
+    assert seen["perform"]["took_over"] is check
+
+
+def test_the_act_loop_passes_the_takeover_check_down(monkeypatch):
+    pos = [(100, 100)]
+    phases = [Phase.CHOOSING, Phase.SHOWING]
+    said, ticks, performed = _run(monkeypatch, phases, pos)
+    assert performed and callable(performed[0][-1])  # took_over reaches _live_perform

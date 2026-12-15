@@ -640,11 +640,15 @@ def perform(
     focused_id=None,
     clip_seq=clipboard_sequence,
     press=None,
+    took_over=None,
 ) -> str:
     """Do ``step`` on ``target`` (a Candidate in the latest frame); returns a
     short description for the status line. ``window`` is the bound window
     ``target`` was observed in: required, so no caller can skip the check
-    that the point and the focus are still on that window."""
+    that the point and the focus are still on that window. ``took_over``
+    (the mouse takeover): read again right before the pointer or the
+    control is touched, after any wait above, so Orbyn's click never puts
+    the pointer back over the person's move and hides it."""
 
     from ghostcursor import policy
 
@@ -694,6 +698,8 @@ def perform(
     reason = check(x, y, window)
     if reason:
         raise PermissionError(reason)
+    if took_over is not None and took_over():
+        raise TookOver("you moved the mouse, so Orbyn stopped")
     if action == "click":
         if press is None:
             from ghostcursor import settings
@@ -707,6 +713,8 @@ def perform(
             reason = check(x, y, window)  # the lookup took time: look again
             if reason:
                 raise PermissionError(reason)
+            if took_over is not None and took_over():  # and the mouse again
+                raise TookOver("you moved the mouse, so Orbyn stopped")
     click(x, y)  # every other action starts by focusing the observed control
     if action == "click":
         return f"clicked {target.name or target.control_type}"

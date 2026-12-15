@@ -364,13 +364,17 @@ def drive_live(
                 f"Orbyn will not click {target.name!r} without asking"
             )
         if takeover is not None and takeover.moved():
-            raise PermissionError("you moved the mouse, so Orbyn stopped")
+            raise act_mod.TookOver("you moved the mouse, so Orbyn stopped")
         try:
             did = (
                 _perform(click, target)
                 if _perform
                 else _live_perform(
-                    click, target, windows[target.window], apps[target.window]
+                    click,
+                    target,
+                    windows[target.window],
+                    apps[target.window],
+                    took_over=takeover.moved if takeover else None,
                 )
             )
         finally:
@@ -442,7 +446,7 @@ def _guarded(perform, takeover):
         if takeover.moved():
             raise act_mod.TookOver("you moved the mouse, so Orbyn stopped")
         try:
-            return perform(step, target)
+            return perform(step, target, took_over=takeover.moved)
         finally:
             takeover.placed_at(target.rect)
 
@@ -450,7 +454,13 @@ def _guarded(perform, takeover):
 
 
 def _live_perform(
-    step, target, window: int, app: str | None = None, binding=None, press=None
+    step,
+    target,
+    window: int,
+    app: str | None = None,
+    binding=None,
+    press=None,
+    took_over=None,
 ):
     """``app`` is the bound window's executable, known since binding; without
     it the window is identified here (an OpenProcess on this thread).
@@ -489,7 +499,7 @@ def _live_perform(
         app=app,
     )
     try:
-        did = act_mod.perform(step, target, window=window, press=press)
+        did = act_mod.perform(step, target, window=window, press=press, took_over=took_over)
     except PermissionError:
         audit.record("act_step", outcome="refused", **fields)
         raise
@@ -578,7 +588,7 @@ def run_model_teach(
                 else (lambda window, target: False)
             )
 
-            def live(step, target):
+            def live(step, target, took_over=None):
                 return _live_perform(
                     step,
                     target,
@@ -586,6 +596,7 @@ def run_model_teach(
                     apps[target.window],
                     bound[target.window],
                     press,
+                    took_over,
                 )
 
             takeover = act_mod.Takeover()

@@ -3221,3 +3221,27 @@ from 1053b54. Still open:
 - Try again re-sends the question, so it shows twice in the thread.
 - Case kinds are for organisations, and every case letter speaks as the organisation ("Before we can go on"); a kind for a person needs its own letter voice first.
 - test_harness_browser::test_drive_clicks_toward_a_goal_then_stops_on_done failed once in the full desktop lane and passed twice alone: flaky under load.
+
+## From the mouse-takeover review (50eb83b, 2026-12-15)
+
+Independent tier-1 review: no blocking finding. Closed in the follow-up
+commit: a move made after the pre-step check is now read again right before
+the click or press (`act.perform(took_over=...)`), and drive uses `TookOver`.
+Open, all fail safe (a false stop, never a missed one):
+
+### Takeover false stops to measure on real use
+- `TAKEOVER_PX = 12` is unmeasured; a hand settling after Approve/Done
+  during CHOOSING (the model can take seconds) may stop the session. Count
+  false stops in the first live Act runs before tuning.
+- A minimized bound window keeps the phase CHOOSING/SHOWING, so restoring
+  it with the mouse (as the message asks) stops Act. Arm while
+  `frame.minimized` is not empty.
+- `drive_live` takes its home at launch, before the first model call; arm
+  once right before the first `stop()` check.
+- With an UNKNOWN thread DPI awareness (accepted by
+  `_require_physical_pixels`), `GetCursorPos` may be virtualized while
+  `target.rect` is physical: every click step after the first would end in
+  a false "you moved the mouse". Pin with a test or a note.
+- The loop tests drive a fake session; add one test with the real
+  `ModelTeachSession` crossing APPROVE->CHOOSING and CONFIRM_RISK->SHOWING
+  (act in the same tick) with a real `Takeover`.
