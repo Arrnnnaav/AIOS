@@ -397,3 +397,67 @@ def test_each_step_wakes_the_observer_to_see_its_change_sooner(monkeypatch):
     monkeypatch.setattr(teach_live.Observer, "poke", lambda self: pokes.append(1))
     said, ticks, performed = _run(monkeypatch, [Phase.CHOOSING, Phase.SHOWING], [(100, 100)])
     assert len(performed) == 1 and len(pokes) == 1
+
+
+def test_restoring_a_minimized_window_with_the_mouse_is_not_a_takeover(monkeypatch):
+    """Orbyn asks the person to restore a minimized window; while one is
+    minimized nothing acts, so their mouse is theirs (review of 50eb83b)."""
+
+    from types import SimpleNamespace
+
+    from ghostcursor.harness import teach_live
+
+    pos = [(100, 100)]
+    state = {"min": ("w1",)}
+    monkeypatch.setattr(teach_live.Observer, "latest", lambda self: SimpleNamespace(minimized=state["min"]))
+
+    def hand(phase):
+        if state["min"]:
+            pos[0] = (pos[0][0] + 300, pos[0][1])  # to the taskbar and back
+            state["min"] = ()  # restored
+
+    phases = [Phase.CHOOSING, Phase.CHOOSING, Phase.SHOWING]
+    said, ticks, performed = _run(monkeypatch, phases, pos, between=hand)
+    assert not any("moved the mouse" in s for s in said)
+    assert performed
+
+
+def test_drive_takes_its_home_when_it_starts_not_at_launch(monkeypatch):
+    """The hand settling after the person launched the drive is not a takeover."""
+
+    from types import SimpleNamespace
+
+    from ghostcursor.harness import binding, drive, teach_live
+
+    pos = [(100, 100)]
+    seen = {}
+
+    def fake_drive_until(goal, *, stop, **kw):
+        seen["first"] = stop()
+        pos[0] = (900, 100)
+        seen["then"] = stop()
+        return "result"
+
+    def launch_banner():
+        return 0
+
+    monkeypatch.setattr(drive, "drive_until", fake_drive_until)
+    monkeypatch.setattr(binding, "bind", lambda hwnds: (W1,))
+    monkeypatch.setattr(teach_live.Observer, "start", lambda self: None)
+    monkeypatch.setattr(teach_live, "_escape_pressed", lambda: False)
+    monkeypatch.setattr(teach_live, "_acting_banner", launch_banner)
+    monkeypatch.setattr(teach_live, "_require_physical_pixels", lambda: None)
+    monkeypatch.setattr(teach_live.window, "create_overlay_window", lambda **k: "overlay")
+    monkeypatch.setattr(teach_live.window, "destroy_overlay_window", lambda o: None)
+    monkeypatch.setattr(act_mod, "_cursor_pos", lambda: pos[0])
+
+    real_takeover = act_mod.Takeover
+
+    def takeover_then_hand_settles(*a, **k):
+        made = real_takeover(*a, **k)
+        pos[0] = (130, 120)  # the hand leaves the launch button
+        return made
+
+    monkeypatch.setattr(act_mod, "Takeover", takeover_then_hand_settles)
+    teach_live.drive_live("g", [11], gateway=SimpleNamespace(), approved=True, say=lambda s: None)
+    assert seen == {"first": False, "then": True}

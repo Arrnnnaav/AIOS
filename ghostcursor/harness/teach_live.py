@@ -396,7 +396,12 @@ def drive_live(
                 observer.poke()  # see the click's change now, not in 0.4 s
         say(f"[drive] {did}")
 
+    begun = []
+
     def stopped():
+        if takeover is not None and not begun:  # home is where the hand
+            begun.append(True)  # rests when the drive starts, not at launch
+            takeover.arm()
         # The real ESC key is read only on the live path; a test injecting
         # _observe must not depend on the machine's keyboard state.
         return (
@@ -650,6 +655,7 @@ def run_model_teach(
             win32gui.DestroyWindow(banner)
         raise
     reported = timed = 0
+    was_minimized = False
     shown = None
     shown_target = None
     apps_by_label = {b.label: b.identity.executable for b in bindings}
@@ -672,7 +678,12 @@ def run_model_teach(
                 code = 3
                 break
             if takeover is not None:
-                if session.phase in _ORBYN_ACTING:
+                # While a bound window is minimized nothing acts, and Orbyn asks
+                # the person to restore it: their mouse is theirs then, and on
+                # the first tick after (the restore click itself).
+                minimized = bool(getattr(observer.latest(), "minimized", ()))
+                restoring, was_minimized = minimized or was_minimized, minimized
+                if session.phase in _ORBYN_ACTING and not restoring:
                     if takeover.moved():
                         say("You moved the mouse - Orbyn stopped; you're in control.")
                         break

@@ -3233,11 +3233,11 @@ Open, all fail safe (a false stop, never a missed one):
 - `TAKEOVER_PX = 12` is unmeasured; a hand settling after Approve/Done
   during CHOOSING (the model can take seconds) may stop the session. Count
   false stops in the first live Act runs before tuning.
-- A minimized bound window keeps the phase CHOOSING/SHOWING, so restoring
-  it with the mouse (as the message asks) stops Act. Arm while
-  `frame.minimized` is not empty.
-- `drive_live` takes its home at launch, before the first model call; arm
-  once right before the first `stop()` check.
+- RESOLVED 2026-12-15: a minimized bound window kept the phase
+  CHOOSING/SHOWING, so restoring it with the mouse stopped Act. The loop now
+  arms while one is minimized and on the tick after.
+- RESOLVED 2026-12-15: `drive_live` took its home at launch; it now arms
+  at its first `stop()` check.
 - With an UNKNOWN thread DPI awareness (accepted by
   `_require_physical_pixels`), `GetCursorPos` may be virtualized while
   `target.rect` is physical: every click step after the first would end in
@@ -3245,3 +3245,8 @@ Open, all fail safe (a false stop, never a missed one):
 - The loop tests drive a fake session; add one test with the real
   `ModelTeachSession` crossing APPROVE->CHOOSING and CONFIRM_RISK->SHOWING
   (act in the same tick) with a real `Takeover`.
+
+### `test_a_case_is_sealed_on_disk_and_gone_when_deleted` is flaky in the full lane
+Failed once in the full hermetic lane on 2026-12-15 (2012 others passed),
+then passed 5 of 5 alone; nothing in `cases` had changed. Likely a timing or
+file-handle race under load. Capture the assertion the next time it fails.
