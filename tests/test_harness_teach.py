@@ -683,3 +683,16 @@ def test_a_quoted_name_seen_twice_or_risky_still_goes_through_the_usual_checks()
     two = _frame([_c(1, "A"), _c(2, "B")])
     assert _named_once('Pick "A" or "B"', two, two.ids) is None  # which one: the model
     assert _named_once('Click "A"', two, two.ids[1:]) is None  # rejected for this step
+
+
+def test_the_planner_is_asked_to_quote_each_controls_on_screen_name():
+    """Latency: a step that quotes the one control it uses is chosen without
+    a model call (_named_once), so the planner is asked to quote names."""
+
+    from ghostcursor.harness.teach import _named_once
+    from ghostcursor.providers.gateway import PLAN_SYSTEM_PROMPT
+
+    assert "double quotes" in PLAN_SYSTEM_PROMPT and 'Click "Insert"' in PLAN_SYSTEM_PROMPT
+    example = PLAN_SYSTEM_PROMPT.split("for example: ", 1)[1].split(")", 1)[0]
+    frame = _frame([_c(1)])
+    assert _named_once(example, frame, frame.ids) == frame.ids[0]  # the example itself is fast
