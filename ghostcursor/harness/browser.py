@@ -78,7 +78,12 @@ class Browser:
         self.executable = executable  # "chrome.exe" / "msedge.exe", for policy
 
     @classmethod
-    def launch(cls, url: str = "about:blank", *, timeout_s: float = 12.0) -> "Browser":
+    def launch(
+        cls, url: str = "about:blank", *, timeout_s: float = 12.0, background: bool = False
+    ) -> "Browser":
+        """``background`` (D202): headless, so it works while the person
+        keeps using their PC; the profile is still a fresh throwaway one."""
+
         exe = find_browser()
         if exe is None:
             raise RuntimeError("no Chrome or Edge found")
@@ -92,6 +97,7 @@ class Browser:
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--no-service-autorun",
+                *(["--headless=new", "--window-size=1280,900"] if background else []),
                 str(url),
             ]
         )
@@ -361,11 +367,19 @@ class Page:
             raise PermissionError(
                 f"something else is over {control.name!r}; Orbyn did not click"
             )
-        for kind in ("mousePressed", "mouseReleased"):
-            self.cmd(
-                "Input.dispatchMouseEvent",
-                {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1},
-            )
+        from ghostcursor import audit
+
+        fields = dict(via="browser", action="click", control_type=control.role, app=getattr(self, "executable", "") or None)
+        try:
+            for kind in ("mousePressed", "mouseReleased"):
+                self.cmd(
+                    "Input.dispatchMouseEvent",
+                    {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1},
+                )
+        except BaseException:
+            audit.record("act_step", outcome="failed", **fields)  # no page text
+            raise
+        audit.record("act_step", outcome="done", **fields)
 
     def type_text(
         self, control: PageControl, text: str, *, approved: bool = False, deny=()

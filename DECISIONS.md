@@ -8701,3 +8701,27 @@ agents and connections. The owner chose to restructure.
   plan are gone.
 - Plain words: "Save to use again" and "Saved plans" for skills, sentence
   case instead of forced lowercase.
+
+## D202 — Act on the web in the background, in Orbyn's own hidden browser (owner decision)
+
+Date: 2026-12-16. Tier 1. Meta's Muse reached Windows on 15 Dec 2026 and
+works in the background while the person keeps using their PC; Orbyn's Act
+takes the real mouse. The owner chose to build the background path. It
+amends "background jobs are read-only" (D178) for this one kind only.
+
+- **Where.** Only in a browser Orbyn launches itself (D184): a headless
+  Chrome/Edge with a throwaway profile, deleted when the task ends. Never the
+  person's everyday browser, never their desktop, never a signed-in profile.
+  Input goes to the page through CDP, never to the system mouse or keyboard.
+- **What.** Clicks only, toward one goal the person typed, Jev choosing each
+  control (D185 drive). No typing, no keys, no paste. Every click names an
+  observed node; HIGH_RISK labels and the deny list are refused at click
+  time; an unreadable label fails closed; the organisation's policy
+  (`act_disabled`, BlockedApps) applies.
+- **Who starts it.** Only the person, approving that one task (goal, start
+  page, step cap) right before it starts. A routine, an agent, a plan or a
+  chat "yes" (D200) can never start it: nothing acts unattended.
+- **Stops.** Stop, ESC, the time limit (3 min by default) and the step cap
+  (8) each end it; the browser and its profile are removed on every exit.
+- **Record.** `drive_approved` when it starts and one `act_step`
+  (via=browser) per click in the local audit log; no page text.

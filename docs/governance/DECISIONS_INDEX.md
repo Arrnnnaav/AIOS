@@ -235,5 +235,6 @@ with the script named at the bottom; edit the curated table by hand.
 - D199 — A risky click named in the plan is approved with the plan (owner decision)
 - D200 — Chat asks in words; a plain yes starts the job (owner decision)
 - D201 — Chat, Activity, Cases: every tool in one Tools menu (owner decision)
+- D202 — Act on the web in the background, in Orbyn's own hidden browser (owner decision)
 
 _Generated from `DECISIONS.md` headings by `py -3.12 tools/render_decisions_index.py`._

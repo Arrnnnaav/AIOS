@@ -16,6 +16,8 @@ Type to discuss. Commands:
   /plan idea <n>    a plan for approach n of /ideate
   /agent new <need> | save | use <name> [k=v] | list   reusable agents
   /web [url]        open Orbyn's browser, read the page's controls (read-only)
+  /web do <url> <goal>  after you approve, click toward the goal in a hidden browser (D202)
+  /web stop         end the background web task
   /plan edit <n> <text> | drop <n> | add <text>
                     edit the plan; each edit is a new proposal
   /convert <src> <fmt>  convert a file locally (image via Pillow; media via
@@ -1182,6 +1184,52 @@ def main(argv: list[str] | None = None) -> int:
                         )
                 except ValueError as exc:
                     print(exc)
+            elif command == "/web" and rest.strip().partition(" ")[0] in ("do", "stop"):
+                # D202: one approved task in Orbyn's own hidden browser, while
+                # the person keeps working. Never started by anything else.
+                import threading
+
+                from ghostcursor.harness import background
+
+                verb, _, more = rest.strip().partition(" ")
+                running = web.get("task") is not None and web["task"].is_alive()
+                if verb == "stop":
+                    if running:
+                        web["task_stop"].set()
+                        print("stopping the background task")
+                    else:
+                        print("no background task is running")
+                elif running:
+                    print("a background task is already running; /web stop ends it")
+                else:
+                    url, _, goal = more.strip().partition(" ")
+                    if url and not url.startswith(("http://", "https://")):
+                        url = "https://" + url
+                    if not url or not goal.strip():
+                        print("usage: /web do <address> <what to do there>")
+                    else:
+                        print(background.describe(goal, url))
+                        if input("Start it? [y/N] ").strip().lower() != "y":
+                            print("not started")
+                        else:
+                            halt = threading.Event()
+
+                            def work(goal=goal, url=url, halt=halt):
+                                try:
+                                    done = background.web_task(
+                                        goal, url, gateway=workspace.gateway,
+                                        approved=True, stop=halt.is_set,
+                                    )  # fmt: skip
+                                    print(f"\n[background] {background.summary(done)}")
+                                except Exception as exc:
+                                    print(f"\n[background] not done: {exc}")
+
+                            web["task_stop"] = halt
+                            web["task"] = threading.Thread(
+                                target=work, daemon=True, name="orbyn-web-task"
+                            )
+                            web["task"].start()
+                            print("started in a hidden browser; keep working. /web stop ends it")
             elif command == "/web":
                 from ghostcursor.harness import browser
 
@@ -1218,6 +1266,8 @@ def main(argv: list[str] | None = None) -> int:
                 sum_ = palette.calc(line)
                 print(sum_ if sum_ is not None else workspace.discuss(line))
     finally:
+        if web.get("task_stop") is not None:
+            web["task_stop"].set()  # quitting ends a background task too
         if web["browser"] is not None:
             web["browser"].close()
         brain.close()
