@@ -163,6 +163,8 @@ def test_launch_background_is_headless_with_a_throwaway_profile(monkeypatch, tmp
         def wait(self, timeout=None):
             return 0
 
+    (tmp_path / "chrome.exe").touch()  # hermetic: never this PC's own Chrome
+    monkeypatch.setattr(browser, "_CHROME", tmp_path / "chrome.exe")
     monkeypatch.setattr(browser, "find_browser", lambda: tmp_path / "chrome.exe")
     monkeypatch.setattr(browser.subprocess, "Popen", lambda args, **kw: seen.setdefault("args", args) and Proc())
     monkeypatch.setattr(browser.urllib.request, "urlopen", lambda *a, **k: None)
@@ -290,6 +292,8 @@ def test_background_mode_denies_downloads_and_windows_sign_in(monkeypatch, tmp_p
         def wait(self, timeout=None):
             return 0
 
+    (tmp_path / "chrome.exe").touch()  # hermetic: never this PC's own Chrome
+    monkeypatch.setattr(browser, "_CHROME", tmp_path / "chrome.exe")
     monkeypatch.setattr(browser, "find_browser", lambda: tmp_path / "chrome.exe")
     monkeypatch.setattr(browser.subprocess, "Popen", lambda args, **kw: seen.setdefault("args", args) and Proc())
     monkeypatch.setattr(browser.urllib.request, "urlopen", lambda *a, **k: None)
@@ -358,3 +362,18 @@ def test_the_model_sees_opaque_ids_never_the_browsers_node_handles(monkeypatch):
     page.drive("g", Gate(), approved=True, max_steps=3)
     assert not {"731", "912"} & set(seen["ids"]) and not {"731", "912"} & seen["tainted"]
     assert clicked == [912]  # the second offered id still clicks the right node
+
+
+def test_background_mode_never_uses_edge(monkeypatch, tmp_path):
+    """FOLLOWUPS (D202 review): a fresh Edge profile may sign in to the
+    Windows Microsoft account on its own, and only machine-wide policy turns
+    that off. A hidden task therefore runs only in Chrome; Edge-only PCs get
+    a plain refusal. The visible /web reader may still use Edge."""
+
+    launched = []
+    monkeypatch.setattr(browser, "_CHROME", tmp_path / "no-chrome.exe")  # not installed
+    monkeypatch.setattr(browser, "find_browser", lambda: tmp_path / "msedge.exe")
+    monkeypatch.setattr(browser.subprocess, "Popen", lambda args, **kw: launched.append(args))
+    with pytest.raises(RuntimeError, match="Chrome"):
+        browser.Browser.launch("https://example.org", background=True)
+    assert launched == []

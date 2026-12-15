@@ -3261,10 +3261,10 @@ and Windows integrated sign-in (`--auth-server-allowlist=_`) off in background
 mode; the approval text no longer claims "not signed in to anything"; quitting
 the console waits up to 20 s for the task's browser to close. Open:
 
-- **Edge implicit sign-in.** With Edge (used only when Chrome is absent) a
-  fresh profile may sign in to the Windows Microsoft/Entra account on its
-  own. Find and pass the switch that turns that off, verified live, before
-  telling a person "none of your saved logins" on an Edge-only PC.
+- RESOLVED 2026-12-16: Edge implicit sign-in has no command-line switch
+  (only machine-wide BrowserSignin / ImplicitSignInEnabled policy, which
+  Orbyn must not change), so background mode runs only in Chrome and an
+  Edge-only PC gets a plain refusal. The visible /web reader may use Edge.
 - RESOLVED 2026-12-16: option ids were CDP backendNodeIds; the browser
   drive now offers opaque per-look ids (p1, p2, ...).
 - **Console tests.** Nothing pins that `/web do` starts only on exactly

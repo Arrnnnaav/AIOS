@@ -85,6 +85,14 @@ class Browser:
         keeps using their PC; the profile is still a fresh throwaway one."""
 
         exe = find_browser()
+        if background and not _CHROME.exists():
+            # A fresh Edge profile may sign in to the Windows Microsoft account
+            # on its own, and only machine-wide policy stops it: a hidden task
+            # never runs in Edge (D202 review).
+            raise RuntimeError(
+                "background web tasks need Google Chrome; Edge can sign in to your "
+                "Microsoft account on its own"
+            )
         if exe is None:
             raise RuntimeError("no Chrome or Edge found")
         port = _free_port()
