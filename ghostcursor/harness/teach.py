@@ -299,6 +299,25 @@ def change_observed(
     return False
 
 
+#: Actions whose effect is text in the chosen field: seen by its length.
+_TYPED = frozenset({"type", "paste", "paste_text"})
+
+
+def typed_into(chosen: Candidate, after: ObservationFrame) -> bool:
+    """True when the chosen field's value length changed: the typed text
+    landed. Needs the same field (runtime id) read both times; a partial
+    read is never evidence (as change_observed)."""
+
+    if chosen.value_len is None or chosen.window in after.incomplete + after.minimized:
+        return False
+    now = [
+        c
+        for c in after.candidates
+        if c.window == chosen.window and c.runtime_id == chosen.runtime_id
+    ]
+    return len(now) == 1 and now[0].value_len is not None and now[0].value_len != chosen.value_len
+
+
 #: A window reporting this few controls shows only its title bar (System,
 #: Minimize, Maximize, Close): the app stopped exposing UI Automation.
 SPARSE_CONTROLS = 4
@@ -835,8 +854,13 @@ class ModelTeachSession:
             observed = change_observed(
                 step.expected_change, self._chosen, self._before, frame
             )
+            typed = (
+                not observed
+                and getattr(step, "action", "click") in _TYPED
+                and typed_into(self._chosen, frame)
+            )
             settle_why = "acted (no change seen)"
-            if settled and not observed and not confirm and self.act is not None:
+            if settled and not observed and not typed and not confirm and self.act is not None:
                 # Step-verification (D179): no deterministic change was seen, so
                 # ask Jev whether the step actually happened. A confident "no"
                 # re-looks instead of counting a false completion; anything else
@@ -865,12 +889,14 @@ class ModelTeachSession:
                         self._reask("the step did not take effect")
                         return Display(self.phase, self.message)
                     settle_why = "acted (Jev: likely done)"
-            if confirm or observed or settled:
+            if confirm or observed or typed or settled:
                 why = (
                     "you confirmed"
                     if confirm
                     else f"observed {step.expected_change.value}"
                     if observed
+                    else "observed the typed text land"
+                    if typed
                     else settle_why
                 )
                 self.completed.append((self.step + 1, why))

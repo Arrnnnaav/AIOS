@@ -59,6 +59,25 @@ def _state(info) -> str:
     return ";".join(parts)
 
 
+#: Value.Value: read only for these types, and only its LENGTH is kept, to
+#: see a typing step land (never the text, rule 6). A Document is left out:
+#: its value can be a whole file.
+_VALUE_PROPERTY = 30045
+_VALUE_TYPES = ("Edit", "ComboBox")
+
+
+def _value_len(info, control_type: str, password: bool) -> int | None:
+    """The length of the control's value, or None when it is not read."""
+
+    if password or control_type not in _VALUE_TYPES:
+        return None
+    try:
+        value = info.element.GetCurrentPropertyValue(_VALUE_PROPERTY)
+    except Exception:
+        return None
+    return len(value) if isinstance(value, str) else None
+
+
 def _focused(info) -> bool:
     try:
         return bool(info.element.CurrentHasKeyboardFocus)
@@ -100,6 +119,7 @@ def read_window(
                 runtime_id = tuple(int(v) for v in (info.runtime_id or ()))
                 if rect is None or not runtime_id:
                     continue
+                password = _is_password(info)
                 controls.append(
                     RawControl(
                         runtime_id=runtime_id,
@@ -108,9 +128,10 @@ def read_window(
                         rect=rect,
                         enabled=bool(info.enabled),
                         offscreen=_is_offscreen(info),
-                        is_password=_is_password(info),
+                        is_password=password,
                         state=_state(info),
                         focused=_focused(info),
+                        value_len=_value_len(info, control_type, password),
                     )
                 )
             except Exception:

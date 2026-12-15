@@ -82,6 +82,9 @@ class RawControl:
     #: to verify CHOSEN_STATE_CHANGES (spec section 5).
     state: str = ""
     focused: bool = False
+    #: Length of an Edit/ComboBox value (never its text); local only, to see
+    #: a typing step land. None: not read (other types, passwords).
+    value_len: int | None = None
 
 
 @dataclass(frozen=True)
@@ -107,6 +110,7 @@ class Candidate:
     region: str  # coarse position within its window, for the model
     state: str = ""
     focused: bool = False
+    value_len: int | None = None  # local only, never in model_view
 
 
 @dataclass(frozen=True)
@@ -229,6 +233,7 @@ def build_frame(
             region_of(control.rect, window_rect),
             control.state,
             control.focused,
+            control.value_len,
         )
         for number, (binding, control, window_rect) in enumerate(
             kept[:MAX_CANDIDATES], start=1
