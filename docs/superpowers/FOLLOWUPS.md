@@ -3250,3 +3250,22 @@ Open, all fail safe (a false stop, never a missed one):
 Failed once in the full hermetic lane on 2026-12-15 (2012 others passed),
 then passed 5 of 5 alone; nothing in `cases` had changed. Likely a timing or
 file-handle race under load. Capture the assertion the next time it fails.
+
+## From the D202 review (0309a6b, 2026-12-16)
+
+No blocking finding. Closed in the follow-up commit: Stop/ESC/time limit read
+again right before a page click; one deadline per CDP reply; downloads denied
+and Windows integrated sign-in (`--auth-server-allowlist=_`) off in background
+mode; the approval text no longer claims "not signed in to anything"; quitting
+the console waits up to 20 s for the task's browser to close. Open:
+
+- **Edge implicit sign-in.** With Edge (used only when Chrome is absent) a
+  fresh profile may sign in to the Windows Microsoft/Entra account on its
+  own. Find and pass the switch that turns that off, verified live, before
+  telling a person "none of your saved logins" on an Edge-only PC.
+- **Option ids are CDP backendNodeIds** (pre-D202): map them to opaque
+  per-step ids before Jev sees them.
+- **Console tests.** Nothing pins that `/web do` starts only on exactly
+  "y", or the 20 s join on quit; the console loop has no test harness.
+- **ESC anywhere stops it.** Fail safe and now said in the approval text;
+  measure whether people trip it by accident while working elsewhere.

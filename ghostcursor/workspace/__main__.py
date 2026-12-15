@@ -1267,7 +1267,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(sum_ if sum_ is not None else workspace.discuss(line))
     finally:
         if web.get("task_stop") is not None:
-            web["task_stop"].set()  # quitting ends a background task too
+            web["task_stop"].set()  # quitting ends a background task too,
+            if web.get("task") is not None:  # and waits for its browser to close
+                web["task"].join(timeout=20)
         if web["browser"] is not None:
             web["browser"].close()
         brain.close()

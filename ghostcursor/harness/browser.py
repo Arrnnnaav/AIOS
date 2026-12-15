@@ -97,7 +97,12 @@ class Browser:
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--no-service-autorun",
-                *(["--headless=new", "--window-size=1280,900"] if background else []),
+                *(
+                    # D202: hidden, and no Windows sign-in (NTLM/Kerberos) sent to any site
+                    ["--headless=new", "--window-size=1280,900", "--auth-server-allowlist=_"]
+                    if background
+                    else []
+                ),
                 str(url),
             ]
         )
@@ -160,6 +165,7 @@ class Page:
         import websocket  # websocket-client
 
         self.executable = executable
+        self.timeout_s = timeout_s
         self.ws = websocket.create_connection(ws_url, timeout=timeout_s)
         self._id = 0
         self.cmd("Page.enable")
@@ -170,7 +176,12 @@ class Page:
         self._id += 1
         mid = self._id
         self.ws.send(json.dumps({"id": mid, "method": method, "params": params or {}}))
+        # One deadline for the reply: a page that keeps sending events must
+        # not hold a task past its time limit (review of 0309a6b).
+        deadline = time.monotonic() + getattr(self, "timeout_s", 10.0)
         while True:
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"{method}: no reply in time")
             message = json.loads(self.ws.recv())
             if message.get("id") == mid:
                 if "error" in message:
@@ -354,7 +365,12 @@ class Page:
         if any(d and d.casefold() in name for d in deny or ()):
             raise PermissionError(f"{control.name!r} is on the deny list")
 
-    def click(self, control: PageControl, *, approved: bool = False, deny=()) -> None:
+    def click(
+        self, control: PageControl, *, approved: bool = False, deny=(), stop=None
+    ) -> None:
+        """``stop`` (Stop, ESC, the time limit) is read again right before the
+        click is sent: the checks above take several CDP round trips."""
+
         self._guard(control, approved, deny)
         self.cmd(
             "DOM.scrollIntoViewIfNeeded", {"backendNodeId": control.backend_node_id}
@@ -370,6 +386,8 @@ class Page:
         from ghostcursor import audit
 
         fields = dict(via="browser", action="click", control_type=control.role, app=getattr(self, "executable", "") or None)
+        if stop is not None and stop():
+            raise PermissionError("stopped before the click")
         try:
             for kind in ("mousePressed", "mouseReleased"):
                 self.cmd(
@@ -452,7 +470,7 @@ class Page:
                 raise PermissionError(f"{now!r} is on the deny list")
             if HIGH_RISK.search(now):
                 raise PermissionError(f"Orbyn will not click {now!r} without asking")
-            self.click(control, approved=True, deny=())
+            self.click(control, approved=True, deny=(), stop=stop)
 
         return drive_until(
             goal,

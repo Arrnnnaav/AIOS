@@ -20,6 +20,10 @@ class FakePage:
     def navigate(self, url, **kw):
         self.log.append(("navigate", url))
 
+    def cmd(self, method, params=None):
+        self.log.append((method, params))
+        return {}
+
     def drive(self, goal, gateway, *, approved, deny, max_steps, stop):
         self.log.append(("drive", goal, approved, tuple(deny), max_steps))
         self.stop = stop
@@ -203,3 +207,103 @@ def test_a_result_reads_in_plain_words():
     assert background.summary(Result("blocked", "'Delete' is risky", 1)) == (
         "stopped before a step it may not do after 1 click(s) ('Delete' is risky)"
     )
+
+
+def _clickable_page(monkeypatch, calls):
+    page = browser.Page.__new__(browser.Page)
+    page.executable = "chrome.exe"
+    page.cmd = lambda method, params=None: calls.append(method) or {}
+    monkeypatch.setattr(page, "_rect", lambda node: (0, 0, 10, 10), raising=False)
+    monkeypatch.setattr(page, "_hit_is", lambda node, x, y: True, raising=False)
+    from ghostcursor.harness import binding
+
+    monkeypatch.setattr(binding, "denied", lambda exe: False)
+    return page
+
+
+def test_a_stop_during_the_checks_before_a_click_stops_the_click(monkeypatch):
+    """Review of 0309a6b: the drive's stop() is read before act(), but the
+    click's checks take several CDP round trips; it is read again last."""
+
+    calls = []
+    page = _clickable_page(monkeypatch, calls)
+    control = browser.PageControl("button", "Opening hours", 7, (0, 0, 10, 10))
+    with pytest.raises(PermissionError):
+        page.click(control, approved=True, stop=lambda: True)
+    assert "Input.dispatchMouseEvent" not in calls
+    page.click(control, approved=True, stop=lambda: False)
+    assert "Input.dispatchMouseEvent" in calls
+
+
+def test_the_drive_hands_its_stop_to_each_click(monkeypatch):
+    calls, seen = [], {}
+    page = _clickable_page(monkeypatch, calls)
+    control = browser.PageControl("button", "Opening hours", 7, (0, 0, 10, 10))
+    monkeypatch.setattr(page, "controls", lambda: [control], raising=False)
+    monkeypatch.setattr(page, "visible_text_now", lambda node: "Opening hours", raising=False)
+    monkeypatch.setattr(page, "label_now", lambda node: "Opening hours", raising=False)
+    monkeypatch.setattr(page, "click", lambda c, **k: seen.update(k), raising=False)
+
+    class Gate:
+        def choose(self, envelope, ids, **kw):
+            from ghostcursor.providers.schemas import Choice
+
+            return Choice("7", {"7": 1.0}) if "stop" not in seen else Choice("DONE", {"DONE": 1.0})
+
+    halt = lambda: False  # noqa: E731
+    page.drive("g", Gate(), approved=True, max_steps=2, stop=halt)
+    assert seen["stop"] is halt
+
+
+def test_a_cdp_reply_that_never_comes_ends_at_the_deadline():
+    page = browser.Page.__new__(browser.Page)
+    page._id, page.timeout_s = 0, 0.05
+
+    class Chatty:  # events keep arriving, the reply never does
+        sent = 0
+
+        def send(self, raw):
+            pass
+
+        def recv(self):
+            import time
+
+            self.sent += 1
+            assert self.sent < 2000, "cmd kept waiting past its deadline"  # fail, never hang
+            time.sleep(0.001)
+            return '{"method": "Network.dataReceived"}'
+
+    page.ws = Chatty()
+    with pytest.raises(RuntimeError):
+        page.cmd("DOM.getDocument")
+
+
+def test_background_mode_denies_downloads_and_windows_sign_in(monkeypatch, tmp_path):
+    seen = {}
+
+    class Proc:
+        pid = 1
+
+        def poll(self):
+            return 0
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(browser, "find_browser", lambda: tmp_path / "chrome.exe")
+    monkeypatch.setattr(browser.subprocess, "Popen", lambda args, **kw: seen.setdefault("args", args) and Proc())
+    monkeypatch.setattr(browser.urllib.request, "urlopen", lambda *a, **k: None)
+    browser.Browser.launch("https://example.org", background=True).close()
+    assert "--auth-server-allowlist=_" in seen["args"]  # no NTLM/Kerberos to any site
+    log = []
+    page = FakePage(log)
+    page.cmd = lambda method, params=None: log.append((method, params))
+    _run(log, launch=lambda url, background: FakeBrowser(log, page))
+    assert ("Page.setDownloadBehavior", {"behavior": "deny"}) in log
+    assert log.index(("Page.setDownloadBehavior", {"behavior": "deny"})) < [e[0] for e in log].index("drive")
+
+
+def test_the_approval_text_is_honest_about_logins_and_esc():
+    text = background.describe("g", "https://example.org")
+    assert "not signed in" not in text
+    assert "none of your saved logins" in text and "ESC anywhere" in text

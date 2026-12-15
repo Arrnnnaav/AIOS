@@ -75,6 +75,8 @@ def web_task(
     try:
         page = owned.page()
         try:
+            # Nothing the drive clicks may save a file behind the person's back.
+            page.cmd("Page.setDownloadBehavior", {"behavior": "deny"})
             return page.drive(
                 goal,
                 gateway,
@@ -96,8 +98,9 @@ def describe(goal: str, url: str, max_steps: int = DEFAULT_STEPS, seconds: float
         f"Orbyn will work in its own hidden browser, starting at {url}, toward: "
         f"{' '.join(goal.split())}\n"
         f"It only clicks (never types), at most {max_steps} times; it will not "
-        "click anything that deletes, sends, pays, signs in or similar; it is not "
-        "signed in to anything. It stops on ESC, /web stop, or after "
+        "click anything that deletes, sends, pays, signs in or similar. It starts "
+        "with a fresh browser profile and none of your saved logins, and saves no "
+        "downloads. It stops on Stop, ESC anywhere, or after "
         f"{seconds / 60:g} minutes, and the browser is deleted when it ends."
     )
 
