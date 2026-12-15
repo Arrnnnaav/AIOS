@@ -42,6 +42,9 @@ from ghostcursor.harness.uia_reader import (
 )
 
 TICK_S = 0.1
+#: The loop's tick while Orbyn is choosing or acting: each hand-off inside a
+#: step (the choice arriving, the act, the change seen) waits for a tick.
+ACT_TICK_S = 0.03
 OBSERVE_INTERVAL_S = 0.4
 #: Failed reads in a row before a window that is still bound counts as gone:
 #: one UIA hiccup must not end the session (the identity check stays strict).
@@ -762,7 +765,8 @@ def run_model_teach(
                 code = 0 if display.phase is Phase.DONE else 2
                 break
             window.pump_messages_nonblocking()
-            time.sleep(TICK_S)
+            busy = session.phase is Phase.CHOOSING or (act and session.phase in _ORBYN_ACTING)
+            time.sleep(ACT_TICK_S if busy else TICK_S)
     except KeyboardInterrupt:
         say("Interrupted - exiting.")
     finally:

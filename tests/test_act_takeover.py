@@ -54,6 +54,7 @@ def _run(monkeypatch, phases, pos, *, between=None, during_act=None):
     from ghostcursor.harness import teach_live
 
     ticks, performed = [], []
+    naps = _run.naps = []  # (phase, seconds) per loop sleep
     phase_iter = iter(phases)
     live = {}
 
@@ -91,7 +92,8 @@ def _run(monkeypatch, phases, pos, *, between=None, during_act=None):
             during_act()
         return "clicked"
 
-    def sleep(_):
+    def sleep(seconds):
+        naps.append((live["session"].phase if "session" in live else None, seconds))
         if between and "session" in live:
             between(live["session"].phase)
 
@@ -461,3 +463,18 @@ def test_drive_takes_its_home_when_it_starts_not_at_launch(monkeypatch):
     monkeypatch.setattr(act_mod, "Takeover", takeover_then_hand_settles)
     teach_live.drive_live("g", [11], gateway=SimpleNamespace(), approved=True, say=lambda s: None)
     assert seen == {"first": False, "then": True}
+
+
+def test_the_loop_ticks_faster_only_while_orbyn_has_the_mouse(monkeypatch):
+    """Latency: each hand-off inside a step (the choice arriving, the act,
+    the change seen) waits for a loop tick; Orbyn ticks fast while acting,
+    and at the normal rate while the person reads or decides."""
+
+    from ghostcursor.harness import teach_live
+
+    phases = [Phase.APPROVE, Phase.APPROVE, Phase.CHOOSING, Phase.SHOWING, Phase.SHOWING]
+    _run(monkeypatch, phases, [(100, 100)])
+    naps = dict(_run.naps)
+    assert naps[Phase.APPROVE] == teach_live.TICK_S
+    assert naps[Phase.SHOWING] == teach_live.ACT_TICK_S < teach_live.TICK_S
+    assert naps[Phase.CHOOSING] == teach_live.ACT_TICK_S
