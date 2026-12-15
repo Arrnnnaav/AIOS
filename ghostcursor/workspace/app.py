@@ -1803,6 +1803,10 @@ class App:
                 "events": events,
                 "sent": sent,
             }
+        if action == "audit_recent":  # "What Orbyn did", as plain sentences
+            from ghostcursor import audit
+
+            return {"entries": audit.recent(30)}
         if action == "audit_export":  # a copy for an auditor, verified
             from ghostcursor import audit
 

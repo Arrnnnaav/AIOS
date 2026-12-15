@@ -221,6 +221,79 @@ def verify(path: Path | None = None) -> tuple[bool, int, int | None]:
     return True, len(lines), None
 
 
+_VERBS = {"click": ("clicked", "clicking"), "type": ("typed into", "typing into"),
+          "paste": ("pasted into", "pasting into"), "paste_text": ("pasted into", "pasting into"),
+          "keys": ("pressed keys in", "pressing keys in"), "copy": ("copied from", "copying from"),
+          "type_focused": ("typed into", "typing into")}  # fmt: skip
+#: Events kept for tuning, not for the person's timeline.
+_QUIET = {"step_timing"}
+
+
+def _a(word: str) -> str:
+    return ("an " if word[:1].lower() in "aeiou" else "a ") + word
+
+
+def describe(row) -> str | None:
+    """One audit entry as a plain sentence, or None to leave it out. Built
+    only from the logged fields, which never hold goals or screen text."""
+
+    if not isinstance(row, dict):
+        return None
+    event = row.get("event")
+    if event not in EVENTS or event in _QUIET:
+        return None
+    get = lambda key, default="": str(row.get(key) if row.get(key) is not None else default)[:MAX_FIELD]  # noqa: E731
+    where = " in its hidden browser" if get("via") == "browser" else (f" in {get('app')}" if get("app") else "")
+    if event == "plan_approved":
+        return f"You approved a {get('steps', '?')}-step plan{where}."
+    if event == "act_step":
+        did, doing = _VERBS.get(get("action"), ("acted on", "acting on"))
+        thing = _a(get("control_type", "control"))
+        outcome = get("outcome")
+        if outcome == "done":
+            return f"Orbyn {did} {thing}{where}."
+        state = "was refused" if outcome == "refused" else "failed"
+        return f"Orbyn {state} {doing} {thing}{where}."
+    if event == "act_run":
+        return f"An approved plan finished {get('completed', '?')} of {get('steps', '?')} steps{where}."
+    if event == "drive_approved":
+        return f"You approved a task of up to {get('max_steps', '?')} clicks."
+    if event == "egress":
+        if get("failure"):
+            return f"A request to {get('provider')} failed ({get('failure')})."
+        return f"A request went to {get('provider')}."
+    if event == "mcp_call":
+        return f"A tool ran ({get('outcome')})."
+    words = event.replace("_", " ")
+    outcome = get("outcome")
+    return f"{words[:1].upper()}{words[1:]}" + (f" ({outcome})." if outcome else ".")
+
+
+def recent(limit: int = 30, path: Path | None = None) -> list[dict]:
+    """The latest entries as {"at", "text"}, newest first (noise left out)."""
+
+    path = path or default_path()
+    if _pending.get(path):
+        flush()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    out = []
+    for raw in reversed(lines):
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            continue
+        text = describe(row)
+        if text is not None:
+            at = row.get("at")
+            out.append({"at": at if isinstance(at, (int, float)) and not isinstance(at, bool) else None, "text": text})
+            if len(out) >= limit:
+                break
+    return out
+
+
 def export(dest: Path, path: Path | None = None) -> tuple[bool, int, int | None]:
     """Copy the log for the owner, with the result of verifying it."""
 

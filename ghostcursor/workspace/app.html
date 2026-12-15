@@ -2068,18 +2068,26 @@ function renderBrain() {
   up.style.marginTop = "8px"; box.append(up);
   const au = el("div", "mem"); const aumeta = el("div", "meta"); aumeta.append(el("span", "kind", "activity log"));
   const auCheck = el("button", "secondary", "Check"); auCheck.style.marginLeft = "auto";
-  const auSave = el("button", "secondary", "Export"); auSave.style.marginLeft = "6px"; aumeta.append(auCheck, auSave);
+  const auSave = el("button", "secondary", "Export"); auSave.style.marginLeft = "6px";
+  const auRecent = el("button", "secondary", "Recent"); auRecent.style.marginLeft = "6px"; aumeta.append(auCheck, auRecent, auSave);
   const auOut = el("div", "note"); auOut.style.textAlign = "left"; auOut.hidden = true; auOut.setAttribute("role", "status");
   auCheck.onclick = async () => {
     let r; try { r = await api("audit_summary"); } catch (e) { return toast(e.message); }
     auOut.hidden = false; auOut.replaceChildren();
     auOut.append(el("div", "", r.intact ? `Intact: ${r.lines} entries, none edited, reordered or removed from the middle. (Entries cut from the very end cannot be detected.)` : `Broken at entry ${r.broken_at} of ${r.lines}: the record was changed after it was written.`));
-    const names = { plan_approved: "plans you approved", act_step: "steps Orbyn performed", act_run: "runs of approved plans", drive_approved: "browser sessions you approved", egress: "requests that left this computer", team_publish: "team publishes", team_sync: "team syncs" };
+    const names = { plan_approved: "plans you approved", act_step: "steps Orbyn performed", act_run: "runs of approved plans", drive_approved: "browser sessions you approved", egress: "requests that left this computer", team_publish: "team publishes", team_sync: "team syncs", step_timing: "step timings" };
     const parts = Object.entries(r.events).map(([k, n]) => `${n} ${names[k] || k}`);
     auOut.append(el("div", "", parts.length ? `Last ${r.days} days: ${parts.join(", ")}.` : `Nothing recorded in the last ${r.days} days.`));
     if (r.oldest) auOut.append(el("div", "", "The record goes back to " + new Date(r.oldest * 1000).toLocaleDateString() + ". Orbyn never deletes it."));
     const to = Object.entries(r.sent).map(([k, n]) => `${k} ${n}`);
     if (to.length) auOut.append(el("div", "", "Sent to: " + to.join(", ") + "."));
+  };
+  // What Orbyn did, newest first, in plain sentences (events only, as logged).
+  auRecent.onclick = async () => {
+    let r; try { r = await api("audit_recent"); } catch (e) { return toast(e.message); }
+    auOut.hidden = false; auOut.replaceChildren();
+    if (!r.entries.length) return auOut.append(el("div", "", "Nothing recorded yet."));
+    for (const e of r.entries) auOut.append(el("div", "", (e.at ? new Date(e.at * 1000).toLocaleString() + " · " : "") + e.text));
   };
   auSave.onclick = () => act("audit_export", {}).then((r) => r && toast("Saved " + r.path + (r.intact ? "" : " (the record is broken)"), true));
   au.append(aumeta, el("div", "", "A log of what Orbyn did on this computer, made so it cannot be quietly changed."),
