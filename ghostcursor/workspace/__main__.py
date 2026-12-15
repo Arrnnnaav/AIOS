@@ -1219,14 +1219,17 @@ def main(argv: list[str] | None = None) -> int:
                                     done = background.web_task(
                                         goal, url, gateway=workspace.gateway,
                                         approved=True, stop=halt.is_set,
+                                        deny=tuple(workspace.active_deny) or DEFAULT_ACT_DENY,  # as the app
                                     )  # fmt: skip
                                     print(f"\n[background] {background.summary(done)}")
                                 except Exception as exc:
                                     print(f"\n[background] not done: {exc}")
 
                             web["task_stop"] = halt
+                            # Not a daemon: quitting waits for the task to close
+                            # its browser, so none is left running (review).
                             web["task"] = threading.Thread(
-                                target=work, daemon=True, name="orbyn-web-task"
+                                target=work, daemon=False, name="orbyn-web-task"
                             )
                             web["task"].start()
                             print("started in a hidden browser; keep working. /web stop ends it")
@@ -1269,7 +1272,7 @@ def main(argv: list[str] | None = None) -> int:
         if web.get("task_stop") is not None:
             web["task_stop"].set()  # quitting ends a background task too,
             if web.get("task") is not None:  # and waits for its browser to close
-                web["task"].join(timeout=20)
+                web["task"].join()  # bounded: stop is set, CDP calls have deadlines
         if web["browser"] is not None:
             web["browser"].close()
         brain.close()

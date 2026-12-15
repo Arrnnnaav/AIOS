@@ -299,11 +299,33 @@ def test_background_mode_denies_downloads_and_windows_sign_in(monkeypatch, tmp_p
     page = FakePage(log)
     page.cmd = lambda method, params=None: log.append((method, params))
     _run(log, launch=lambda url, background: FakeBrowser(log, page))
-    assert ("Page.setDownloadBehavior", {"behavior": "deny"}) in log
-    assert log.index(("Page.setDownloadBehavior", {"behavior": "deny"})) < [e[0] for e in log].index("drive")
+    deny = ("Browser.setDownloadBehavior", {"behavior": "deny"})  # every tab, popups too
+    assert deny in log and log.index(deny) < [e[0] for e in log].index("drive")
 
 
 def test_the_approval_text_is_honest_about_logins_and_esc():
     text = background.describe("g", "https://example.org")
     assert "not signed in" not in text
     assert "none of your saved logins" in text and "ESC anywhere" in text
+
+
+def test_stop_also_cancels_a_pending_model_choice(monkeypatch):
+    """Review of 4471644: Stop reaches the model call itself, not only the
+    next click."""
+
+    calls = []
+    page = _clickable_page(monkeypatch, calls)
+    control = browser.PageControl("button", "Opening hours", 7, (0, 0, 10, 10))
+    monkeypatch.setattr(page, "controls", lambda: [control], raising=False)
+    seen = {}
+
+    class Gate:
+        def choose(self, envelope, ids, **kw):
+            from ghostcursor.providers.schemas import Choice
+
+            seen["cancelled"] = kw.get("cancelled")
+            return Choice("DONE", {"DONE": 1.0})
+
+    halt = lambda: False  # noqa: E731
+    page.drive("g", Gate(), approved=True, max_steps=2, stop=halt)
+    assert seen["cancelled"] is halt

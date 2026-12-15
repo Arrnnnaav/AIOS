@@ -1107,16 +1107,20 @@ class App:
             url, goal = _web_task_args(body)
             code = secrets.token_urlsafe(16)
             with self._codes_lock:
-                self._web_codes = {code: (url, goal, self.clock() + self.WEB_APPROVAL_S)}  # the latest only
+                # The latest only; a monotonic clock, so a wall-clock jump cannot
+                # stretch or cut the window (review of 4471644).
+                self._web_codes = {code: (url, goal, time.monotonic() + self.WEB_APPROVAL_S)}
             return {"url": url, "text": background.describe(goal, url), "code": code}
         if action == "web_task":
             # D202: only the person's approval of exactly this task starts it.
             url, goal = _web_task_args(body)
             if body.get("approved") is not True:
                 raise PermissionError("approve this web task first")
+            if self.busy:  # refuse before the approval is used up
+                raise ValueError(f"busy: {self.busy}")
             with self._codes_lock:  # exactly the text shown, once, within the window
                 shown = self._web_codes.pop(str(body.get("code")), None)
-            if shown is None or shown[:2] != (url, goal) or shown[2] < self.clock():
+            if shown is None or shown[:2] != (url, goal) or shown[2] < time.monotonic():
                 raise PermissionError("that approval does not match what was shown; start again")
             self.start_web_task(goal, url)
             return {}

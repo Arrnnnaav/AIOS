@@ -3269,3 +3269,13 @@ the console waits up to 20 s for the task's browser to close. Open:
   "y", or the 20 s join on quit; the console loop has no test harness.
 - **ESC anywhere stops it.** Fail safe and now said in the approval text;
   measure whether people trip it by accident while working elsewhere.
+
+## From the D202 app review (4471644, 2026-12-16)
+
+No blocking finding. All closed in the follow-up commit: downloads denied
+browser-wide (popups and new tabs too); the console passes the same deny
+list as the app; the console task thread is no longer a daemon and quitting
+joins it, so no headless browser is orphaned; a busy app refuses before the
+approval code is used; the approval window runs on a monotonic clock; Stop
+is passed to the model's choice as `cancelled`; an HTTP-level test pins
+that a request without the page token starts nothing.

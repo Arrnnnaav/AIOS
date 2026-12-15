@@ -76,7 +76,8 @@ def web_task(
         page = owned.page()
         try:
             # Nothing the drive clicks may save a file behind the person's back.
-            page.cmd("Page.setDownloadBehavior", {"behavior": "deny"})
+            # Browser-wide, so a popup or a new tab a click opens is covered too.
+            page.cmd("Browser.setDownloadBehavior", {"behavior": "deny"})
             return page.drive(
                 goal,
                 gateway,

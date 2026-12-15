@@ -114,11 +114,43 @@ def test_an_approval_covers_only_the_text_shown_once(app, monkeypatch):
     assert len(started) == 1
 
 
-def test_an_approval_code_expires(app, monkeypatch):
+def test_a_busy_app_refuses_before_using_up_the_approval(app, monkeypatch):
+    monkeypatch.setattr(background, "web_task", lambda *a, **k: Result("done"))
+    body = _approve(app)
+    app.busy = "Thinking"
+    with pytest.raises(ValueError):
+        app.handle("web_task", body)
+    app.busy = ""
+    app.handle("web_task", body)  # the same approval still works once free
+    _wait(app)
+
+
+def test_the_approval_window_runs_on_a_monotonic_clock(app, monkeypatch):
+    from ghostcursor.workspace import app as appmod
+
     monkeypatch.setattr(background, "web_task", lambda *a, **k: pytest.fail("started"))
-    now = [1000.0]
-    app.clock = lambda: now[0]
+    now = [5000.0]
+    monkeypatch.setattr(appmod.time, "monotonic", lambda: now[0])
+    app.clock = lambda: 0.0  # the wall clock jumping back changes nothing
     body = _approve(app)
     now[0] += app.WEB_APPROVAL_S + 1
     with pytest.raises(PermissionError):
         app.handle("web_task", body)
+
+
+def test_without_the_page_token_nothing_starts(tmp_path, monkeypatch):
+    from tests.test_workspace_app import call
+    from ghostcursor.workspace.app import make_server
+
+    monkeypatch.setattr(background, "web_task", lambda *a, **k: pytest.fail("started"))
+    made = App("trip", make_workspace=lambda: Workspace("trip", Gateway(), Brain(tmp_path / "kb.sqlite"), root=tmp_path / "briefs"))
+    server = make_server(made, "secret-token")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        body = _approve(made)
+        status = call(server.server_port, "/api/web_task", body, token="wrong")[0]
+        assert status in (401, 403)
+        assert not made.busy
+    finally:
+        server.shutdown()
+        made.close()

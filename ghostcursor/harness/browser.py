@@ -451,6 +451,7 @@ class Page:
                 tuple(c.id for c in controls) + (DONE,),
                 question="Which control should be clicked next to reach the goal, "
                 "or DONE if the goal is already met?",
+                cancelled=stop,  # Stop reaches the model call too
             )
 
         def act(pick):
