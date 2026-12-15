@@ -34,7 +34,12 @@ from ghostcursor.harness.teach import (
     ModelTeachSession,
     Phase,
 )
-from ghostcursor.harness.uia_reader import is_minimized, read_window, wake_web_page, window_facts
+from ghostcursor.harness.uia_reader import (
+    is_minimized,
+    read_window,
+    wake_web_page,
+    window_facts,
+)
 
 TICK_S = 0.1
 OBSERVE_INTERVAL_S = 0.4
@@ -228,7 +233,7 @@ def _acting_banner() -> int:  # pragma: no cover - needs a desktop
     import win32con
     import win32gui
 
-    width, height = 360, 30
+    width, height = 440, 30  # fits the longer "ESC or move the mouse" line
     left = (win32api.GetSystemMetrics(0) - width) // 2
     hwnd = win32gui.CreateWindowEx(
         win32con.WS_EX_TOPMOST
@@ -237,7 +242,7 @@ def _acting_banner() -> int:  # pragma: no cover - needs a desktop
         | win32con.WS_EX_TRANSPARENT
         | win32con.WS_EX_LAYERED,
         "STATIC",
-        "  Orbyn is acting - press ESC to stop",
+        "  Orbyn is acting - press ESC or move the mouse to stop",
         win32con.WS_POPUP | win32con.WS_BORDER | 0x0201,  # SS_CENTER|SS_CENTERIMAGE
         left,
         8,
@@ -291,7 +296,7 @@ def drive_live(
     click = PlanStep("click", ExpectedChange.CHOSEN_STATE_CHANGES)  # action="click"
     gateway = gateway or (None if _observe else _default_gateway())
     live = _observe is None
-    observer = overlay = banner = None
+    observer = overlay = banner = takeover = None
     if live:
         from ghostcursor.harness.binding import bind
 
@@ -303,6 +308,11 @@ def drive_live(
             _require_physical_pixels()
             overlay = window.create_overlay_window(hidden_from_capture=True)
             banner = _acting_banner()
+            from ghostcursor.harness import act as act_mod
+
+            takeover = (
+                act_mod.Takeover()
+            )  # approved at launch: any move is the person's
         except BaseException:
             observer.stop()
             if overlay is not None:
@@ -350,20 +360,33 @@ def drive_live(
         if any(d and d.casefold() in (target.name or "").casefold() for d in deny):
             raise PermissionError(f"{target.name!r} is on the deny list")
         if HIGH_RISK.search(target.name or ""):  # renamed in place since choose()
-            raise PermissionError(f"Orbyn will not click {target.name!r} without asking")
-        did = (
-            _perform(click, target)
-            if _perform
-            else _live_perform(
-                click, target, windows[target.window], apps[target.window]
+            raise PermissionError(
+                f"Orbyn will not click {target.name!r} without asking"
             )
-        )
+        if takeover is not None and takeover.moved():
+            raise PermissionError("you moved the mouse, so Orbyn stopped")
+        try:
+            did = (
+                _perform(click, target)
+                if _perform
+                else _live_perform(
+                    click, target, windows[target.window], apps[target.window]
+                )
+            )
+        finally:
+            if takeover is not None:
+                takeover.placed_at(target.rect)
         say(f"[drive] {did}")
 
     def stopped():
         # The real ESC key is read only on the live path; a test injecting
         # _observe must not depend on the machine's keyboard state.
-        return stop() or (live and _escape_pressed()) or time.monotonic() >= deadline
+        return (
+            stop()
+            or (live and _escape_pressed())
+            or (takeover is not None and takeover.moved())
+            or time.monotonic() >= deadline
+        )
 
     if approved:
         from ghostcursor import audit
@@ -397,14 +420,40 @@ def _default_gateway():
     return Gateway()
 
 
-def _live_perform(step, target, window: int, app: str | None = None, binding=None, press=None):
+#: Phases in which Orbyn, not the person, has the mouse: a move then is a
+#: takeover. In every other phase the person is reading or deciding.
+_ORBYN_ACTING = frozenset({Phase.CHOOSING, Phase.SHOWING})
+
+
+def _guarded(perform, takeover):
+    """``perform`` with the takeover check right before every step (as ESC,
+    rule 4) and the pointer re-homed after it, if Orbyn left it there."""
+
+    from ghostcursor.harness import act as act_mod
+
+    def guarded(step, target):
+        if takeover.moved():
+            raise act_mod.TookOver("you moved the mouse, so Orbyn stopped")
+        try:
+            return perform(step, target)
+        finally:
+            takeover.placed_at(target.rect)
+
+    return guarded
+
+
+def _live_perform(
+    step, target, window: int, app: str | None = None, binding=None, press=None
+):
     """``app`` is the bound window's executable, known since binding; without
     it the window is identified here (an OpenProcess on this thread).
     ``binding``: checked right before acting, since the observer's check can
     be seconds old and a reused HWND may now belong to another app."""
 
     if binding is not None and not still_bound(binding):
-        raise PermissionError("the chosen window changed since it was bound; nothing was done")
+        raise PermissionError(
+            "the chosen window changed since it was bound; nothing was done"
+        )
 
     from ghostcursor import audit
     from ghostcursor.harness import act as act_mod
@@ -508,7 +557,7 @@ def run_model_teach(
                 "Jev may see redacted pictures of these windows when text is not "
                 "enough (only buttons, tabs and menus; the rest is grey)."
             )
-        perform = None
+        perform = takeover = None
         if act:  # D182: the user approves the plan; Orbyn performs each step
             windows = {b.label: b.hwnd for b in bindings}
             apps = {b.label: b.identity.executable for b in bindings}
@@ -522,7 +571,7 @@ def run_model_teach(
                 else (lambda window, target: False)
             )
 
-            def perform(step, target):
+            def live(step, target):
                 return _live_perform(
                     step,
                     target,
@@ -531,6 +580,9 @@ def run_model_teach(
                     bound[target.window],
                     press,
                 )
+
+            takeover = act_mod.Takeover()
+            perform = _guarded(live, takeover)
         session = ModelTeachSession(
             goal,
             gateway or Gateway(),
@@ -584,6 +636,13 @@ def run_model_teach(
                 say(f"Window {observer.lost} is gone or changed - stopping.")
                 code = 3
                 break
+            if takeover is not None:
+                if session.phase in _ORBYN_ACTING:
+                    if takeover.moved():
+                        say("You moved the mouse - Orbyn stopped; you're in control.")
+                        break
+                else:  # the person is reading or deciding: their moves are theirs
+                    takeover.arm()
             done = confirm()
             verdict = rated()  # "right" / "wrong" on the pointer shown, or None
             if verdict and shown_target is not None:
@@ -595,7 +654,9 @@ def run_model_teach(
                     control_type=shown_target.control_type,
                     step=session.step + 1,
                 )
-                if skill.startswith("team-"):  # a company playbook: the owner sees where people get stuck
+                if skill.startswith(
+                    "team-"
+                ):  # a company playbook: the owner sees where people get stuck
                     from ghostcursor import audit
 
                     audit.record(
@@ -606,7 +667,9 @@ def run_model_teach(
                         app=apps_by_label.get(shown_target.window, ""),
                         control_type=shown_target.control_type,
                     )
-                if verdict == "wrong" and session.reject((shown_target.window, shown_target.runtime_id)):
+                if verdict == "wrong" and session.reject(
+                    (shown_target.window, shown_target.runtime_id)
+                ):
                     say("Looking again without that control.")
             frame = observer.latest()  # one frame per tick, for Teach and the sketch
             display = session.tick(frame, confirm=done)
@@ -686,7 +749,11 @@ def _sketch_step(overlay, marks, previous, target, latest):
         if shown is None or shown.runtime_id != target.runtime_id:
             previous = shown or previous
             # The tail is an older control: draw it only where it is now.
-            tail = None if previous is None or latest is None else resolve(previous, latest)
+            tail = (
+                None
+                if previous is None or latest is None
+                else resolve(previous, latest)
+            )
             marks = sketch_mod.for_step(target, tail, now)
         elif latest is not None:
             marks = sketch_mod.follow(marks, latest)

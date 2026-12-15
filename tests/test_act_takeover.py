@@ -1,0 +1,296 @@
+"""Moving the mouse during Act hands control back to the person (kill switch,
+rule 4, beside ESC). Properties: once Orbyn is acting, a pointer move beyond
+TAKEOVER_PX from where Orbyn last left it stops the session before another
+step runs; while the person is reading, approving or confirming, their own
+moves never count; an unreadable pointer counts as a takeover (fail safe)."""
+
+from __future__ import annotations
+
+import pytest
+
+from ghostcursor.harness import Identity, bind
+from ghostcursor.harness import act as act_mod
+from ghostcursor.harness.teach import Phase
+
+IDS = {11: Identity(1, "powerpnt.exe", "16")}
+(W1,) = bind([11], identify_window=IDS.get, own_pid=999)
+
+
+def _cursor(positions):
+    """A pointer that reads each position in turn, then stays on the last."""
+
+    seen = list(positions)
+    return lambda: seen.pop(0) if len(seen) > 1 else seen[0]
+
+
+def test_a_still_or_jittering_pointer_is_not_a_takeover():
+    take = act_mod.Takeover(cursor=_cursor([(100, 100), (100, 100), (103, 98)]))
+    assert not take.moved()
+    assert not take.moved()  # a resting hand jitters a few pixels
+
+
+def test_a_real_move_is_a_takeover_until_orbyn_rearms():
+    pos = [(100, 100)]
+    take = act_mod.Takeover(cursor=lambda: pos[0])
+    pos[0] = (100 + act_mod.TAKEOVER_PX + 1, 100)
+    assert take.moved()
+    take.arm()  # Orbyn moved it itself (a click), or the person was deciding
+    assert not take.moved()
+
+
+@pytest.mark.parametrize("home, now", [(None, (1, 1)), ((1, 1), None)])
+def test_an_unreadable_pointer_counts_as_a_takeover(home, now):
+    reads = iter([home, now])
+    take = act_mod.Takeover(cursor=lambda: next(reads))
+    assert take.moved()
+
+
+def _run(monkeypatch, phases, pos, *, between=None, during_act=None):
+    """Run the Act loop with a fake session that moves through ``phases``,
+    one per tick, with the pointer at ``pos[0]``. ``between(phase)`` runs
+    while the loop sleeps (the person's hand moves then); ``during_act`` runs
+    as a step is performed. Returns (status lines, phases ticked, steps done)."""
+
+    from ghostcursor.harness import teach_live
+
+    ticks, performed = [], []
+    phase_iter = iter(phases)
+    live = {}
+
+    class _Target:
+        window = W1.label
+        rect = (0, 0, 10, 10)
+
+    class _Display:
+        def __init__(self, phase):
+            self.phase, self.message, self.target = phase, phase.value, None
+
+    class Session:
+        completed = []
+        used = []
+        step = 0
+
+        def __init__(self, goal, gateway, *, act, **kw):
+            self.act = act
+            self.phase = next(phase_iter)
+            live["session"] = self
+
+        def tick(self, frame, confirm=False):
+            ticks.append(self.phase)
+            if self.phase is Phase.SHOWING:
+                self.act(object(), _Target())
+            self.phase = next(phase_iter, Phase.DONE)
+            return _Display(self.phase)
+
+        def stop(self):
+            pass
+
+    def perform(*a, **k):
+        performed.append(a)
+        if during_act:
+            during_act()
+        return "clicked"
+
+    def sleep(_):
+        if between and "session" in live:
+            between(live["session"].phase)
+
+    monkeypatch.setattr(teach_live, "bind", lambda hwnds: (W1,))
+    monkeypatch.setattr(teach_live.Observer, "start", lambda self: None)
+    monkeypatch.setattr(teach_live, "ModelTeachSession", Session)
+    monkeypatch.setattr(teach_live, "_escape_pressed", lambda: False)
+    monkeypatch.setattr(teach_live, "_acting_banner", lambda: 0)
+    monkeypatch.setattr(teach_live, "_require_physical_pixels", lambda: None)
+    monkeypatch.setattr(teach_live, "_audit", lambda *a: None)
+    monkeypatch.setattr(teach_live.time, "sleep", sleep)
+    monkeypatch.setattr(teach_live, "_live_perform", perform)
+    for name, fake in {
+        "create_overlay_window": lambda **k: "overlay",
+        "destroy_overlay_window": lambda o: None,
+        "pump_messages_nonblocking": lambda: None,
+        "clear_hint": lambda o: None,
+    }.items():
+        monkeypatch.setattr(teach_live.window, name, fake)
+    monkeypatch.setattr(act_mod, "_cursor_pos", lambda: pos[0])
+    said = []
+    teach_live.run_model_teach(
+        "g", [11], seconds=60, gateway=object(), act=True,
+        say=said.append, confirm=lambda: False,
+    )  # fmt: skip
+    return said, ticks, performed
+
+
+def test_moving_the_mouse_while_orbyn_acts_stops_the_session(monkeypatch):
+    pos = [(100, 100)]
+
+    def grab():
+        pos[0] = (400, 400)  # the person grabs the mouse during step 1
+
+    phases = [Phase.CHOOSING, Phase.SHOWING, Phase.CHOOSING, Phase.SHOWING]
+    said, ticks, performed = _run(monkeypatch, phases, pos, during_act=grab)
+    assert any("moved the mouse" in s for s in said)
+    assert len(performed) == 1  # no second step after the move
+    assert Phase.CHOOSING not in ticks[2:]  # stopped before the next tick
+
+
+def test_orbyns_own_click_is_not_a_takeover(monkeypatch):
+    pos = [(100, 100)]
+
+    def orbyn_clicks():
+        pos[0] = (5, 5)  # Orbyn's click moved the pointer, not the person
+
+    phases = [Phase.CHOOSING, Phase.SHOWING, Phase.CHOOSING, Phase.SHOWING]
+    said, ticks, performed = _run(monkeypatch, phases, pos, during_act=orbyn_clicks)
+    assert not any("moved the mouse" in s for s in said)
+    assert len(performed) == 2
+
+
+def test_the_persons_own_moves_while_deciding_never_stop_it(monkeypatch):
+    pos = [(100, 100)]
+    deciding = (Phase.PLANNING, Phase.APPROVE, Phase.CONFIRM_RISK, Phase.WAITING)
+
+    def hand(phase):
+        if phase in deciding:  # reading the plan, reaching for Approve/Done
+            pos[0] = (pos[0][0] + 150, pos[0][1] + 40)
+
+    phases = [
+        Phase.PLANNING,
+        Phase.APPROVE,
+        Phase.APPROVE,
+        Phase.CONFIRM_RISK,
+        Phase.SHOWING,
+    ]
+    said, ticks, performed = _run(monkeypatch, phases, pos, between=hand)
+    assert not any("moved the mouse" in s for s in said)
+    assert performed  # the approved step ran
+
+
+def test_a_step_is_never_performed_after_the_pointer_moved(monkeypatch):
+    """The check sits right before every Act step too, not only at the top
+    of the loop: a move during the model's choice stops the click."""
+
+    from ghostcursor.harness import teach_live
+
+    pos = [(100, 100)]
+    calls = []
+
+    def cursor():
+        return pos[0]
+
+    def live(*a, **k):
+        calls.append(a)
+        return "clicked"
+
+    class _At:
+        rect = (0, 0, 10, 10)
+
+    monkeypatch.setattr(act_mod, "_cursor_pos", cursor)
+    take = act_mod.Takeover()
+    perform = teach_live._guarded(live, take)
+    perform("step", _At())
+    assert len(calls) == 1
+    pos[0] = (900, 900)
+    with pytest.raises(act_mod.TookOver):
+        perform("step", _At())
+    assert len(calls) == 1
+
+
+def test_only_a_pointer_left_where_orbyn_clicked_rehomes():
+    """After a step the pointer is Orbyn's only if it sits on the centre of
+    the control Orbyn clicked; anywhere else the person moved it."""
+
+    pos = [(100, 100)]
+    take = act_mod.Takeover(cursor=lambda: pos[0])
+    pos[0] = (55, 25)  # the centre of (10, 10, 100, 40): Orbyn clicked there
+    take.placed_at((10, 10, 100, 40))
+    assert not take.moved()
+    pos[0] = (600, 600)  # the person moved it while the step ran
+    take.placed_at((10, 10, 100, 40))
+    assert take.moved()
+
+
+def test_drive_stops_and_never_clicks_once_the_mouse_moved(monkeypatch):
+    """drive_live (D185, approved at launch): a move stops the loop and the
+    click after it is refused before it reaches act.perform."""
+
+    from types import SimpleNamespace
+
+    from ghostcursor.harness import drive, teach_live
+
+    pos = [(100, 100)]
+    target = SimpleNamespace(
+        window=W1.label, name="Insert", control_type="TabItem", rect=(0, 0, 10, 10)
+    )
+    frame = SimpleNamespace(
+        get=lambda cid: target, candidates=(), minimized=(), incomplete=()
+    )
+    clicks, seen = [], {}
+
+    def fake_drive_until(goal, *, observe, choose, act, stop, **kw):
+        observe()
+        seen["still"] = stop()
+        act(SimpleNamespace(id="c1"))
+        seen["after_click"] = stop()
+        pos[0] = (700, 300)  # the person grabs the mouse
+        seen["moved"] = stop()
+        with pytest.raises(PermissionError):
+            act(SimpleNamespace(id="c1"))
+        return "result"
+
+    from ghostcursor.harness import binding
+
+    monkeypatch.setattr(drive, "drive_until", fake_drive_until)
+    monkeypatch.setattr(binding, "bind", lambda hwnds: (W1,))
+    monkeypatch.setattr(teach_live, "bind", lambda hwnds: (W1,))
+    monkeypatch.setattr(teach_live.Observer, "start", lambda self: None)
+    monkeypatch.setattr(teach_live.Observer, "latest", lambda self: frame)
+    monkeypatch.setattr(teach_live, "resolve", lambda chosen, latest: target)
+    monkeypatch.setattr(teach_live, "_escape_pressed", lambda: False)
+    monkeypatch.setattr(teach_live, "_acting_banner", lambda: 0)
+    monkeypatch.setattr(teach_live, "_require_physical_pixels", lambda: None)
+
+    def click(*a, **k):
+        clicks.append(a)
+        pos[0] = (5, 5)  # Orbyn's click leaves the pointer on the target's centre
+        return "clicked"
+
+    monkeypatch.setattr(teach_live, "_live_perform", click)
+    monkeypatch.setattr(
+        teach_live.window, "create_overlay_window", lambda **k: "overlay"
+    )
+    monkeypatch.setattr(teach_live.window, "destroy_overlay_window", lambda o: None)
+    monkeypatch.setattr(act_mod, "_cursor_pos", lambda: pos[0])
+    assert (
+        teach_live.drive_live(
+            "g", [11], gateway=object(), approved=True, say=lambda s: None
+        )
+        == "result"
+    )
+    assert seen == {"still": False, "after_click": False, "moved": True}
+    assert len(clicks) == 1
+
+
+def test_a_straight_up_or_down_move_is_a_takeover():
+    pos = [(100, 100)]
+    take = act_mod.Takeover(cursor=lambda: pos[0])
+    pos[0] = (100, 100 + act_mod.TAKEOVER_PX + 1)
+    assert take.moved()
+
+
+def test_a_move_while_a_step_settles_stops_before_the_next_one(monkeypatch):
+    """SHOWING after the click (Orbyn waits for the change) is still Orbyn's
+    turn: the person's move then stops the session, never re-homes it."""
+
+    pos = [(100, 100)]
+    acted = []
+
+    def hand(phase):
+        if acted and phase is Phase.SHOWING:
+            pos[0] = (pos[0][0] + 200, pos[0][1])
+
+    phases = [Phase.CHOOSING, Phase.SHOWING, Phase.SHOWING, Phase.SHOWING]
+    said, ticks, performed = _run(
+        monkeypatch, phases, pos, between=hand, during_act=lambda: acted.append(1)
+    )
+    assert any("moved the mouse" in s for s in said)
+    assert len(performed) == 1

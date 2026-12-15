@@ -32,6 +32,7 @@ _user32.GetWindow.restype = wintypes.HWND
 _user32.GetWindow.argtypes = (wintypes.HWND, wintypes.UINT)
 _user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
 _user32.GetForegroundWindow.restype = wintypes.HWND
+_user32.GetCursorPos.argtypes = (ctypes.POINTER(wintypes.POINT),)
 
 _INPUT_MOUSE, _INPUT_KEYBOARD = 0, 1
 #: Stamped in dwExtraInfo of every event Orbyn sends ("ORBN"), so a hook or an
@@ -319,6 +320,59 @@ class UserBusy(PermissionError):
     retry = True
 
 
+#: Pointer travel (Manhattan, physical pixels) that counts as the person
+#: taking the mouse back. Above a resting hand's jitter; tune on real use.
+TAKEOVER_PX = 12
+
+
+class TookOver(PermissionError):
+    """The person moved the mouse while Orbyn was acting: Act stops."""
+
+
+def _cursor_pos() -> tuple[int, int] | None:
+    """The pointer now, or None when it cannot be read (secure desktop)."""
+
+    point = wintypes.POINT()
+    if not _user32.GetCursorPos(ctypes.byref(point)):
+        return None
+    return point.x, point.y
+
+
+class Takeover:
+    """Moving the mouse during Act hands control back (kill switch, beside
+    ESC). Home is where the pointer was when Orbyn last left it; a move past
+    TAKEOVER_PX from home is the person's. An unreadable pointer counts as a
+    takeover (fail safe). ``arm`` re-homes while the person is deciding."""
+
+    def __init__(self, cursor=None):
+        self._cursor = cursor or (lambda: _cursor_pos())  # late: tests patch it
+        self._home = self._cursor()
+
+    def arm(self) -> None:
+        self._home = self._cursor()
+
+    def placed_at(self, rect) -> None:
+        """After a step on ``rect``: re-home only if the pointer sits where
+        Orbyn's click put it (the control's centre, as perform clicks).
+        Anywhere else, the person moved it, and ``moved`` says so."""
+
+        now = self._cursor()
+        left, top, right, bottom = rect
+        if (
+            now is not None
+            and _far(now, ((left + right) // 2, (top + bottom) // 2)) <= TAKEOVER_PX
+        ):
+            self._home = now
+
+    def moved(self) -> bool:
+        now = self._cursor()
+        return now is None or self._home is None or _far(now, self._home) > TAKEOVER_PX
+
+
+def _far(a, b) -> int:
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
+
+
 def held_input() -> bool:
     """True while any key or mouse button is physically down (GetAsyncKeyState
     high bit; toggle state such as Caps Lock is ignored, and so are media keys).
@@ -487,7 +541,11 @@ def _uia_press(window: int, target):
     element = hits[0]
     if not element.CurrentIsEnabled or element.CurrentIsOffscreen:
         return None
-    for pattern, method in (("Invoke", "Invoke"), ("SelectionItem", "Select"), ("Toggle", "Toggle")):
+    for pattern, method in (
+        ("Invoke", "Invoke"),
+        ("SelectionItem", "Select"),
+        ("Toggle", "Toggle"),
+    ):
         try:
             return getattr(get_elem_interface(element, pattern), method)
         except Exception:
@@ -503,7 +561,13 @@ def _escape_down() -> bool:
 
 
 def press_without_mouse(
-    window: int, target, *, find=_uia_press, wait=SEMANTIC_WAIT_S, escape=None, held=None
+    window: int,
+    target,
+    *,
+    find=_uia_press,
+    wait=SEMANTIC_WAIT_S,
+    escape=None,
+    held=None,
 ) -> bool:
     """Press the observed control through UI Automation, the pointer left
     where the person put it (D196). True: the press was made (or is still
@@ -637,7 +701,9 @@ def perform(
             press = press_without_mouse if settings.act_without_mouse() else None
         if press is not None:
             if press(window, target):  # D196: the pointer stays put
-                return f"pressed {target.name or target.control_type} (without the mouse)"
+                return (
+                    f"pressed {target.name or target.control_type} (without the mouse)"
+                )
             reason = check(x, y, window)  # the lookup took time: look again
             if reason:
                 raise PermissionError(reason)
