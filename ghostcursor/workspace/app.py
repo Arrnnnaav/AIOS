@@ -117,6 +117,7 @@ ACTIVITY_LABELS = frozenset(
         "Writing the letter",
         "Sending the letter",
         "Counting",
+        "Working on a web page",
         "Work",
     }
 )
@@ -132,6 +133,20 @@ CONNECTOR_ACTIONS = frozenset(
     }
 )
 #: Background job kinds -> activity label. All read-only (no Act).
+def _web_task_args(body: dict) -> tuple[str, str]:
+    """(url, goal) of a background web task request (D202), checked."""
+
+    url, goal = body.get("url"), body.get("goal")
+    if not isinstance(url, str) or not isinstance(goal, str):
+        raise ValueError("give a web address and what to do there")
+    url, goal = url.strip(), " ".join(goal.split())
+    if url and not url.lower().startswith(("http://", "https://")):
+        url = "https://" + url
+    if not url or len(url) > 2000 or not goal or len(goal) > 500 or "\0" in goal + url:
+        raise ValueError("give a web address and what to do there (under 500 characters)")
+    return url, goal
+
+
 JOB_KINDS = {
     "research": "Researching",
     "deep": "Deep research",
@@ -318,6 +333,10 @@ class App:
             self._save_activity()
         self._job_lock = threading.RLock()
         self.background_id: str | None = None
+        #: How the last background web task (D202) ended, in plain words.
+        self.web_result = ""
+        #: One-time approval codes (D202): code -> (url, goal, expiry).
+        self._web_codes: dict[str, tuple[str, str, float]] = {}
         self.quit_requested = threading.Event()
         self.github = GitHubConnector()
         self.job_path = brief_path(self.ws.root, self.ws.topic).with_suffix(
@@ -733,6 +752,41 @@ class App:
         future.add_done_callback(done)
         return jid
 
+    #: How long an approval shown for a web task stays good (D202).
+    WEB_APPROVAL_S = 120
+
+    def start_web_task(self, goal: str, url: str) -> None:
+        """D202: one approved task in Orbyn's own hidden browser, as an
+        Activity job; Stop (the island's too) ends it. Called only from the
+        web_task action, after the person's approval."""
+
+        from ghostcursor.harness import background
+        from ghostcursor.workspace.__main__ import DEFAULT_ACT_DENY
+
+        stop = self.stop.is_set
+        deny = tuple(dict.fromkeys([*self.ws.active_deny])) or tuple(DEFAULT_ACT_DENY)
+        self.web_result = ""
+
+        def work():
+            try:
+                result = background.web_task(
+                    goal, url, gateway=self.ws.gateway, approved=True, stop=stop, deny=deny
+                )
+            except Exception as exc:
+                self.web_result = f"not done: {exc}"[:300]
+                raise
+            self.web_result = background.summary(result)[:300]
+            return result
+
+        future, row = self._begin_run("Working on a web page", work)
+        future.add_done_callback(lambda _: self._finish_quietly(future, row))
+
+    def _finish_quietly(self, future, row) -> None:
+        try:
+            self._finish_run(future, row)
+        except BaseException:
+            pass  # the outcome is in web_result and the Activity row
+
     #: A launch code opens the page once, within this many seconds.
     LAUNCH_CODE_S = 60
 
@@ -868,6 +922,7 @@ class App:
             "calendar_connected": connectors.calendar_connected(),
             "mail_connected": connectors.mail_connected(),
             "background_id": self.background_id,
+            "web_result": self.web_result,
             "status": list(self.status),
             "research": len(ws.research_graphs),
             "point_prefix": POINT_PREFIX,
@@ -1046,6 +1101,25 @@ class App:
             if not isinstance(kind, str):
                 raise ValueError("unknown job kind")
             return {"id": self.start_research_job(question, kind=kind)}
+        if action == "web_task_describe":
+            from ghostcursor.harness import background
+
+            url, goal = _web_task_args(body)
+            code = secrets.token_urlsafe(16)
+            with self._codes_lock:
+                self._web_codes = {code: (url, goal, self.clock() + self.WEB_APPROVAL_S)}  # the latest only
+            return {"url": url, "text": background.describe(goal, url), "code": code}
+        if action == "web_task":
+            # D202: only the person's approval of exactly this task starts it.
+            url, goal = _web_task_args(body)
+            if body.get("approved") is not True:
+                raise PermissionError("approve this web task first")
+            with self._codes_lock:  # exactly the text shown, once, within the window
+                shown = self._web_codes.pop(str(body.get("code")), None)
+            if shown is None or shown[:2] != (url, goal) or shown[2] < self.clock():
+                raise PermissionError("that approval does not match what was shown; start again")
+            self.start_web_task(goal, url)
+            return {}
         if action == "job_cancel":
             if body.get("id") != self.background_id or not self.background_id:
                 raise ValueError("no such running job")

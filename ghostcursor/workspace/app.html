@@ -551,8 +551,10 @@ async function poll(force) {
   if (!force && json === lastJson) return;
   const busyChanged = !S || S.busy !== s.busy;
   if (busyChanged) workCardIndex = 0;
+  const webDone = S && s.web_result && s.web_result !== S.web_result;  // D202 outcome
   lastJson = json; S = s;
   render(busyChanged);
+  if (webDone) toast("Web task: " + s.web_result);
 }
 // While Orbyn works, a reply or a step shows within 150 ms (a state read
 // costs about 2 ms); idle 700 ms; a hidden window looks every 2 s.
@@ -1583,6 +1585,7 @@ const JOBS = [
   ["paper", "globe", "Research", "A cited answer from web sources", () => { setTab("chat"); setResearch(true); $("input").focus(); }],
   ["paper", "file", "Ask a file", "Ask about a PDF, Word or text file", () => openFileAsk()],
   ["paper", "find", "Ask a web page", "Ask about a web page or an online PDF", () => openLinkAsk()],
+  ["paper", "play", "Do it on a web page", "In Orbyn's own hidden browser while you keep working; you approve first, it only clicks", () => openWebTask()],
   ["paper", "tick", "Check a document", "Forms, permits and claims against your rules, with the words that prove it", () => openCheck()],
   ["paper", "pair", "Compare documents", "Do the papers in one application agree?", () => openTools("compare")],
   ["paper", "pen", "Rewrite", "A draft in your own voice", () => openRewrite()],
@@ -1607,6 +1610,18 @@ function openToolsMenu() {
     for (const g of list.querySelectorAll(".shelfgroup")) { const grid = g.nextElementSibling; g.hidden = !!grid && ![...grid.children].some((b) => !b.hidden); }
   };
   form.append(find, list, row); openSheet(); find.focus();
+}
+// D202: a background web task. The server says in words what will happen;
+// only pressing Start sends approved: true. Stop (here or the island) ends it.
+async function openWebTask() {
+  const url = await askText("Web address to start from (starts with https://)", "", "Next");
+  if (!url) return;
+  const goal = await askText("What should Orbyn do there? It only clicks, never types", "", "Next");
+  if (!goal) return;
+  let plan; try { plan = await api("web_task_describe", { url, goal }); } catch (e) { return toast(e.message); }
+  if (!(await ask(plan.text, { ok: "Start" }))) return toast("Not started.");
+  try { await api("web_task", { url: plan.url, goal, approved: true, code: plan.code }); toast("Working in a hidden browser. Stop ends it."); await poll(true); }
+  catch (e) { toast(e.message); }
 }
 async function openLinkAsk() {
   const url = await askText("Web address of a page or an online PDF (starts with https://)", "", "Read page");
