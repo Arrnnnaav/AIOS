@@ -478,3 +478,109 @@ def test_the_loop_ticks_faster_only_while_orbyn_has_the_mouse(monkeypatch):
     assert naps[Phase.APPROVE] == teach_live.TICK_S
     assert naps[Phase.SHOWING] == teach_live.ACT_TICK_S < teach_live.TICK_S
     assert naps[Phase.CHOOSING] == teach_live.ACT_TICK_S
+
+
+def _real_session_run(monkeypatch, hand, *, step='Click "Insert"', gateway_class=None):
+    """run_model_teach with the REAL ModelTeachSession (its own worker slot)
+    and a real Takeover; only the screen, the clock and the click are faked.
+    ``hand(phase, pos)`` moves the pointer while the loop sleeps."""
+
+    from ghostcursor.harness import teach_live
+    from ghostcursor.harness.teach import ModelTeachSession
+    from ghostcursor.providers import ExpectedChange, PlanStep, TeachPlan
+    from tests.test_harness_teach import FakeGateway, _c, _choice, _frame
+
+    import dataclasses
+
+    pos, now = [(100, 100)], [0.0]
+    screen = {"frame": _frame([_c(1, state="selected=0")])}
+    live, clicks = {}, []
+
+    class Real(ModelTeachSession):
+        def __init__(self, *a, **k):
+            super().__init__(*a, clock=lambda: now[0], **k)  # the test's own time
+            live["session"] = self
+
+    def click(step, target, *a, **k):
+        clicks.append(target.name)
+        pos[0] = ((target.rect[0] + target.rect[2]) // 2, (target.rect[1] + target.rect[3]) // 2)
+        screen["frame"] = _frame([_c(1, state="selected=1")], frame_id=2)  # the step took
+        return "clicked"
+
+    def confirm():
+        session = live.get("session")
+        # The person reads the plan, then presses Approve once.
+        if session is None or session.phase is not Phase.APPROVE:
+            return False
+        asked = getattr(session, "_asked_since", None)
+        return asked is not None and now[0] - asked >= session.CONFIRM_GAP_S + 0.1
+
+    def sleep(seconds):
+        now[0] += 0.1  # as a real tick, roughly
+        if "session" in live:
+            hand(live["session"].phase, pos)
+
+    plan = TeachPlan((PlanStep(step, ExpectedChange.CHOSEN_STATE_CHANGES),))
+    monkeypatch.setattr(teach_live, "ModelTeachSession", Real)
+    monkeypatch.setattr(teach_live, "bind", lambda hwnds: (W1,))
+    monkeypatch.setattr(teach_live.Observer, "start", lambda self: None)
+    monkeypatch.setattr(teach_live.Observer, "latest", lambda self: dataclasses.replace(screen["frame"], at=now[0]))
+    monkeypatch.setattr(teach_live, "_escape_pressed", lambda: False)
+    monkeypatch.setattr(teach_live, "_acting_banner", lambda: 0)
+    monkeypatch.setattr(teach_live, "_require_physical_pixels", lambda: None)
+    monkeypatch.setattr(teach_live, "_audit", lambda *a: None)
+    monkeypatch.setattr(teach_live, "_live_perform", click)
+    monkeypatch.setattr(teach_live.time, "sleep", sleep)
+    for name, fake in {
+        "create_overlay_window": lambda **k: "overlay",
+        "destroy_overlay_window": lambda o: None,
+        "pump_messages_nonblocking": lambda: None,
+        "clear_hint": lambda o: None,
+        "set_hint": lambda *a, **k: None,
+    }.items():
+        monkeypatch.setattr(teach_live.window, name, fake)
+    monkeypatch.setattr(act_mod, "_cursor_pos", lambda: pos[0])
+    from ghostcursor import audit
+
+    monkeypatch.setattr(audit, "record", lambda *a, **k: True)
+    said = []
+    gateway = (gateway_class or FakeGateway)(plan, [_choice(_frame([_c(1)]).candidates[0].cid)])
+    code = teach_live.run_model_teach(
+        "g", [11], seconds=5, gateway=gateway, act=True, say=said.append, confirm=confirm
+    )
+    return code, said, clicks
+
+
+def test_real_session_reaching_for_approve_is_not_a_takeover(monkeypatch):
+    def hand(phase, pos):
+        if phase in (Phase.PLANNING, Phase.APPROVE):
+            pos[0] = (pos[0][0] + 90, pos[0][1] + 15)  # reading, reaching for Approve
+
+    code, said, clicks = _real_session_run(monkeypatch, hand)
+    assert not any("moved the mouse" in s for s in said)
+    assert clicks == ["Insert"] and code == 0
+
+
+def test_real_session_grabbing_the_mouse_while_orbyn_chooses_stops_it(monkeypatch):
+    """An unquoted step asks Jev; the person grabs the mouse while the
+    answer is pending, and Act stops before it clicks."""
+
+    import threading
+
+    from tests.test_harness_teach import FakeGateway
+
+    grabbed = threading.Event()
+
+    class SlowJev(FakeGateway):
+        def choose(self, envelope, ids, **kw):
+            grabbed.wait(2)  # answers only after the hand has moved
+            return super().choose(envelope, ids, **kw)
+
+    def hand(phase, pos):
+        if phase is Phase.CHOOSING:
+            pos[0] = (700, 400)
+            grabbed.set()
+
+    code, said, clicks = _real_session_run(monkeypatch, hand, step="Click Insert", gateway_class=SlowJev)
+    assert any("moved the mouse" in s for s in said)
+    assert clicks == []

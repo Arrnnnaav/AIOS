@@ -3242,9 +3242,11 @@ Open, all fail safe (a false stop, never a missed one):
   `_require_physical_pixels`), `GetCursorPos` may be virtualized while
   `target.rect` is physical: every click step after the first would end in
   a false "you moved the mouse". Pin with a test or a note.
-- The loop tests drive a fake session; add one test with the real
-  `ModelTeachSession` crossing APPROVE->CHOOSING and CONFIRM_RISK->SHOWING
-  (act in the same tick) with a real `Takeover`.
+- RESOLVED 2026-12-16: two tests now drive `run_model_teach` with the real
+  `ModelTeachSession` and a real `Takeover`: reaching for Approve is not a
+  takeover (approve, choose and act in one tick on the quoted-name path);
+  grabbing the mouse while Jev's answer is pending stops Act before it
+  clicks. CONFIRM_RISK->SHOWING is still covered only by the fake session.
 
 ### `test_a_case_is_sealed_on_disk_and_gone_when_deleted` is flaky in the full lane
 Failed once in the full hermetic lane on 2026-12-15 (2012 others passed),
