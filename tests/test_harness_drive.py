@@ -127,12 +127,16 @@ def test_drive_live_wiring_without_a_desktop(monkeypatch):
     common = dict(
         gateway=G(),
         _observe=lambda: Frame(),
-        _perform=lambda step, target: acted.append((target.cid, step.action)) or "clicked",
+        _perform=lambda step, target: (
+            acted.append((target.cid, step.action)) or "clicked"
+        ),
     )
     refused = teach_live.drive_live("open insert", None, approved=False, **common)
     assert refused.status == "not_approved" and acted == []
 
-    ok = teach_live.drive_live("open insert", None, approved=True, deny=["delete"], **common)
+    ok = teach_live.drive_live(
+        "open insert", None, approved=True, deny=["delete"], **common
+    )
     assert ok.status == "done" and acted == [("w1-1", "click")]
 
 
@@ -227,7 +231,6 @@ def test_drive_live_rechecks_the_deny_list_on_the_name_it_would_click():
     assert r.status == "blocked" and "deny" in r.reason and acted == []
 
 
-
 def test_held_key_retries_are_not_counted_as_steps():
     from ghostcursor.harness.act import UserBusy
     from ghostcursor.harness.drive import drive_until
@@ -283,7 +286,6 @@ def test_a_key_held_through_every_retry_hands_back_as_busy():
     assert r.status == "busy" and r.steps == 0 and len(tries) == MAX_BUSY + 1
 
 
-
 def test_drive_live_refuses_a_stale_screen_reading():
     from ghostcursor.harness import teach_live
     from ghostcursor.providers.schemas import Choice
@@ -334,6 +336,9 @@ def _observer_with_reads(monkeypatch, reads):
 
     monkeypatch.setattr(teach_live, "OBSERVE_INTERVAL_S", 0.01)
     monkeypatch.setattr(teach_live, "read_window", lambda hwnd: next(reads))
+    monkeypatch.setattr(
+        teach_live, "wake_web_page", lambda hwnd: None
+    )  # real UIA: 0.26 s
     monkeypatch.setattr(teach_live, "still_bound", lambda b: True)
     monkeypatch.setattr(teach_live, "window_facts", lambda *a: ("t", ()))
     monkeypatch.setattr(teach_live, "is_minimized", lambda hwnd: False)
@@ -341,7 +346,9 @@ def _observer_with_reads(monkeypatch, reads):
     monkeypatch.setattr(
         teach_live, "build_frame", lambda fid, at, obs, unnamed=False: ("frame", fid)
     )
-    binding = SimpleNamespace(label="w1", hwnd=1, identity=SimpleNamespace(pid=2, executable="x.exe"))
+    binding = SimpleNamespace(
+        label="w1", hwnd=1, identity=SimpleNamespace(pid=2, executable="x.exe")
+    )
     return teach_live.Observer((binding,))
 
 
@@ -349,7 +356,9 @@ def test_one_failed_window_read_does_not_end_the_session(monkeypatch):
     import itertools
 
     ok = ((0, 0, 10, 10), (), False)
-    reads = itertools.chain([(None, (), False), (None, (), False)], itertools.repeat(ok))
+    reads = itertools.chain(
+        [(None, (), False), (None, (), False)], itertools.repeat(ok)
+    )
     observer = _observer_with_reads(monkeypatch, reads)
     observer.start()
     observer.join(0.3)
@@ -368,7 +377,6 @@ def test_a_window_that_stays_unreadable_is_lost(monkeypatch):
     observer.start()
     observer.join(2)
     assert observer.lost == "w1" and observer.latest() is None and MAX_READ_MISSES > 1
-
 
 
 def test_a_good_read_resets_the_miss_count(monkeypatch):
@@ -493,7 +501,9 @@ def test_a_covered_control_is_not_clicked():
             "DOM.getNodeForLocation": {"backendNodeId": 99},  # something else
             "Page.getFrameTree": {"frameTree": {"frame": {"id": "f"}}},
             "Page.createIsolatedWorld": {"executionContextId": 5},
-            "DOM.resolveNode": lambda p: {"object": {"objectId": f"o{p['backendNodeId']}"}},
+            "DOM.resolveNode": lambda p: {
+                "object": {"objectId": f"o{p['backendNodeId']}"}
+            },
             "Runtime.callFunctionOn": {"result": {"value": False}},  # not inside
             "Input.dispatchMouseEvent": {},
         },
@@ -516,7 +526,9 @@ def test_a_click_landing_on_a_child_of_the_control_goes_ahead():
             "DOM.getNodeForLocation": {"backendNodeId": 8},  # the label span inside
             "Page.getFrameTree": {"frameTree": {"frame": {"id": "f"}}},
             "Page.createIsolatedWorld": {"executionContextId": 5},
-            "DOM.resolveNode": lambda p: {"object": {"objectId": f"o{p['backendNodeId']}"}},
+            "DOM.resolveNode": lambda p: {
+                "object": {"objectId": f"o{p['backendNodeId']}"}
+            },
             "Runtime.callFunctionOn": {"result": {"value": True}},
             "Input.dispatchMouseEvent": {},
         },
@@ -530,7 +542,9 @@ def test_the_label_is_read_where_page_scripts_cannot_reach():
     sent = []
     page = _fake_page(
         {
-            "Accessibility.getPartialAXTree": {"nodes": [{"name": {"value": "Continue"}}]},
+            "Accessibility.getPartialAXTree": {
+                "nodes": [{"name": {"value": "Continue"}}]
+            },
             "Page.getFrameTree": {"frameTree": {"frame": {"id": "f"}}},
             "Page.createIsolatedWorld": {"executionContextId": 5},
             "DOM.resolveNode": {"object": {"objectId": "o1"}},
