@@ -3263,8 +3263,8 @@ the console waits up to 20 s for the task's browser to close. Open:
   fresh profile may sign in to the Windows Microsoft/Entra account on its
   own. Find and pass the switch that turns that off, verified live, before
   telling a person "none of your saved logins" on an Edge-only PC.
-- **Option ids are CDP backendNodeIds** (pre-D202): map them to opaque
-  per-step ids before Jev sees them.
+- RESOLVED 2026-12-16: option ids were CDP backendNodeIds; the browser
+  drive now offers opaque per-look ids (p1, p2, ...).
 - **Console tests.** Nothing pins that `/web do` starts only on exactly
   "y", or the 20 s join on quit; the console loop has no test harness.
 - **ESC anywhere stops it.** Fail safe and now said in the approval text;

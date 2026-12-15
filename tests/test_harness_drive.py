@@ -466,7 +466,7 @@ def test_browser_drive_rechecks_the_label_the_person_sees_at_click_time(monkeypa
 
     class G:
         def choose(self, envelope, option_ids, **kw):
-            return Choice("7", {"7": 0.95})
+            return Choice(option_ids[0], {option_ids[0]: 0.95})  # opaque id
 
     r = page.drive("continue", G(), approved=True)
     assert clicked == [] and r.status == "blocked" and "without asking" in r.reason
@@ -578,7 +578,7 @@ def test_a_label_that_cannot_be_read_is_not_clicked():
 
     class G:
         def choose(self, envelope, option_ids, **kw):
-            return Choice("7", {"7": 0.95})
+            return Choice(option_ids[0], {option_ids[0]: 0.95})  # opaque id
 
     r = page.drive("continue", G(), approved=True)
     assert clicked == [] and r.status == "blocked" and "could not read" in r.reason

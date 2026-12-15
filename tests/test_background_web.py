@@ -248,7 +248,7 @@ def test_the_drive_hands_its_stop_to_each_click(monkeypatch):
         def choose(self, envelope, ids, **kw):
             from ghostcursor.providers.schemas import Choice
 
-            return Choice("7", {"7": 1.0}) if "stop" not in seen else Choice("DONE", {"DONE": 1.0})
+            return Choice(ids[0], {ids[0]: 1.0}) if "stop" not in seen else Choice("DONE", {"DONE": 1.0})
 
     halt = lambda: False  # noqa: E731
     page.drive("g", Gate(), approved=True, max_steps=2, stop=halt)
@@ -329,3 +329,32 @@ def test_stop_also_cancels_a_pending_model_choice(monkeypatch):
     halt = lambda: False  # noqa: E731
     page.drive("g", Gate(), approved=True, max_steps=2, stop=halt)
     assert seen["cancelled"] is halt
+
+
+def test_the_model_sees_opaque_ids_never_the_browsers_node_handles(monkeypatch):
+    """FOLLOWUPS (D202 review): option ids are per-look labels; the CDP
+    backendNodeId stays on this computer and still names the click."""
+
+    calls, seen, clicked = [], {}, []
+    page = _clickable_page(monkeypatch, calls)
+    controls = [
+        browser.PageControl("button", "Opening hours", 731, (0, 0, 10, 10)),
+        browser.PageControl("link", "Contact", 912, (0, 20, 10, 30)),
+    ]
+    monkeypatch.setattr(page, "controls", lambda: controls, raising=False)
+    monkeypatch.setattr(page, "visible_text_now", lambda node: "x", raising=False)
+    monkeypatch.setattr(page, "label_now", lambda node: {731: "Opening hours", 912: "Contact"}[node], raising=False)
+    monkeypatch.setattr(page, "click", lambda c, **k: clicked.append(c.backend_node_id), raising=False)
+
+    class Gate:
+        def choose(self, envelope, ids, **kw):
+            from ghostcursor.providers.schemas import Choice
+
+            seen.setdefault("ids", ids)
+            seen.setdefault("tainted", set(envelope.tainted))
+            pick = "DONE" if clicked else ids[1]
+            return Choice(pick, {pick: 1.0})
+
+    page.drive("g", Gate(), approved=True, max_steps=3)
+    assert not {"731", "912"} & set(seen["ids"]) and not {"731", "912"} & seen["tainted"]
+    assert clicked == [912]  # the second offered id still clicks the right node

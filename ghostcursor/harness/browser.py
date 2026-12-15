@@ -429,8 +429,10 @@ class Page:
         def observe():
             handles = {}
             out = []
-            for c in self.controls():
-                cid = str(c.backend_node_id)
+            for number, c in enumerate(self.controls(), start=1):
+                # An opaque per-look label for the model; the CDP node handle
+                # stays here and still names the click (D202 review).
+                cid = f"p{number}"
                 handles[cid] = c
                 out.append(_Pick(cid, c.name, c.role))
             observe.handles = handles

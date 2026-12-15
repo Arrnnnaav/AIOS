@@ -79,8 +79,9 @@ def test_drive_clicks_toward_a_goal_then_stops_on_done(page):
         def choose(self, envelope, option_ids, **kw):
             calls["n"] += 1
             if calls["n"] == 1:
-                sid = str(save.backend_node_id)
-                assert sid in option_ids and "DONE" in option_ids
+                # Ids are opaque (D202 review): find Save by its label, as a model would.
+                sid = next(i for i in option_ids if i != "DONE" and "Save" in envelope.tainted[i].text)
+                assert str(save.backend_node_id) not in option_ids and "DONE" in option_ids
                 return Choice(sid, {sid: 0.95})
             return Choice("DONE", {"DONE": 1.0})
 
