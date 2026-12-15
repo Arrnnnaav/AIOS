@@ -60,6 +60,7 @@ class Observer(threading.Thread):
         self._latest: ObservationFrame | None = None
         self._lock = threading.Lock()
         self._halt = threading.Event()
+        self._wake = threading.Event()  # poke(): read again now
 
     def latest(self) -> ObservationFrame | None:
         with self._lock:
@@ -67,6 +68,17 @@ class Observer(threading.Thread):
 
     def stop(self) -> None:
         self._halt.set()
+        self._wake.set()  # end a rest at once
+
+    def poke(self) -> None:
+        """Read again now (Orbyn just acted): the step's change is seen
+        without waiting out OBSERVE_INTERVAL_S. Any thread may call it."""
+
+        self._wake.set()
+
+    def _rest(self) -> None:
+        self._wake.wait(OBSERVE_INTERVAL_S)
+        self._wake.clear()
 
     def run(self) -> None:
         import pythoncom
@@ -106,7 +118,7 @@ class Observer(threading.Thread):
                     if misses >= MAX_READ_MISSES:
                         self.lost = missed
                         return
-                    self._halt.wait(OBSERVE_INTERVAL_S)
+                    self._rest()
                     continue
                 frame_id += 1
                 frame = build_frame(
@@ -114,7 +126,7 @@ class Observer(threading.Thread):
                 )
                 with self._lock:
                     self._latest = frame
-                self._halt.wait(OBSERVE_INTERVAL_S)
+                self._rest()
         finally:
             pythoncom.CoUninitialize()
 
@@ -380,6 +392,8 @@ def drive_live(
         finally:
             if takeover is not None:
                 takeover.placed_at(target.rect)
+            if observer is not None:
+                observer.poke()  # see the click's change now, not in 0.4 s
         say(f"[drive] {did}")
 
     def stopped():
@@ -589,15 +603,18 @@ def run_model_teach(
             )
 
             def live(step, target, took_over=None):
-                return _live_perform(
-                    step,
-                    target,
-                    windows[target.window],
-                    apps[target.window],
-                    bound[target.window],
-                    press,
-                    took_over,
-                )
+                try:
+                    return _live_perform(
+                        step,
+                        target,
+                        windows[target.window],
+                        apps[target.window],
+                        bound[target.window],
+                        press,
+                        took_over,
+                    )
+                finally:
+                    observer.poke()  # see the step's change now, not in 0.4 s
 
             takeover = act_mod.Takeover()
             perform = _guarded(live, takeover)

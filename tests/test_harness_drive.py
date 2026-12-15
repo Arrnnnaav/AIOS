@@ -626,3 +626,32 @@ def test_a_removed_node_does_not_throw_away_a_working_isolated_world():
     assert page._isolated_object(7) is None  # still fails closed
     assert page._isolated_object(8) is None
     assert sum(m == "Page.createIsolatedWorld" for m, _ in sent) == 1  # not rebuilt
+
+
+def test_a_poke_makes_the_observer_read_again_at_once(monkeypatch):
+    """Latency: after Orbyn acts, the next read starts now, not after the
+    rest of OBSERVE_INTERVAL_S, so the step's change is seen sooner."""
+
+    import itertools
+    import time
+
+    from ghostcursor.harness import teach_live
+
+    ok = ((0, 0, 10, 10), (), False)
+    observer = _observer_with_reads(monkeypatch, itertools.repeat(ok))
+    monkeypatch.setattr(teach_live, "OBSERVE_INTERVAL_S", 30.0)  # never on its own
+    observer.start()
+    try:
+        deadline = time.monotonic() + 2
+        while observer.latest() is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert observer.latest() == ("frame", 1)
+        observer.poke()
+        deadline = time.monotonic() + 2
+        while observer.latest() == ("frame", 1) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert observer.latest() == ("frame", 2)
+    finally:
+        observer.stop()
+        observer.join(2)
+    assert not observer.is_alive()  # stop still ends a 30 s rest at once

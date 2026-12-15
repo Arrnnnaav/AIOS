@@ -244,6 +244,8 @@ def test_drive_stops_and_never_clicks_once_the_mouse_moved(monkeypatch):
     monkeypatch.setattr(teach_live, "bind", lambda hwnds: (W1,))
     monkeypatch.setattr(teach_live.Observer, "start", lambda self: None)
     monkeypatch.setattr(teach_live.Observer, "latest", lambda self: frame)
+    pokes = []
+    monkeypatch.setattr(teach_live.Observer, "poke", lambda self: pokes.append(1))
     monkeypatch.setattr(teach_live, "resolve", lambda chosen, latest: target)
     monkeypatch.setattr(teach_live, "_escape_pressed", lambda: False)
     monkeypatch.setattr(teach_live, "_acting_banner", lambda: 0)
@@ -269,6 +271,7 @@ def test_drive_stops_and_never_clicks_once_the_mouse_moved(monkeypatch):
     )
     assert seen == {"still": False, "after_click": False, "moved": True}
     assert len(clicks) == 1
+    assert pokes == [1]  # the drive click woke the observer too
 
 
 def test_a_straight_up_or_down_move_is_a_takeover():
@@ -385,3 +388,12 @@ def test_the_act_loop_passes_the_takeover_check_down(monkeypatch):
     phases = [Phase.CHOOSING, Phase.SHOWING]
     said, ticks, performed = _run(monkeypatch, phases, pos)
     assert performed and callable(performed[0][-1])  # took_over reaches _live_perform
+
+
+def test_each_step_wakes_the_observer_to_see_its_change_sooner(monkeypatch):
+    from ghostcursor.harness import teach_live
+
+    pokes = []
+    monkeypatch.setattr(teach_live.Observer, "poke", lambda self: pokes.append(1))
+    said, ticks, performed = _run(monkeypatch, [Phase.CHOOSING, Phase.SHOWING], [(100, 100)])
+    assert len(performed) == 1 and len(pokes) == 1
