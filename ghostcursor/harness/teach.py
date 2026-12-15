@@ -361,6 +361,10 @@ class ModelTeachSession:
         #: substrings, so "delete" covers "Delete slide" and "Delete all".
         self.deny = tuple(d.casefold() for d in deny)
         self._acted_at: float | None = None
+        #: Per completed step, where its time went (choose / act / confirm
+        #: seconds): latency is measured before it is cut. Numbers only.
+        self.timings: list[dict] = []
+        self._t0 = self._t_chosen = self._act_s = None
         #: frame -> {window label: redacted JPEG} when the user allowed Jev to
         #: see pictures (D179); used only after a text-only choice failed.
         self.look = look
@@ -570,11 +574,25 @@ class ModelTeachSession:
         self._rejected = set()
         self._request = self._chosen = self._before = self._target = None
         self._acted_at = None
+        self._t0 = self._t_chosen = self._act_s = None
         self._looking = False  # each step starts text-only again
         if self.step >= len(self.plan.steps):
             self.phase, self.message = Phase.DONE, "all steps done"
         else:
             self.phase, self.message = Phase.CHOOSING, "next step"
+
+    def _time_step(self) -> None:
+        if self._t0 is None or self._t_chosen is None:
+            return  # done by the person (WAITING) or never chosen: nothing to time
+        since = self._acted_at if self._acted_at is not None else self._t_chosen
+        self.timings.append(
+            {
+                "step": self.step + 1,
+                "choose_s": round(self._t_chosen - self._t0, 3),
+                "act_s": None if self._act_s is None else round(self._act_s, 3),
+                "confirm_s": round(self.clock() - since, 3),
+            }
+        )
 
     def _instruction(self) -> str:
         step = self.plan.steps[self.step]
@@ -687,6 +705,8 @@ class ModelTeachSession:
             return Display(self.phase, f"{apps} is minimized - restore it to continue")
 
         if self.phase is Phase.CHOOSING:
+            if self._t0 is None:
+                self._t0 = self.clock()
             if self._request is None:
                 if not frame.ids:
                     return Display(self.phase, "no controls observed yet")
@@ -709,6 +729,7 @@ class ModelTeachSession:
                         self._reask(reason + _sparse_hint(frame))
                     else:
                         self._chosen = self._target = current
+                        self._t_chosen = self.clock()
                         self._risk_ok = False  # a new control: not yet confirmed
                         self._before = frame
                         self._request = None
@@ -786,6 +807,7 @@ class ModelTeachSession:
                         "which you told Orbyn not to touch"
                     )
                     return Display(self.phase, self.message)
+                began = self.clock()
                 try:
                     did = self.act(step, current)
                 except Exception as exc:  # a refused chord, a failed SendInput
@@ -802,6 +824,7 @@ class ModelTeachSession:
                     self._block(f"could not act on step {self.step + 1}: {exc}")
                     return Display(self.phase, self.message)
                 self._acted_at = self.clock()
+                self._act_s = self._acted_at - began
                 self._busy = 0
                 self.message = f"{self._instruction()} -- {did}"
                 return Display(self.phase, self.message, current)
@@ -851,6 +874,7 @@ class ModelTeachSession:
                     else settle_why
                 )
                 self.completed.append((self.step + 1, why))
+                self._time_step()
                 if self._chosen is not None:  # which control did it, for skill repair
                     used = getattr(self, "used", [])
                     used.append((self.step + 1, self._chosen.name, self._chosen.control_type))

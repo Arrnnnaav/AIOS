@@ -44,6 +44,8 @@ EVENTS = {
     # Right/Wrong on a guided step of a TEAM skill (owner-written, so its
     # name is not the person's content); feeds the owner's playbook report.
     "teach_rating": {"skill", "step", "verdict", "app", "control_type"},
+    # Where a guided or acted step's time went (latency work, measured first).
+    "step_timing": {"act", "step", "choose_s", "act_s", "confirm_s"},
 }
 MAX_FIELD = 80
 GENESIS = "0" * 64

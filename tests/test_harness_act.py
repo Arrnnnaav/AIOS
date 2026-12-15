@@ -1626,3 +1626,43 @@ def test_a_lesson_is_kept_scrubbed(tmp_path):
 
     lessons.record("outlook.exe", 'Type "jo@example.com" in To', "blocked", path=tmp_path / "l.jsonl")
     assert "jo@example.com" not in (tmp_path / "l.jsonl").read_text(encoding="utf-8")
+
+
+def test_each_step_records_where_its_time_went():
+    """Latency work is measured first: per step, the seconds spent choosing
+    the control, performing the action and waiting for the change."""
+
+    plan = TeachPlan((PlanStep("Click Insert", E.CHOSEN_STATE_CHANGES),))
+    clock = Clock()
+
+    def act_slowly(step, target):
+        clock.now += 0.25  # SendInput and the focus pause
+        return "ok"
+
+    session = ModelTeachSession(
+        "g", FakeGateway(plan, [_choice("c1")]), SyncSlot(), clock=clock, act=act_slowly
+    )
+    session.tick(_frame([_c(1, state="selected=0")]))  # the plan; asks approval
+    clock.now = 1.0
+    session.tick(_frame([_c(1, state="selected=0")]), confirm=True)  # choose, act
+    clock.now = 2.0
+    session.tick(_frame([_c(1, state="selected=1")], frame_id=2))  # change seen
+    assert session.completed == [(1, "observed chosen_state_changes")]
+    assert session.timings == [
+        {"step": 1, "choose_s": 0.0, "act_s": 0.25, "confirm_s": 0.75}
+    ]
+
+
+def test_a_step_timing_is_shown_and_audited():
+    from ghostcursor import audit
+    from ghostcursor.harness.teach_live import _timing_line
+
+    acted = {"step": 2, "choose_s": 1.84, "act_s": 0.21, "confirm_s": 0.6}
+    assert (
+        _timing_line(acted) == "[timing] step 2: choose 1.84s, act 0.21s, confirm 0.60s"
+    )
+    guided = dict(acted, act_s=None)
+    assert "act" not in _timing_line(guided).split(":", 1)[1].replace("choose", "")
+    assert audit._clean("step_timing", dict(act=True, **acted)) == dict(
+        act=True, **acted
+    )

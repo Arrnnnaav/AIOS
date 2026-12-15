@@ -420,6 +420,13 @@ def _default_gateway():
     return Gateway()
 
 
+def _timing_line(t: dict) -> str:
+    """One status line: where a step's time went (choose / act / confirm)."""
+
+    act = "" if t["act_s"] is None else f", act {t['act_s']:.2f}s"
+    return f"[timing] step {t['step']}: choose {t['choose_s']:.2f}s{act}, confirm {t['confirm_s']:.2f}s"
+
+
 #: Phases in which Orbyn, not the person, has the mouse: a move then is a
 #: takeover. In every other phase the person is reading or deciding.
 _ORBYN_ACTING = frozenset({Phase.CHOOSING, Phase.SHOWING})
@@ -614,7 +621,7 @@ def run_model_teach(
 
             win32gui.DestroyWindow(banner)
         raise
-    reported = 0
+    reported = timed = 0
     shown = None
     shown_target = None
     apps_by_label = {b.label: b.identity.executable for b in bindings}
@@ -677,6 +684,12 @@ def run_model_teach(
             for number, why in session.completed[reported:]:
                 say(f"[done] step {number}: {why}")
             reported = len(session.completed)
+            for timing in getattr(session, "timings", [])[timed:]:
+                say(_timing_line(timing))
+                from ghostcursor import audit
+
+                audit.record("step_timing", act=act, **timing)  # numbers only
+            timed = len(getattr(session, "timings", []))
             target = display.target
             if target is None:
                 window.clear_hint(overlay)
