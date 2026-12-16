@@ -140,3 +140,17 @@ def _answers_count_at_once(monkeypatch):
     from ghostcursor.harness.teach import ModelTeachSession
 
     monkeypatch.setattr(ModelTeachSession, "CONFIRM_GAP_S", 0.0)
+
+
+@pytest.fixture(autouse=True)
+def no_real_change_hooks(monkeypatch, request):
+    """A session's WinEvent hook (harness/events.py) must not hook this PC's
+    real apps in the hermetic lane: installing is a no-op unless a test
+    passes its own ``install``. Desktop lanes may opt out with the marker."""
+
+    if request.node.get_closest_marker("interactive"):
+        return
+    from ghostcursor.harness import events
+
+    monkeypatch.setattr(events, "_install", lambda *a: [])
+    monkeypatch.setattr(events, "_pump", lambda stop: None)

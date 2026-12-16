@@ -46,6 +46,9 @@ TICK_S = 0.1
 #: step (the choice arriving, the act, the change seen) waits for a tick.
 ACT_TICK_S = 0.03
 OBSERVE_INTERVAL_S = 0.4
+#: Least rest between two reads, so a storm of change events or pokes
+#: cannot make the observer read back to back.
+MIN_READ_GAP_S = 0.1
 #: Failed reads in a row before a window that is still bound counts as gone:
 #: one UIA hiccup must not end the session (the identity check stays strict).
 MAX_READ_MISSES = 3
@@ -80,7 +83,9 @@ class Observer(threading.Thread):
         self._wake.set()
 
     def _rest(self) -> None:
-        self._wake.wait(OBSERVE_INTERVAL_S)
+        if self._halt.wait(MIN_READ_GAP_S):
+            return
+        self._wake.wait(max(0.0, OBSERVE_INTERVAL_S - MIN_READ_GAP_S))
         self._wake.clear()
 
     def run(self) -> None:
@@ -569,6 +574,12 @@ def run_model_teach(
     seeing = settings.jev_vision()
     observer = Observer(bindings, unnamed=seeing)
     observer.start()
+    from ghostcursor.harness import events
+
+    # A bound app's change wakes the observer at once (latency); polling
+    # carries on alone if hooks cannot be installed.
+    hook = events.ChangeHook({b.identity.pid for b in bindings}, observer.poke)
+    hook.start()
     overlay = banner = None
     try:
         # One deadline for the whole session, the point prompt included (rule 4).
@@ -586,6 +597,7 @@ def run_model_teach(
         )
         if mark is ABORTED:
             observer.stop()
+            hook.stop()
             say("Stopped before guidance started.")
             return 0
         look = None
@@ -650,6 +662,7 @@ def run_model_teach(
         )
     except BaseException:  # never leak the observer thread (or the overlay)
         observer.stop()
+        hook.stop()
         if overlay is not None:
             window.destroy_overlay_window(overlay)
         if banner:
@@ -776,6 +789,7 @@ def run_model_teach(
                 speaker.close()  # its own thread ends; never waited on here
         session.stop()
         observer.stop()
+        hook.stop()
         window.destroy_overlay_window(overlay)
         if banner:
             import win32gui
