@@ -7,9 +7,22 @@ once, so ESC, Stop and ``--seconds`` still end a session immediately (rule 4).
 from __future__ import annotations
 
 import threading
+import weakref
 
 #: SpeechVoiceSpeakFlags: return at once; drop anything still being spoken.
 _ASYNC, _PURGE = 1, 2
+
+
+#: Every live Speaker, so talking over Orbyn can silence all of them.
+_LIVE: "weakref.WeakSet" = weakref.WeakSet()
+
+
+def silence_all() -> None:
+    """Stop whatever Orbyn is saying, everywhere (the person started to
+    talk: the talk key or "Hey Bro"). Each stop only hands over; never waits."""
+
+    for speaker in list(_LIVE):
+        speaker.stop()
 
 
 class Speaker:
@@ -28,6 +41,7 @@ class Speaker:
             target=self._run, args=(voice,), name="orbyn-speech", daemon=True
         )
         self._thread.start()
+        _LIVE.add(self)
 
     def _run(self, voice) -> None:
         com = None
@@ -88,6 +102,7 @@ class Speaker:
         """Silence the voice and let its thread end."""
 
         self.stop()
+        _LIVE.discard(self)
         with self._wake:
             self._closed = True
             self._wake.notify_all()

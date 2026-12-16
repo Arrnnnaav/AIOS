@@ -151,6 +151,9 @@ class Listener:
     # --- decisions (pure enough to test) ---------------------------------
 
     def arm(self, why: str) -> None:
+        from ghostcursor import speech
+
+        speech.silence_all()  # the person is talking: Orbyn stops mid-sentence
         self.armed_until = self.clock() + ARMED_FOR_S
         self.say(f"Listening ({why})… say what you need.")
 
@@ -158,6 +161,9 @@ class Listener:
         """The hotkey went down; ``down()`` says whether it still is. Held:
         record until release and send it. Tapped: arm the next utterance."""
 
+        from ghostcursor import speech
+
+        speech.silence_all()  # key down: talk over whatever Orbyn is saying
         start = self.clock()
         self.held = []  # from key-down: the first words come during the tap wait
         while down() and self.clock() - start < HOLD_S:
