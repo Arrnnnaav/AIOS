@@ -3282,3 +3282,22 @@ joins it, so no headless browser is orphaned; a busy app refuses before the
 approval code is used; the approval window runs on a monotonic clock; Stop
 is passed to the model's choice as `cancelled`; an HTTP-level test pins
 that a request without the page token starts nothing.
+
+## Milestone review 2026-12-16 (latency, perception, Ideas, events) — no BLOCKING
+
+Fixed at once: hook start leaking the observer; pid 0 hooking every process;
+pump with no hooks; Ideas refresh stalling after one failure.
+
+- `Speaker()` created between the two try blocks in run_model_teach: if it
+  raises, observer, hook, overlay and banner leak (older code; hook is new).
+- `uia_reader._value_len` fetches the whole Value string per Edit per read;
+  a large classic Edit (Win10 Notepad, log viewers) slows each read. Skip
+  multi-line Edits or cap by type.
+- Teach: typing anything into the chosen field completes a type/paste step,
+  even text other than planned. Say so in the done reason or FLOW.
+- Ideas "Get a brief" puts an outside-settable calendar title into a research
+  question unwrapped; research is read-only and click-started, but wrap it
+  as Tainted.
+- Quoting prompt makes D199 pre-approval fire on more risky steps (click-time
+  check unchanged). Count pre-approved risky steps on a replay/live run to
+  see whether the approval screen gets too dense.

@@ -579,7 +579,11 @@ def run_model_teach(
     # A bound app's change wakes the observer at once (latency); polling
     # carries on alone if hooks cannot be installed.
     hook = events.ChangeHook({b.identity.pid for b in bindings}, observer.poke)
-    hook.start()
+    try:
+        hook.start()
+    except BaseException:  # never leak the observer thread (review)
+        observer.stop()
+        raise
     overlay = banner = None
     try:
         # One deadline for the whole session, the point prompt included (rule 4).

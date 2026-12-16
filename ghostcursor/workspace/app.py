@@ -797,14 +797,19 @@ class App:
             items = []
         import datetime as _dt
 
-        fresh = ideas.build(
-            todos=items,
-            events=events,
-            now=_dt.datetime.now().isoformat(timespec="minutes"),
-            dismissed=self._dismissed_ideas(),
-        )
-        with self._ideas_lock:
-            self.ideas, self._ideas_at, self._ideas_running = fresh, time.monotonic(), False
+        fresh = None
+        try:
+            fresh = ideas.build(
+                todos=items,
+                events=events,
+                now=_dt.datetime.now().isoformat(timespec="minutes"),
+                dismissed=self._dismissed_ideas(),
+            )
+        finally:  # a failure must not stop Ideas refreshing for the session (review)
+            with self._ideas_lock:
+                if fresh is not None:
+                    self.ideas = fresh
+                self._ideas_at, self._ideas_running = time.monotonic(), False
 
     #: How long an approval shown for a web task stays good (D202).
     WEB_APPROVAL_S = 120

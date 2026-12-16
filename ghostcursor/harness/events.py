@@ -56,7 +56,8 @@ class ChangeHook(threading.Thread):
 
     def __init__(self, pids, poke, *, install=None, uninstall=None, pump=None):
         super().__init__(name="harness-events", daemon=True)
-        self.pids = frozenset(int(p) for p in pids)
+        # pid 0 would hook every process on the desktop (review): never.
+        self.pids = frozenset(int(p) for p in pids if int(p) > 0)
         self.poke = poke
         # Resolved now, not at definition, so a test can stub the module's own.
         self._install = install or _install
@@ -87,7 +88,7 @@ class ChangeHook(threading.Thread):
         except Exception:
             self.failed = True  # polling alone carries on
         try:
-            if not self.failed:
+            if not self.failed and handles:  # no hooks: no queue to wake, skip the pump
                 self._pump(self._stop_event)
         finally:
             for handle in handles:

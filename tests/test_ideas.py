@@ -115,3 +115,19 @@ def test_state_never_waits_on_the_calendar(tmp_path, monkeypatch):
     finally:
         release.set()
         app.close()
+
+
+def test_a_failed_refresh_does_not_stop_later_refreshes(tmp_path, monkeypatch):
+    from ghostcursor.workspace import connectors, ideas
+
+    monkeypatch.setattr(connectors, "calendar_connected", lambda: False)
+    monkeypatch.setattr(ideas, "build", lambda **k: (_ for _ in ()).throw(ValueError("bad")))
+    app = _app(tmp_path)
+    try:
+        try:
+            app._refresh_ideas()
+        except ValueError:
+            pass
+        assert app._ideas_running is False and app._ideas_at
+    finally:
+        app.close()

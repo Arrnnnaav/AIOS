@@ -110,3 +110,11 @@ def test_a_session_hooks_its_bound_apps_and_always_unhooks(monkeypatch):
     _run(monkeypatch, [Phase.CHOOSING, Phase.SHOWING], [(100, 100)])
     assert len(made) == 1 and made[0].pids == {W1.identity.pid}
     assert made[0].started and made[0].stopped
+
+
+def test_pid_zero_is_never_hooked_and_no_hooks_means_no_pump():
+    installed, pumped = [], []
+    hook = events.ChangeHook({0}, lambda: None, install=lambda *a: installed.append(a) or [object()], pump=pumped.append)
+    hook.start()
+    hook.join(2)
+    assert not hook.is_alive() and installed == [] and pumped == []
