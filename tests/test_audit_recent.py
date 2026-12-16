@@ -57,3 +57,20 @@ def test_the_app_serves_the_timeline(tmp_path, monkeypatch):
         assert app.handle("audit_recent", {}) == {"entries": [{"at": 1.0, "text": "You approved a task of up to 8 clicks."}]}
     finally:
         app.close()
+
+
+def test_timings_summarises_step_clocks_per_mode(tmp_path):
+    """Freefall's "six clocks" / bench, for Orbyn: p50 and p95 of choose,
+    act and confirm seconds from the step_timing rows, Teach and Act apart."""
+
+    import json
+
+    log = tmp_path / "audit.jsonl"
+    rows = [{"event": "step_timing", "act": True, "step": i, "choose_s": c, "act_s": 0.1, "confirm_s": 0.5} for i, c in enumerate([1.0, 2.0, 3.0, 4.0])]
+    rows += [{"event": "step_timing", "act": False, "step": 1, "choose_s": 0.2, "act_s": None, "confirm_s": None}, {"event": "act_step"}, "junk"]
+    log.write_text("\n".join(json.dumps(r) for r in rows) + "\nnot json\n", encoding="utf-8")
+    got = audit.timings(log)
+    assert got["act"]["choose_s"] == {"n": 4, "p50": 2.5, "p95": 4.0}
+    assert got["act"]["confirm_s"]["n"] == 4
+    assert got["teach"]["choose_s"] == {"n": 1, "p50": 0.2, "p95": 0.2}
+    assert got["teach"]["act_s"] == {"n": 0, "p50": None, "p95": None}

@@ -294,6 +294,44 @@ def recent(limit: int = 30, path: Path | None = None) -> list[dict]:
     return out
 
 
+def timings(path: Path | None = None) -> dict:
+    """p50/p95 seconds per step clock (choose, act, confirm), Teach and Act
+    apart, from the step_timing rows: where the time goes, on this PC."""
+
+    import statistics
+
+    path = path or default_path()
+    if _pending.get(path):
+        flush()
+    clocks = ("choose_s", "act_s", "confirm_s")
+    seen = {mode: {c: [] for c in clocks} for mode in ("teach", "act")}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    for raw in lines:
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(row, dict) or row.get("event") != "step_timing":
+            continue
+        mode = "act" if row.get("act") else "teach"
+        for c in clocks:
+            v = row.get(c)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
+                seen[mode][c].append(float(v))
+
+    def stats(values):
+        if not values:
+            return {"n": 0, "p50": None, "p95": None}
+        values = sorted(values)
+        p95 = values[min(len(values) - 1, round(0.95 * (len(values) - 1)))]
+        return {"n": len(values), "p50": round(statistics.median(values), 3), "p95": round(p95, 3)}
+
+    return {mode: {c: stats(v) for c, v in by.items()} for mode, by in seen.items()}
+
+
 def export(dest: Path, path: Path | None = None) -> tuple[bool, int, int | None]:
     """Copy the log for the owner, with the result of verifying it."""
 
@@ -320,7 +358,12 @@ def main(argv=None) -> int:
             + ("chain intact" if ok else f"broken at line {bad}")
         )
         return 0 if ok else 1
-    print("usage: python -m ghostcursor.audit verify | export <file>")
+    if argv[:1] == ["timings"]:
+        for mode, by in timings().items():
+            for clock, st in by.items():
+                print(f"{mode:5} {clock:9} n={st['n']:<4} p50={st['p50']} p95={st['p95']}")
+        return 0
+    print("usage: python -m ghostcursor.audit verify | export <file> | timings")
     return 2
 
 
