@@ -3267,8 +3267,9 @@ the console waits up to 20 s for the task's browser to close. Open:
   Edge-only PC gets a plain refusal. The visible /web reader may use Edge.
 - RESOLVED 2026-12-16: option ids were CDP backendNodeIds; the browser
   drive now offers opaque per-look ids (p1, p2, ...).
-- **Console tests.** Nothing pins that `/web do` starts only on exactly
-  "y", or the 20 s join on quit; the console loop has no test harness.
+- RESOLVED 2026-12-16: `/web do` lives in `web_command` (injectable ask/say);
+  tests pin that only "y" starts it, one task at a time, the default deny
+  list, /web stop, and a non-daemon thread (quit waits for the browser).
 - **ESC anywhere stops it.** Fail safe and now said in the approval text;
   measure whether people trip it by accident while working elsewhere.
 

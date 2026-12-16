@@ -156,6 +156,55 @@ def confirm_reference(
 DEFAULT_ACT_DENY = ("delete", "send", "pay", "buy", "purchase", "remove")
 
 
+def web_command(rest: str, web: dict, workspace, *, ask=input, say=print) -> None:
+    """/web do <address> <goal> and /web stop (D202). A task starts only when
+    the person answers exactly "y" to the description of this one task; it
+    runs on a non-daemon thread, so quitting waits for its browser to close."""
+
+    import threading
+
+    from ghostcursor.harness import background
+
+    verb, _, more = rest.strip().partition(" ")
+    running = web.get("task") is not None and web["task"].is_alive()
+    if verb == "stop":
+        if running:
+            web["task_stop"].set()
+            say("stopping the background task")
+        else:
+            say("no background task is running")
+        return
+    if running:
+        say("a background task is already running; /web stop ends it")
+        return
+    url, _, goal = more.strip().partition(" ")
+    if url and not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    if not url or not goal.strip():
+        say("usage: /web do <address> <what to do there>")
+        return
+    say(background.describe(goal, url))
+    if ask("Start it? [y/N] ").strip().lower() != "y":
+        say("not started")
+        return
+    halt = threading.Event()
+
+    def work():
+        try:
+            done = background.web_task(
+                goal, url, gateway=workspace.gateway, approved=True, stop=halt.is_set,
+                deny=tuple(workspace.active_deny) or DEFAULT_ACT_DENY,  # as the app
+            )  # fmt: skip
+            say(f"\n[background] {background.summary(done)}")
+        except Exception as exc:
+            say(f"\n[background] not done: {exc}")
+
+    web["task_stop"] = halt
+    web["task"] = threading.Thread(target=work, daemon=False, name="orbyn-web-task")
+    web["task"].start()
+    say("started in a hidden browser; keep working. /web stop ends it")
+
+
 def teach_seconds(args: list[str]) -> float | None:
     """A finite, positive guidance limit, or None: nan or inf would mean the
     deadline never fires (rule 4)."""
@@ -1185,54 +1234,8 @@ def main(argv: list[str] | None = None) -> int:
                 except ValueError as exc:
                     print(exc)
             elif command == "/web" and rest.strip().partition(" ")[0] in ("do", "stop"):
-                # D202: one approved task in Orbyn's own hidden browser, while
-                # the person keeps working. Never started by anything else.
-                import threading
-
-                from ghostcursor.harness import background
-
-                verb, _, more = rest.strip().partition(" ")
-                running = web.get("task") is not None and web["task"].is_alive()
-                if verb == "stop":
-                    if running:
-                        web["task_stop"].set()
-                        print("stopping the background task")
-                    else:
-                        print("no background task is running")
-                elif running:
-                    print("a background task is already running; /web stop ends it")
-                else:
-                    url, _, goal = more.strip().partition(" ")
-                    if url and not url.startswith(("http://", "https://")):
-                        url = "https://" + url
-                    if not url or not goal.strip():
-                        print("usage: /web do <address> <what to do there>")
-                    else:
-                        print(background.describe(goal, url))
-                        if input("Start it? [y/N] ").strip().lower() != "y":
-                            print("not started")
-                        else:
-                            halt = threading.Event()
-
-                            def work(goal=goal, url=url, halt=halt):
-                                try:
-                                    done = background.web_task(
-                                        goal, url, gateway=workspace.gateway,
-                                        approved=True, stop=halt.is_set,
-                                        deny=tuple(workspace.active_deny) or DEFAULT_ACT_DENY,  # as the app
-                                    )  # fmt: skip
-                                    print(f"\n[background] {background.summary(done)}")
-                                except Exception as exc:
-                                    print(f"\n[background] not done: {exc}")
-
-                            web["task_stop"] = halt
-                            # Not a daemon: quitting waits for the task to close
-                            # its browser, so none is left running (review).
-                            web["task"] = threading.Thread(
-                                target=work, daemon=False, name="orbyn-web-task"
-                            )
-                            web["task"].start()
-                            print("started in a hidden browser; keep working. /web stop ends it")
+                # D202: one approved task in Orbyn's own hidden browser.
+                web_command(rest, web, workspace)
             elif command == "/web":
                 from ghostcursor.harness import browser
 
