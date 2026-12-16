@@ -78,10 +78,14 @@ def test_an_event_storm_cannot_make_the_observer_read_back_to_back(monkeypatch):
     def poke_forever():
         while not storm.is_set():
             observer.poke()
+            time.sleep(0.001)  # 1000 pokes/s: a storm, without starving the GIL
 
     poker = threading.Thread(target=poke_forever, daemon=True)
     poker.start()
-    time.sleep(0.5)
+    for _ in range(300):  # up to 3 s for four reads
+        if len(reads) >= 4:
+            break
+        time.sleep(0.01)
     storm.set()
     observer.stop()
     observer.join(2)

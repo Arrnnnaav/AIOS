@@ -101,3 +101,92 @@ class ChangeHook(threading.Thread):
         self._stop_event.set()
         if self._thread_id:  # wake GetMessageW
             ctypes.windll.user32.PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)
+
+
+WM_KEYDOWN, WM_SYSKEYDOWN = 0x0100, 0x0104
+LLKHF_INJECTED = 0x10
+_WH_KEYBOARD_LL = 13
+
+
+class _KBD(ctypes.Structure):
+    _fields_ = [
+        ("vkCode", wintypes.DWORD), ("scanCode", wintypes.DWORD), ("flags", wintypes.DWORD),
+        ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t),
+    ]  # fmt: skip
+
+
+_LLPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+
+
+def _install_keys(proc) -> list:  # pragma: no cover - desktop
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    user32.SetWindowsHookExW.restype = wintypes.HANDLE
+    user32.SetWindowsHookExW.argtypes = (ctypes.c_int, _LLPROC, wintypes.HMODULE, wintypes.DWORD)
+    kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+    handle = user32.SetWindowsHookExW(_WH_KEYBOARD_LL, proc, kernel32.GetModuleHandleW(None), 0)
+    if not handle:
+        raise OSError("SetWindowsHookExW(WH_KEYBOARD_LL) failed")
+    return [handle]
+
+
+def _unhook_keys(handle) -> None:  # pragma: no cover - desktop
+    ctypes.windll.user32.UnhookWindowsHookEx(wintypes.HANDLE(handle))
+
+
+class KeyWatch(threading.Thread):
+    """Counts physical key-downs while Act runs, so a key the person presses
+    hands control back (Takeover). Injected keys, Orbyn's own typing
+    included, never count. Keeps only a count: never which key. Passes every
+    key on unchanged and blocks nothing. If the hook cannot be installed,
+    ``failed`` is set and the mouse and ESC still stop Act."""
+
+    def __init__(self, *, install=None, uninstall=None, pump=None):
+        super().__init__(name="harness-keys", daemon=True)
+        self._install = install or _install_keys
+        self._uninstall = uninstall or _unhook_keys
+        self._pump = pump or _pump
+        self._stop_event = threading.Event()
+        self._thread_id = 0
+        self._presses = 0
+        self.failed = False
+        self._proc = _LLPROC(self._hook)  # kept alive on the instance
+
+    def on_key(self, message: int, flags: int) -> None:
+        if message in (WM_KEYDOWN, WM_SYSKEYDOWN) and not flags & LLKHF_INJECTED:
+            self._presses += 1
+
+    def count(self) -> int:
+        return self._presses
+
+    def _hook(self, code, wparam, lparam):  # pragma: no cover - desktop
+        try:
+            if code >= 0:
+                self.on_key(int(wparam), ctypes.cast(lparam, ctypes.POINTER(_KBD)).contents.flags)
+        except Exception:
+            pass
+        user32 = ctypes.windll.user32
+        user32.CallNextHookEx.restype = ctypes.c_ssize_t
+        user32.CallNextHookEx.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+        return user32.CallNextHookEx(None, code, wparam, lparam)
+
+    def run(self) -> None:
+        self._thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
+        handles = []
+        try:
+            handles = self._install(self._proc)
+        except Exception:
+            self.failed = True
+        try:
+            if handles:
+                self._pump(self._stop_event)
+        finally:
+            for handle in handles:
+                try:
+                    self._uninstall(handle)
+                except Exception:
+                    pass
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._thread_id:
+            ctypes.windll.user32.PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)

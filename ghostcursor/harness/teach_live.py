@@ -262,7 +262,7 @@ def _acting_banner() -> int:  # pragma: no cover - needs a desktop
         | win32con.WS_EX_TRANSPARENT
         | win32con.WS_EX_LAYERED,
         "STATIC",
-        "  Orbyn is acting - press ESC or move the mouse to stop",
+        "  Orbyn is acting - press any key or move the mouse to stop",
         win32con.WS_POPUP | win32con.WS_BORDER | 0x0201,  # SS_CENTER|SS_CENTERIMAGE
         left,
         8,
@@ -584,7 +584,7 @@ def run_model_teach(
     except BaseException:  # never leak the observer thread (review)
         observer.stop()
         raise
-    overlay = banner = None
+    overlay = banner = keywatch = None
     try:
         # One deadline for the whole session, the point prompt included (rule 4).
         deadline = time.monotonic() + seconds
@@ -602,6 +602,8 @@ def run_model_teach(
         if mark is ABORTED:
             observer.stop()
             hook.stop()
+            if keywatch is not None:
+                keywatch.stop()
             say("Stopped before guidance started.")
             return 0
         look = None
@@ -640,7 +642,11 @@ def run_model_teach(
                 finally:
                     observer.poke()  # see the step's change now, not in 0.4 s
 
-            takeover = act_mod.Takeover()
+            # A physical key pressed while Orbyn acts hands control back too
+            # (Freefall, DeskDive); Orbyn's own injected keys never count.
+            keywatch = events.KeyWatch()
+            keywatch.start()
+            takeover = act_mod.Takeover(keys=keywatch.count)
             perform = _guarded(live, takeover)
         session = ModelTeachSession(
             goal,
@@ -667,6 +673,8 @@ def run_model_teach(
     except BaseException:  # never leak the observer thread (or the overlay)
         observer.stop()
         hook.stop()
+        if keywatch is not None:
+            keywatch.stop()
         if overlay is not None:
             window.destroy_overlay_window(overlay)
         if banner:
@@ -675,7 +683,7 @@ def run_model_teach(
             win32gui.DestroyWindow(banner)
         raise
     reported = timed = 0
-    was_minimized = False
+    was_minimized = was_acting = False
     shown = None
     shown_target = None
     apps_by_label = {b.label: b.identity.executable for b in bindings}
@@ -703,9 +711,13 @@ def run_model_teach(
                 # the first tick after (the restore click itself).
                 minimized = bool(getattr(observer.latest(), "minimized", ()))
                 restoring, was_minimized = minimized or was_minimized, minimized
-                if session.phase in _ORBYN_ACTING and not restoring:
+                acting = session.phase in _ORBYN_ACTING and not restoring
+                if acting and not was_acting:
+                    takeover.keys_settled()  # the approving key (Enter, y) is not a takeover
+                was_acting = acting
+                if acting:
                     if takeover.moved():
-                        say("You moved the mouse - Orbyn stopped; you're in control.")
+                        say("You moved the mouse or pressed a key - Orbyn stopped; you're in control.")
                         break
                 else:  # the person is reading or deciding: their moves are theirs
                     takeover.arm()
@@ -794,6 +806,8 @@ def run_model_teach(
         session.stop()
         observer.stop()
         hook.stop()
+        if keywatch is not None:
+            keywatch.stop()
         window.destroy_overlay_window(overlay)
         if banner:
             import win32gui

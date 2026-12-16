@@ -1,0 +1,152 @@
+"""Pressing a key during Act hands control back, like moving the mouse
+(Freefall, DeskDive). A low-level keyboard hook counts physical key-downs
+only: injected keys (Orbyn's own typing) never count, and no key code is
+kept. The count since arm() is what Takeover compares."""
+
+from __future__ import annotations
+
+import time
+
+from ghostcursor.harness import act as act_mod
+from ghostcursor.harness import events
+
+
+def test_only_physical_key_downs_count_and_no_key_is_kept():
+    watch = events.KeyWatch(install=lambda proc: [], pump=lambda stop: None)
+    before = dict(vars(watch))
+    watch.on_key(events.WM_KEYDOWN, 0)
+    watch.on_key(events.WM_SYSKEYDOWN, 0)  # Alt combos
+    watch.on_key(events.WM_KEYDOWN, events.LLKHF_INJECTED)  # Orbyn's own typing
+    watch.on_key(0x0101, 0)  # key up
+    assert watch.count() == 2
+    changed = {k for k, v in vars(watch).items() if before.get(k) is not v}
+    assert changed == {"_presses"}  # only a count: never which key
+
+
+def test_a_key_pressed_after_arm_is_a_takeover_and_before_is_not():
+    presses = [3]
+    take = act_mod.Takeover(cursor=lambda: (5, 5), keys=lambda: presses[0])
+    assert not take.moved()  # keys pressed before Orbyn started acting
+    presses[0] = 4
+    assert take.moved()
+    take.arm()  # the person is deciding again: their typing is theirs
+    assert not take.moved()
+
+
+def test_without_a_key_watch_only_the_mouse_counts():
+    take = act_mod.Takeover(cursor=lambda: (5, 5))
+    assert not take.moved()
+
+
+def test_the_watch_installs_once_and_always_unhooks():
+    installed, removed = [], []
+    watch = events.KeyWatch(install=lambda proc: installed.append(proc) or ["h"], uninstall=removed.append, pump=lambda stop: stop.wait(5))
+    watch.start()
+    for _ in range(200):
+        if installed:
+            break
+        time.sleep(0.01)
+    watch.stop()
+    watch.join(2)
+    assert not watch.is_alive() and len(installed) == 1 and removed == ["h"]
+
+
+def test_a_failed_install_is_reported_and_ends():
+    def broken(proc):
+        raise OSError("no hook")
+
+    watch = events.KeyWatch(install=broken, pump=lambda stop: None)
+    watch.start()
+    watch.join(2)
+    assert watch.failed and not watch.is_alive()
+
+
+def test_an_act_session_watches_keys_and_always_stops_the_watch(monkeypatch):
+    from ghostcursor.harness.teach import Phase
+    from tests.test_act_takeover import _run
+
+    made = []
+
+    class FakeWatch:
+        failed = False
+
+        def __init__(self, **kw):
+            self.started = self.stopped = False
+            made.append(self)
+
+        def start(self):
+            self.started = True
+
+        def stop(self):
+            self.stopped = True
+
+        def count(self):
+            return 0
+
+    monkeypatch.setattr(events, "KeyWatch", FakeWatch)
+    _run(monkeypatch, [Phase.CHOOSING, Phase.SHOWING], [(100, 100)])
+    assert len(made) == 1 and made[0].started and made[0].stopped
+
+
+def test_a_key_pressed_while_orbyn_acts_stops_it(monkeypatch):
+    from ghostcursor.harness.teach import Phase
+    from tests.test_act_takeover import _run
+
+    presses = [0]
+
+    class Watch:
+        failed = False
+
+        def __init__(self, **kw):
+            pass
+
+        def start(self):
+            pass
+
+        def stop(self):
+            pass
+
+        def count(self):
+            return presses[0]
+
+    monkeypatch.setattr(events, "KeyWatch", Watch)
+
+    def typing(phase):
+        if phase is Phase.CHOOSING:
+            presses[0] += 1
+
+    said, ticked, done = _run(monkeypatch, [Phase.CHOOSING, Phase.CHOOSING, Phase.SHOWING], [(100, 100)], between=typing)
+    assert done == [] and any("Orbyn stopped" in s for s in said)
+
+
+def test_the_key_that_approved_the_plan_is_not_a_takeover(monkeypatch):
+    """arm() runs at a tick's start; the approving Enter can land after it
+    and be read in the same tick. The first acting tick forgets it."""
+
+    from ghostcursor.harness.teach import Phase
+    from tests.test_act_takeover import _run
+
+    presses = [0]
+
+    class Watch:
+        failed = False
+
+        def __init__(self, **kw):
+            pass
+
+        start = stop = lambda self: None
+
+        def count(self):
+            return presses[0]
+
+    monkeypatch.setattr(events, "KeyWatch", Watch)
+
+    calls = []
+
+    def approve(phase):  # runs after the APPROVE tick (phase has moved on)
+        calls.append(phase)
+        if len(calls) == 1:
+            presses[0] += 1  # Enter, after that tick's arm
+
+    said, ticked, done = _run(monkeypatch, [Phase.APPROVE, Phase.CHOOSING, Phase.SHOWING], [(100, 100)], between=approve)
+    assert len(done) == 1 and not any("Orbyn stopped" in s for s in said)

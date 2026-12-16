@@ -344,12 +344,18 @@ class Takeover:
     TAKEOVER_PX from home is the person's. An unreadable pointer counts as a
     takeover (fail safe). ``arm`` re-homes while the person is deciding."""
 
-    def __init__(self, cursor=None):
+    def __init__(self, cursor=None, keys=None):
         self._cursor = cursor or (lambda: _cursor_pos())  # late: tests patch it
+        #: Physical key-downs so far (events.KeyWatch.count), or None: then
+        #: only the mouse counts. A key pressed since arm() is a takeover.
+        self._keys = keys
         self._home = self._cursor()
+        self._pressed = keys() if keys else 0
 
     def arm(self) -> None:
         self._home = self._cursor()
+        if self._keys:
+            self._pressed = self._keys()
 
     def placed_at(self, rect) -> None:
         """After a step on ``rect``: re-home only if the pointer sits where
@@ -364,7 +370,16 @@ class Takeover:
         ):
             self._home = now
 
+    def keys_settled(self) -> None:
+        """Forget keys pressed so far: the key that approved the plan may
+        be counted after arm() and before the first acting tick."""
+
+        if self._keys:
+            self._pressed = self._keys()
+
     def moved(self) -> bool:
+        if self._keys and self._keys() != self._pressed:
+            return True  # the person pressed a key
         now = self._cursor()
         return now is None or self._home is None or _far(now, self._home) > TAKEOVER_PX
 
