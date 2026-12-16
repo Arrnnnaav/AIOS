@@ -645,6 +645,26 @@ function todayCard() {
   return card;
 }
 
+// Ideas for you: offers from your to-dos and calendar. Pressing one only
+// fills the message box or starts read-only research; nothing acts.
+function ideasCard() {
+  const wrap = el("div"); const head = el("div", "workhead"); head.append(el("h3", "", "Ideas for you")); wrap.append(head);
+  for (const idea of S.for_you) {
+    const card = el("article", "jobcard");
+    const meta = el("div", "meta"); meta.append(el("b", "", idea.kind === "guide" ? "From your to-dos" : "Coming up"), el("span", "", idea.offer));
+    card.append(meta, el("p", "", idea.text));
+    const row = el("div", "sheetrow");
+    const yes = el("button", "secondary", idea.kind === "guide" ? "Show me how" : "Get a brief"); yes.disabled = !!S.busy;
+    yes.onclick = () => {
+      if (idea.kind === "guide") { startAs("guide"); $("input").value = idea.text; $("input").focus(); }
+      else act("job_start", { question: idea.question, kind: "research" }, "Research started");
+    };
+    const no = el("button", "secondary", "Not now"); no.style.marginLeft = "auto"; no.onclick = () => act("idea_dismiss", { key: idea.key });
+    row.append(yes, no); card.append(row); wrap.append(card);
+  }
+  return wrap;
+}
+
 let workMoreOpen = false;  // Work's "Routines and connections" fold
 function renderWork() {
   const root = $("tab-work");
@@ -655,6 +675,7 @@ function renderWork() {
   // mail, finished research); connecting is under Routines below.
   if (!todayData) loadToday();
   else if (todayData.cases?.length || todayData.events.length || todayData.mail.length || todayData.finished.length) root.append(todayCard());
+  if ((S.for_you || []).length) root.append(ideasCard());
   if ((S.runs || []).length) root.append(runsCard());
   // Nothing to show yet: Chat already says where to start, so no card here.
   const stage = workStage(); if (!stage.dataset.empty) root.append(stage);

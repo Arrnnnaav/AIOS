@@ -354,6 +354,12 @@ class App:
         self.routines = self._load_routines()
         self.companion_idle = settings.companion_idle()  # the island reads it live
         self.dismissed_suggestions: set[str] = set()  # this session only
+        #: Ideas for you (proactive offers, local signals only), refreshed on
+        #: their own thread at most every IDEAS_S; dismissals are kept on disk.
+        self.ideas: list[dict] = []
+        self._ideas_at = 0.0
+        self._ideas_running = False
+        self._ideas_lock = threading.Lock()
         self.offer_about = ""  # the message the chat's offer was made on
         from ghostcursor.workspace.cases import Cases
 
@@ -752,6 +758,54 @@ class App:
         future.add_done_callback(done)
         return jid
 
+    #: How often Ideas for you looks at the to-dos and calendar again.
+    IDEAS_S = 15 * 60
+
+    def _ideas_path(self) -> Path:
+        return Path(self.ws.root) / "ideas-dismissed.json"
+
+    def _dismissed_ideas(self) -> set[str]:
+        try:
+            keys = json.loads(self._ideas_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return set()
+        return {k for k in keys if isinstance(k, str)} if isinstance(keys, list) else set()
+
+    def _ideas_now(self) -> list[dict]:
+        """The cached ideas; starts a refresh on its own thread when stale,
+        so the page's state read never waits on the calendar."""
+
+        with self._ideas_lock:
+            stale = time.monotonic() - self._ideas_at > self.IDEAS_S or not self._ideas_at
+            if stale and not self._ideas_running:
+                self._ideas_running = True
+                threading.Thread(target=self._refresh_ideas, daemon=True, name="orbyn-ideas").start()
+            return [dict(i) for i in self.ideas]
+
+    def _refresh_ideas(self) -> None:
+        from ghostcursor.workspace import ideas, todos
+
+        events: list = []
+        try:
+            if connectors.calendar_connected():
+                events = connectors.agenda(days=2)
+        except Exception:
+            events = []  # offline or broken calendar: to-dos only
+        try:
+            items = todos.items(self.ws.root)
+        except Exception:
+            items = []
+        import datetime as _dt
+
+        fresh = ideas.build(
+            todos=items,
+            events=events,
+            now=_dt.datetime.now().isoformat(timespec="minutes"),
+            dismissed=self._dismissed_ideas(),
+        )
+        with self._ideas_lock:
+            self.ideas, self._ideas_at, self._ideas_running = fresh, time.monotonic(), False
+
     #: How long an approval shown for a web task stays good (D202).
     WEB_APPROVAL_S = 120
 
@@ -915,6 +969,7 @@ class App:
             "activity": list(reversed(self.activity)),
             "jobs": background_jobs,
             "routines": routines,
+            "for_you": self._ideas_now(),  # Ideas for you ("ideas" is Ideate's)
             "suggested_routines": suggested_routines(
                 background_jobs, routines, self.dismissed_suggestions
             ),
@@ -1170,6 +1225,17 @@ class App:
                 if self.job_path is None:
                     row[field] = previous
                     raise ValueError("job inbox could not be saved")
+            return {}
+        if action == "idea_dismiss":
+            key = body.get("key")
+            if not isinstance(key, str) or not key or len(key) > 300:
+                raise ValueError("no such idea")
+            dismissed = self._dismissed_ideas()
+            dismissed.add(key)
+            self._ideas_path().parent.mkdir(parents=True, exist_ok=True)
+            self._ideas_path().write_text(json.dumps(sorted(dismissed)[-500:]), encoding="utf-8")
+            with self._ideas_lock:
+                self.ideas = [i for i in self.ideas if i["key"] != key]
             return {}
         if action == "routine_dismiss":
             question = body.get("question")
