@@ -384,7 +384,7 @@ def drive_live(
                 f"Orbyn will not click {target.name!r} without asking"
             )
         if takeover is not None and takeover.moved():
-            raise act_mod.TookOver("you moved the mouse, so Orbyn stopped")
+            raise act_mod.TookOver("you moved the mouse or pressed a key, so Orbyn stopped")
         try:
             did = (
                 _perform(click, target)
@@ -471,7 +471,7 @@ def _guarded(perform, takeover):
 
     def guarded(step, target):
         if takeover.moved():
-            raise act_mod.TookOver("you moved the mouse, so Orbyn stopped")
+            raise act_mod.TookOver("you moved the mouse or pressed a key, so Orbyn stopped")
         try:
             return perform(step, target, took_over=takeover.moved)
         finally:
@@ -601,9 +601,7 @@ def run_model_teach(
         )
         if mark is ABORTED:
             observer.stop()
-            hook.stop()
-            if keywatch is not None:
-                keywatch.stop()
+            hook.stop()  # (no key watch yet: it starts after the point prompt)
             say("Stopped before guidance started.")
             return 0
         look = None
@@ -688,12 +686,13 @@ def run_model_teach(
     shown_target = None
     apps_by_label = {b.label: b.identity.executable for b in bindings}
     code = 0
-    if speak and speaker is None:
-        from ghostcursor.speech import Speaker
-
-        speaker = Speaker()
     marks = previous = None
+    key_warned = False
     try:
+        if speak and speaker is None:  # inside the try: a failure leaks nothing (review)
+            from ghostcursor.speech import Speaker
+
+            speaker = Speaker()
         while True:
             if _escape_pressed() or stop():
                 say("Stopped - exiting.")
@@ -714,6 +713,9 @@ def run_model_teach(
                 acting = session.phase in _ORBYN_ACTING and not restoring
                 if acting and not was_acting:
                     takeover.keys_settled()  # the approving key (Enter, y) is not a takeover
+                    if keywatch is not None and keywatch.failed and not key_warned:
+                        key_warned = True
+                        say("Keys can't stop Orbyn on this PC - press ESC or move the mouse.")
                 was_acting = acting
                 if acting:
                     if takeover.moved():

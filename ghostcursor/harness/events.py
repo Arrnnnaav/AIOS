@@ -116,6 +116,10 @@ class _KBD(ctypes.Structure):
 
 
 _LLPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+# Set once: the hook callback runs on every keystroke system-wide (review).
+_next_hook = ctypes.WINFUNCTYPE(
+    ctypes.c_ssize_t, wintypes.HANDLE, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM
+)(("CallNextHookEx", ctypes.windll.user32))
 
 
 def _install_keys(proc) -> list:  # pragma: no cover - desktop
@@ -164,10 +168,7 @@ class KeyWatch(threading.Thread):
                 self.on_key(int(wparam), ctypes.cast(lparam, ctypes.POINTER(_KBD)).contents.flags)
         except Exception:
             pass
-        user32 = ctypes.windll.user32
-        user32.CallNextHookEx.restype = ctypes.c_ssize_t
-        user32.CallNextHookEx.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
-        return user32.CallNextHookEx(None, code, wparam, lparam)
+        return _next_hook(None, code, wparam, lparam)
 
     def run(self) -> None:
         self._thread_id = ctypes.windll.kernel32.GetCurrentThreadId()

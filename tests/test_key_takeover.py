@@ -150,3 +150,43 @@ def test_the_key_that_approved_the_plan_is_not_a_takeover(monkeypatch):
 
     said, ticked, done = _run(monkeypatch, [Phase.APPROVE, Phase.CHOOSING, Phase.SHOWING], [(100, 100)], between=approve)
     assert len(done) == 1 and not any("Orbyn stopped" in s for s in said)
+
+
+def test_a_key_alone_makes_the_guarded_step_refuse(monkeypatch):
+    import pytest
+
+    from ghostcursor.harness import teach_live
+
+    presses = [0]
+    take = act_mod.Takeover(cursor=lambda: (5, 5), keys=lambda: presses[0])
+    done = []
+    step = teach_live._guarded(lambda s, t, took_over: done.append(s), take)
+
+    class T:
+        rect = (0, 0, 10, 10)
+
+    presses[0] = 1
+    with pytest.raises(act_mod.TookOver):
+        step("x", T())
+    assert done == []
+
+
+def test_a_failed_key_hook_is_said_once(monkeypatch):
+    from ghostcursor.harness.teach import Phase
+    from tests.test_act_takeover import _run
+
+    class Broken:
+        failed = True
+
+        def __init__(self, **kw):
+            pass
+
+        start = stop = lambda self: None
+
+        def count(self):
+            return 0
+
+    monkeypatch.setattr(events, "KeyWatch", Broken)
+    phases = [Phase.CHOOSING, Phase.SHOWING, Phase.WAITING, Phase.CHOOSING, Phase.SHOWING]  # acting twice
+    said, ticked, done = _run(monkeypatch, phases, [(100, 100)])
+    assert sum("Keys can't stop Orbyn" in s for s in said) == 1

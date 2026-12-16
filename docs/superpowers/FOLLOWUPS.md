@@ -3301,3 +3301,20 @@ pump with no hooks; Ideas refresh stalling after one failure.
 - Quoting prompt makes D199 pre-approval fire on more risky steps (click-time
   check unchanged). Count pre-approved risky steps on a replay/live run to
   see whether the approval screen gets too dense.
+
+## Keyboard takeover review 2026-12-16 (bbc1482) — no BLOCKING
+
+Fixed at once: CallNextHookEx prototype set once (not per keystroke); a
+failed key hook is said once; Speaker() moved inside the loop's try (the
+older leak); dead keywatch stop on the ABORTED path removed; a _guarded test
+for a key alone.
+
+- Windows may drop a slow LL hook silently (LowLevelHooksTimeout, e.g. GIL
+  contention): keys then stop nothing, with no sign. ESC poll and time limit
+  still hold. Time the callback on a live run; consider a heartbeat.
+- keys_settled forgives keys pressed between the last non-acting tick's arm
+  and the first acting tick (about one tick, after APPROVE, CONFIRM_RISK or
+  a restore). Narrow it to keys after the confirm() read.
+- KeyWatch.stop() and ChangeHook.stop() do not join; if PostThreadMessageW
+  fails the thread ends at its next message (daemon). Join with a timeout.
+- drive_live (visible browser Act) still stops on mouse and ESC only.
