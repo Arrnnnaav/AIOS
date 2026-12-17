@@ -167,6 +167,13 @@ def main(argv: list[str]) -> int:
             parts = {c["name"]: c["ready"] for c in doctor.get("checks", [])}
             check("browser control is bundled", parts.get("browser control") is True)
             print(f"[INFO] voice bundled: {parts.get('voice (Whisper)')}")
+            # Modules imported only inside functions (Dec 2026): a frozen build
+            # that missed one fails here, not in front of a person.
+            check("Ideas for you is in the state", "for_you" in state)
+            status, log = call(url, "audit_recent")
+            check("What Orbyn did reads the log", status == 200 and "entries" in log, f"{status}")
+            status, plan = call(url, "web_task_describe", {"url": "example.org", "goal": "read the title"})
+            check("a web task can be described", status == 200 and bool(plan.get("code")), f"{status}")
             status, _ = call(url, "nonsense")
             check("an unknown action is a plain 400", status == 400, f"{status}")
         finally:
