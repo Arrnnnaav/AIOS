@@ -1023,7 +1023,8 @@ def test_paste_refuses_when_text_sits_beside_a_png(monkeypatch):
     ["Confirm payment", "Deletes the file", "Sending...", "Submit order", "Publish",
      "Empty Recycle Bin", "Clear all", "Install update", "Checkout", "Place order",
      "Unsubscribe", "Move to trash", "Join", "Join now", "Meet now", "Start meeting",
-     "Go live", "Start recording", "Record the meeting"],
+     "Go live", "Start recording", "Record the meeting", "Rejoin", "Start a video meeting",
+     "Turn on camera", "Unmute", "Present now"],
 )
 def test_the_risky_list_catches_word_forms_and_the_missing_verbs(name):
     from ghostcursor.harness.teach import HIGH_RISK

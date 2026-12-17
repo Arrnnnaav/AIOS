@@ -3337,3 +3337,20 @@ drive_live setup failure now destroys its banner too.
 - uia_reader: height (>120 px) stands in for multi-line; a tall single-line
   Edit (high DPI) loses typed-text detection (safe fallback). Read
   ES_MULTILINE instead.
+
+## Review of aa77e69 + da37964 (2026-12-17) — BLOCKING fixed
+
+BLOCKING, fixed in the follow-up commit: mcp_client ran a program planted in
+the current folder (shutil.which on Windows answered `.\npx.CMD`; relative
+paths resolved there too). Now only an absolute path runs: a full path as
+given, a bare name only from PATH's absolute entries, a relative path refused.
+Also added: Rejoin, Start a video meeting, Turn on camera/mic, Unmute,
+Present now ask first. Open:
+
+- events.stop(): a thread that exits between is_alive() and the WM_QUIT
+  re-post leaves a microsecond window where a reused thread id gets a stray
+  WM_QUIT (the first post had it too). Use a private message or re-check.
+- events.stop() may now block up to 1.0 s; keep it off the tick thread.
+- test_a_stop_before_the_pump_runs_still_ends_the_real_watch times 20
+  start/stops against 0.4 s; count re-posts instead if it flakes under load.
+- 'Click "Next" to join' now pre-approves the quoted "Next" (noise, safe).

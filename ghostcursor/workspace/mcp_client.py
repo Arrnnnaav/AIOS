@@ -122,14 +122,21 @@ class _Server:
 
         self.timeout, self.cancelled = timeout, cancelled
         # npx and uvx are .cmd shims: found only through PATHEXT, not by Popen.
-        # A bare name not on PATH is refused: Windows would otherwise look in
-        # the current folder first, where a planted program could run.
-        found = shutil.which(command[0])
-        if found is None and not os.path.dirname(command[0]):
-            raise ValueError(
-                f"can't find {command[0]!r} on this PC; install it, or give its full path"
-            )
-        command = [found or command[0], *command[1:]]
+        # Only an absolute program path ever runs: shutil.which on Windows may
+        # answer from the current folder (.\\npx.CMD), and a relative path
+        # resolves there too, where a planted program could wait (review of
+        # da37964). A full path is used as given; a bare name only from PATH.
+        program = command[0]
+        if os.path.isabs(program):
+            found = shutil.which(program)
+        elif os.path.dirname(program):
+            raise ValueError(f"give the full path of {program!r}, not a relative one")
+        else:
+            entries = [p for p in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(p)]
+            found = shutil.which(program, path=os.pathsep.join(entries)) if entries else None
+        if not found or not os.path.isabs(found):
+            raise ValueError(f"can't find {program!r} on this PC; install it, or give its full path")
+        command = [found, *command[1:]]
         self.proc = spawn(
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env=_environment(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

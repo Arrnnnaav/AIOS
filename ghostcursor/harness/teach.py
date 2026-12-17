@@ -74,7 +74,9 @@ HIGH_RISK = re.compile(
     r"run anyway|unsafe|captcha|"
     # Others see or hear the person at once (12 Dec review): meetings,
     # broadcasts and recordings.
-    r"join(?:s|ed|ing)?|meet now|go live|start (?:the |a |an )?(?:meeting|call|broadcast|stream|recording)|"
+    r"(?:re)?join(?:s|ed|ing)?|meet now|go live|present now|unmut\w*|"
+    r"start (?:the |a |an )?(?:video )?(?:meeting|call|broadcast|stream|recording)|"
+    r"turn on (?:the |your |my )?(?:camera|video|mic\w*)|"
     r"record (?:the )?(?:meeting|call)|start recording)\b",
     re.IGNORECASE,
 )

@@ -173,7 +173,7 @@ def test_a_command_found_only_through_pathext_is_resolved(monkeypatch):
     import shutil
 
     spawned = []
-    monkeypatch.setattr(shutil, "which", lambda c: r"C:\node\npx.cmd" if c == "npx" else None)
+    monkeypatch.setattr(shutil, "which", lambda c, path=None: r"C:\node\npx.cmd" if c == "npx" else None)
 
     class Fake:
         stdout = iter(())
@@ -191,4 +191,27 @@ def test_a_bare_command_not_on_path_is_refused_never_looked_up_in_the_current_fo
     spawned = []
     with pytest.raises(ValueError, match="can't find"):
         mcp_client._Server(["zz-no-such-tool-9"], spawn=lambda *a, **k: spawned.append(a))
+    assert spawned == []
+
+
+def test_a_program_planted_in_the_current_folder_never_runs(tmp_path, monkeypatch):
+    """Tier-1 review of da37964: shutil.which on Windows may answer from the
+    current folder (.\\npx.CMD); relative paths resolve there too."""
+
+    import pytest
+
+    from ghostcursor.workspace import mcp_client
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
+    (tmp_path / "zzplanted.cmd").write_text("@echo planted", encoding="ascii")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "x.cmd").write_text("@echo planted", encoding="ascii")
+    spawned = []
+    for command in ("zzplanted", "zzplanted.cmd"):
+        with pytest.raises(ValueError, match="can't find"):
+            mcp_client._Server([command], spawn=lambda *a, **k: spawned.append(a))
+    for command in (".\\zzplanted.cmd", "sub\\x.cmd"):
+        with pytest.raises(ValueError, match="not a relative one"):
+            mcp_client._Server([command], spawn=lambda *a, **k: spawned.append(a))
     assert spawned == []
