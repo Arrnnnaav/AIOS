@@ -122,7 +122,14 @@ class _Server:
 
         self.timeout, self.cancelled = timeout, cancelled
         # npx and uvx are .cmd shims: found only through PATHEXT, not by Popen.
-        command = [shutil.which(command[0]) or command[0], *command[1:]]
+        # A bare name not on PATH is refused: Windows would otherwise look in
+        # the current folder first, where a planted program could run.
+        found = shutil.which(command[0])
+        if found is None and not os.path.dirname(command[0]):
+            raise ValueError(
+                f"can't find {command[0]!r} on this PC; install it, or give its full path"
+            )
+        command = [found or command[0], *command[1:]]
         self.proc = spawn(
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env=_environment(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

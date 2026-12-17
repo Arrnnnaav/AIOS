@@ -71,7 +71,11 @@ HIGH_RISK = re.compile(
     r"sign[- ]?up|register\w*|registration|create (?:an? |new )?account|"
     r"api[- ]?keys?|access tokens?|merg(?:e|es|ed|ing)|archiv\w*|block(?:s|ed|ing)?|"
     r"disabl\w*|turn(?:s|ed|ing)? off|schedul\w*|call|proceed\w*|continue anyway|"
-    r"run anyway|unsafe|captcha)\b",
+    r"run anyway|unsafe|captcha|"
+    # Others see or hear the person at once (12 Dec review): meetings,
+    # broadcasts and recordings.
+    r"join(?:s|ed|ing)?|meet now|go live|start (?:the |a |an )?(?:meeting|call|broadcast|stream|recording)|"
+    r"record (?:the )?(?:meeting|call)|start recording)\b",
     re.IGNORECASE,
 )
 

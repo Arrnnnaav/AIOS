@@ -1022,7 +1022,8 @@ def test_paste_refuses_when_text_sits_beside_a_png(monkeypatch):
     "name",
     ["Confirm payment", "Deletes the file", "Sending...", "Submit order", "Publish",
      "Empty Recycle Bin", "Clear all", "Install update", "Checkout", "Place order",
-     "Unsubscribe", "Move to trash"],
+     "Unsubscribe", "Move to trash", "Join", "Join now", "Meet now", "Start meeting",
+     "Go live", "Start recording", "Record the meeting"],
 )
 def test_the_risky_list_catches_word_forms_and_the_missing_verbs(name):
     from ghostcursor.harness.teach import HIGH_RISK
@@ -1030,7 +1031,7 @@ def test_the_risky_list_catches_word_forms_and_the_missing_verbs(name):
     assert HIGH_RISK.search(name), name
 
 
-@pytest.mark.parametrize("name", ["Insert", "Design", "New Slide", "Paste", "Next", "Closet", "Layout"])
+@pytest.mark.parametrize("name", ["Insert", "Design", "New Slide", "Paste", "Next", "Closet", "Layout", "Meeting notes", "Recordings"])
 def test_everyday_controls_are_not_risky(name):
     from ghostcursor.harness.teach import HIGH_RISK
 

@@ -181,3 +181,14 @@ def test_a_command_found_only_through_pathext_is_resolved(monkeypatch):
 
     mcp_client._Server(["npx", "-y", "srv"], spawn=lambda cmd, **k: spawned.append(cmd) or Fake())
     assert spawned == [[r"C:\node\npx.cmd", "-y", "srv"]]
+
+
+def test_a_bare_command_not_on_path_is_refused_never_looked_up_in_the_current_folder():
+    import pytest
+
+    from ghostcursor.workspace import mcp_client
+
+    spawned = []
+    with pytest.raises(ValueError, match="can't find"):
+        mcp_client._Server(["zz-no-such-tool-9"], spawn=lambda *a, **k: spawned.append(a))
+    assert spawned == []
