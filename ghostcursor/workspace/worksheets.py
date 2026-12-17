@@ -33,7 +33,7 @@ def number(value, what: str, *, low: float = 0.0, high: float = 1e15) -> float:
 def read_rows(text: str, need: tuple[str, ...]) -> list[dict[str, str]]:
     """The rows of a CSV whose first line names its columns."""
 
-    lines = str(text).lstrip("﻿").strip()
+    lines = str(text).lstrip("\ufeff").strip()  # \ufeff: a byte-order mark
     if not lines:
         raise ValueError("choose a CSV file with a heading line")
     reader = csv.DictReader(io.StringIO(lines), skipinitialspace=True)

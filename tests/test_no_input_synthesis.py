@@ -286,3 +286,20 @@ def test_tools_contain_no_input_synthesis():
         for hit in banned_calls_in(tree) + banned_imports_in(tree)
     ]
     assert hits == [], hits
+
+
+def test_no_source_file_hides_invisible_characters():
+    """Zero-width, bidi-control and similar characters are written as escapes,
+    never literally: invisible bytes in a filter or a string cannot be
+    reviewed by eye (Trojan Source). Found in envelope._CONTROL, 17 Dec."""
+
+    invisible = set(range(0x200B, 0x2010)) | set(range(0x202A, 0x202F)) | set(range(0x2060, 0x2065))
+    invisible |= set(range(0x2066, 0x206A)) | {0xFEFF, 0x00AD, 0x180E}
+    files = list(ROOT.rglob("*.py")) + [ROOT / "workspace" / "app.html"]
+    found = [
+        f"{path.relative_to(ROOT)}:{n}"
+        for path in files
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if any(ord(c) in invisible for c in line)
+    ]
+    assert found == []

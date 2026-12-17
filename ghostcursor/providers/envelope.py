@@ -44,7 +44,10 @@ _FAKE_MARKER = re.compile(
     r"|(?i:trusted[_-]{1,4}context|observed[_-]{1,4}data))(?![A-Za-z])"
 )
 
-_CONTROL = re.compile(r"[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿­᠎⁠-⁤]")
+_CONTROL = re.compile(
+    r"[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f"
+    r"\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad\u180e\u2060-\u2064]"
+)  # escaped, never literal: invisible characters in a filter cannot be reviewed
 
 
 #: The DLP pass's credential recognisers (D186), run on every Tainted value:
