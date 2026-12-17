@@ -2689,6 +2689,7 @@ def test_an_unexpected_request_error_leaves_a_local_record(served, monkeypatch):
     monkeypatch.setattr(app, "handle", boom)
     status, body = call(port, "/api/know_aging", {})
     assert status == 500 and "store busy" in body.decode() and kept == ["RuntimeError"]
+    assert body.decode().startswith('{"error": "Orbyn hit a problem it did not expect')  # plain words first
 
 
 def test_a_suggested_goal_is_shown_and_only_ever_put_in_the_message_box(served, tmp_path, monkeypatch):

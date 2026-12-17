@@ -2957,7 +2957,13 @@ def make_server(app: App, token: str, port: int = 0) -> ThreadingHTTPServer:
             except (ValueError, PermissionError) as exc:
                 result, code = {"error": str(exc)}, 400
             except Exception as exc:  # the page shows it; the app keeps running
-                result, code = {"error": f"{type(exc).__name__}: {exc}"[:300]}, 500
+                # Plain words first; the type and detail stay for diagnosis.
+                result, code = {
+                    "error": (
+                        "Orbyn hit a problem it did not expect, and a note was kept on "
+                        f"this PC. Try again. ({type(exc).__name__}: {exc})"
+                    )[:300]
+                }, 500
                 try:  # and a local, scrubbed record, so it can be found later
                     from ghostcursor.workspace import crashlog
 

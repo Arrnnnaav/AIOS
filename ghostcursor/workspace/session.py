@@ -332,6 +332,12 @@ def why_unavailable(exc) -> str:
         return "no model is set up yet; add one in Settings › Setup"
     if exc.kind.value == "rate_limited":
         return "every model is at its limit right now; try again in a few minutes"
+    if exc.kind.value == "auth_failed":
+        return "the model refused the saved key or sign-in; check it in Settings › Setup"
+    if exc.kind.value == "timeout":
+        return "the model took too long to answer; try again, or choose a faster one in Settings › Setup"
+    if exc.kind.value == "budget_exceeded":
+        return "this session reached its request limit; start a new one to go on"
     return "no model answered (check the connection, or Settings › Setup)"
 
 @dataclass
