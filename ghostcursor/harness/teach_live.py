@@ -316,7 +316,7 @@ def drive_live(
     click = PlanStep("click", ExpectedChange.CHOSEN_STATE_CHANGES)  # action="click"
     gateway = gateway or (None if _observe else _default_gateway())
     live = _observe is None
-    observer = overlay = banner = takeover = None
+    observer = overlay = banner = takeover = keywatch = None
     if live:
         from ghostcursor.harness.binding import bind
 
@@ -330,11 +330,17 @@ def drive_live(
             banner = _acting_banner()
             from ghostcursor.harness import act as act_mod
 
-            takeover = (
-                act_mod.Takeover()
-            )  # approved at launch: any move is the person's
+            from ghostcursor.harness import events
+
+            # Approved at launch: any move or key press is the person's
+            # (Orbyn's own input is injected, never counted).
+            keywatch = events.KeyWatch()
+            keywatch.start()
+            takeover = act_mod.Takeover(keys=keywatch.count)
         except BaseException:
             observer.stop()
+            if keywatch is not None:
+                keywatch.stop()
             if overlay is not None:
                 window.destroy_overlay_window(overlay)
             raise
@@ -437,6 +443,8 @@ def drive_live(
     finally:
         if observer is not None:
             observer.stop()
+        if keywatch is not None:
+            keywatch.stop()
         if overlay is not None:
             window.destroy_overlay_window(overlay)
         if banner:

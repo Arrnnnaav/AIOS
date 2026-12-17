@@ -8,6 +8,8 @@ here plans, acts or sends anything.
 
 from __future__ import annotations
 
+from ghostcursor.providers.envelope import Tainted
+
 #: How many ideas are shown at once.
 LIMIT = 4
 
@@ -43,7 +45,10 @@ def build(*, todos, events, now: str = "", dismissed=frozenset()) -> list[dict]:
                 "key": key,
                 "kind": "research",
                 "text": title,
-                "question": f"Background I should know before: {title}",
+                # Anyone who sends an invite sets its title: scrubbed (secrets,
+                # control characters) and quoted as a name, never an instruction.
+                "question": "Background I should know before the meeting titled "
+                f"\"{Tainted.of('calendar_title', title).text.replace(chr(34), chr(39))}\"",
                 "offer": "Want a short brief with sources before it starts?",
             }
         )

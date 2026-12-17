@@ -101,6 +101,8 @@ class ChangeHook(threading.Thread):
         self._stop_event.set()
         if self._thread_id:  # wake GetMessageW
             ctypes.windll.user32.PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)
+        if self.is_alive() and threading.current_thread() is not self:
+            self.join(0.5)  # hooks are removed before the session returns (review)
 
 
 WM_KEYDOWN, WM_SYSKEYDOWN = 0x0100, 0x0104
@@ -191,3 +193,5 @@ class KeyWatch(threading.Thread):
         self._stop_event.set()
         if self._thread_id:
             ctypes.windll.user32.PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)
+        if self.is_alive() and threading.current_thread() is not self:
+            self.join(0.5)  # hooks are removed before the session returns (review)

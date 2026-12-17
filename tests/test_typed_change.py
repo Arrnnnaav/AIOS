@@ -104,3 +104,9 @@ def test_teach_moves_on_as_soon_as_the_person_types_into_the_field():
     session.tick(_frame([_field(5)]))
     session.tick(_frame([_field(9)], frame_id=2))  # the person typed
     assert session.completed == [(1, "observed the typed text land")]
+
+
+def test_a_tall_edit_is_a_document_body_and_its_value_is_not_read():
+    big = _info("x" * 5000)  # readable: only the height keeps it unread
+    assert uia_reader._value_len(big, "Edit", False, (0, 0, 800, 600)) is None
+    assert uia_reader._value_len(_info("abc"), "Edit", False, (0, 0, 300, 30)) == 3

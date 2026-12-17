@@ -3290,12 +3290,12 @@ pump with no hooks; Ideas refresh stalling after one failure.
 
 - `Speaker()` created between the two try blocks in run_model_teach: if it
   raises, observer, hook, overlay and banner leak (older code; hook is new).
-- `uia_reader._value_len` fetches the whole Value string per Edit per read;
+- RESOLVED 2026-12-17 (Edits taller than 120 px are not read): `uia_reader._value_len` fetches the whole Value string per Edit per read;
   a large classic Edit (Win10 Notepad, log viewers) slows each read. Skip
   multi-line Edits or cap by type.
 - Teach: typing anything into the chosen field completes a type/paste step,
   even text other than planned. Say so in the done reason or FLOW.
-- Ideas "Get a brief" puts an outside-settable calendar title into a research
+- RESOLVED 2026-12-17 (scrubbed with Tainted.of and quoted as a name): Ideas "Get a brief" puts an outside-settable calendar title into a research
   question unwrapped; research is read-only and click-started, but wrap it
   as Tainted.
 - Quoting prompt makes D199 pre-approval fire on more risky steps (click-time
@@ -3315,6 +3315,6 @@ for a key alone.
 - keys_settled forgives keys pressed between the last non-acting tick's arm
   and the first acting tick (about one tick, after APPROVE, CONFIRM_RISK or
   a restore). Narrow it to keys after the confirm() read.
-- KeyWatch.stop() and ChangeHook.stop() do not join; if PostThreadMessageW
+- RESOLVED 2026-12-17 (stop joins for 0.5 s): KeyWatch.stop() and ChangeHook.stop() do not join; if PostThreadMessageW
   fails the thread ends at its next message (daemon). Join with a timeout.
-- drive_live (visible browser Act) still stops on mouse and ESC only.
+- RESOLVED 2026-12-17: drive_live (desktop goal drive) now stops on a key too.

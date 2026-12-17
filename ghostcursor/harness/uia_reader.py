@@ -66,10 +66,18 @@ _VALUE_PROPERTY = 30045
 _VALUE_TYPES = ("Edit", "ComboBox")
 
 
-def _value_len(info, control_type: str, password: bool) -> int | None:
+#: Taller than this (physical px) an Edit is a document body, not a field:
+#: its whole value would cross processes on every read (review). ponytail:
+#: height stands in for "multi-line"; read ES_MULTILINE if a field is missed.
+MAX_FIELD_HEIGHT_PX = 120
+
+
+def _value_len(info, control_type: str, password: bool, rect=None) -> int | None:
     """The length of the control's value, or None when it is not read."""
 
     if password or control_type not in _VALUE_TYPES:
+        return None
+    if rect is not None and rect[3] - rect[1] > MAX_FIELD_HEIGHT_PX:
         return None
     try:
         value = info.element.GetCurrentPropertyValue(_VALUE_PROPERTY)
@@ -131,7 +139,7 @@ def read_window(
                         is_password=password,
                         state=_state(info),
                         focused=_focused(info),
-                        value_len=_value_len(info, control_type, password),
+                        value_len=_value_len(info, control_type, password, rect),
                     )
                 )
             except Exception:

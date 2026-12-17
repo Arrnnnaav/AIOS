@@ -190,3 +190,48 @@ def test_a_failed_key_hook_is_said_once(monkeypatch):
     phases = [Phase.CHOOSING, Phase.SHOWING, Phase.WAITING, Phase.CHOOSING, Phase.SHOWING]  # acting twice
     said, ticked, done = _run(monkeypatch, phases, [(100, 100)])
     assert sum("Keys can't stop Orbyn" in s for s in said) == 1
+
+
+def test_drive_live_stops_on_a_key_and_always_stops_the_watch(monkeypatch):
+    from types import SimpleNamespace
+
+    from ghostcursor.harness import binding, drive, teach_live
+    from tests.test_act_takeover import W1
+
+    presses, made, seen = [0], [], {}
+
+    class Watch:
+        failed = False
+
+        def __init__(self, **kw):
+            self.stopped = False
+            made.append(self)
+
+        def start(self):
+            pass
+
+        def stop(self):
+            self.stopped = True
+
+        def count(self):
+            return presses[0]
+
+    def fake_drive_until(goal, observe, choose, act, *, stop, **kw):
+        seen["first"] = stop()  # arms: launch keys are the person's approval
+        presses[0] += 1  # then the person presses a key
+        seen["then"] = stop()
+        return "result"
+
+    monkeypatch.setattr(events, "KeyWatch", Watch)
+    monkeypatch.setattr(drive, "drive_until", fake_drive_until)
+    monkeypatch.setattr(binding, "bind", lambda hwnds: (W1,))
+    monkeypatch.setattr(teach_live.Observer, "start", lambda self: None)
+    monkeypatch.setattr(teach_live, "_escape_pressed", lambda: False)
+    monkeypatch.setattr(teach_live, "_acting_banner", lambda: 0)
+    monkeypatch.setattr(teach_live, "_require_physical_pixels", lambda: None)
+    monkeypatch.setattr(teach_live.window, "create_overlay_window", lambda **k: "overlay")
+    monkeypatch.setattr(teach_live.window, "destroy_overlay_window", lambda o: None)
+    monkeypatch.setattr(act_mod, "_cursor_pos", lambda: (5, 5))
+    teach_live.drive_live("g", [11], gateway=SimpleNamespace(), approved=True, say=lambda s: None)
+    assert seen == {"first": False, "then": True}
+    assert len(made) == 1 and made[0].stopped
