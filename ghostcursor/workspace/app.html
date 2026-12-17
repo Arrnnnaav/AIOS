@@ -1550,7 +1550,12 @@ function renderChat(scrollDown) {
   const atBottom = $("main").scrollHeight - $("main").scrollTop - $("main").clientHeight < 80;
   thread.replaceChildren();
   if (!S.turns.length && !pending) { for (const g of (S.agent_goals || [])) thread.append(agentGoalEl(g)); thread.append(emptyState()); return; }
-  for (const t of S.turns) thread.append(turnEl(t));
+  // Try again re-sends the question: a failed attempt answered by the same
+  // question again is not shown twice (the saved history keeps it).
+  const retried = (i) => S.turns[i].speaker === "user" && (S.turns[i + 1] || {}).speaker === "assistant"
+    && String(S.turns[i + 1].text).startsWith("(no reply:") && (S.turns[i + 2] || {}).speaker === "user"
+    && S.turns[i + 2].text === S.turns[i].text;
+  for (let i = 0; i < S.turns.length; i++) { if (retried(i)) { i++; continue; } thread.append(turnEl(S.turns[i])); }
   const last = S.turns[S.turns.length - 1];
   if (S.answered_by && last && last.speaker === "assistant" && !pending && !last.text.startsWith("(no reply:")) {
     thread.append(el("div", "note answered", "answered by " + S.answered_by));

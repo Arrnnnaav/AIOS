@@ -3193,14 +3193,14 @@ from 1053b54. Still open:
 - act.py: pywinauto's `IUIA()` singleton may be first made on the observer thread and is used from the press worker's MTA thread; confirm it is safe or make a CUIAutomation per worker.
 - act.py: one perform() can take ~0.1 s held-wait + 0.4 s lookup, past D020's 0.5 s budget comment; ESC is now read right before the press, but the budget text is stale.
 - teach_live.py drive_live.act() and browser.py `_guard` (no product caller today) check HIGH_RISK / deny only, not `hand_off`.
-- teach.py `_sensitive`: a plain password typed into a field asks only because of the field's name; typing into a password-type field is not flagged by itself.
-- HIGH_RISK still open: Join/Start meeting; "Advanced" / "More info" on a warning page are not handed back (the following "(unsafe)" / "Run anyway" step is).
+- RESOLVED 2026-12-17 (moot: frame.py drops password controls, so none is ever a target): teach.py `_sensitive`: a plain password typed into a field asks only because of the field's name; typing into a password-type field is not flagged by itself.
+- PARTLY RESOLVED 2026-12-17 (join, meet now, go live, start meeting/call/broadcast/recording now ask): HIGH_RISK still open: Join/Start meeting; "Advanced" / "More info" on a warning page are not handed back (the following "(unsafe)" / "Run anyway" step is).
 
 ## Review of D197 MCP client (12 Dec 2026) — no BLOCKING, open
 
 - mcp_client `_send` writes stdin with no deadline (a server that never reads can hold the worker); mcp_tools/mcp_call ignore Stop (up to ~64 s); the reader has no line-length cap.
 - `_environment` strips Orbyn's own variables only; the person's other credentials (OPENAI_API_KEY, AWS_*, GITHUB_TOKEN) still reach the child. Allowlist, or say so in the Settings note.
-- `npx`/`uvx` are .cmd shims Popen without a shell cannot find; resolve with shutil.which and give a clear error. Test quoted Windows paths with spaces.
+- PARTLY RESOLVED 2026-12-17 (a bare name not on PATH is refused with a clear error, never left to CreateProcess's current-folder search): `npx`/`uvx` are .cmd shims Popen without a shell cannot find; resolve with shutil.which and give a clear error. Test quoted Windows paths with spaces.
 - Pin with tests: app `mcp_call` refuses when why_not is set; ask_file on a tool answer goes through tainted_chunks.
 - guides.relevant matches a guide name anywhere in the query; a short common name rides along too often. Count words only.
 - Lessons (D198) not yet reviewed.
@@ -3218,7 +3218,7 @@ from 1053b54. Still open:
 - Activity as one feed (running item, plans, research, routine runs, newest first). Connections moved to Settings › Setup › Connections (14 Dec).
 - Settings sections as Account and model / Memory / Privacy / Connections / Advanced tabs (today: Memory, Setup with folds). Header now says Orbyn (14 Dec).
 - Not done on purpose: answering a bare "yes" locally with "Yes to what?" -- it may answer the model's own question, which only the model can follow.
-- Try again re-sends the question, so it shows twice in the thread.
+- RESOLVED 2026-12-17: Try again re-sends the question, so it shows twice in the thread (the page hides a failed attempt answered by the same question).
 - Case kinds are for organisations, and every case letter speaks as the organisation ("Before we can go on"); a kind for a person needs its own letter voice first.
 - test_harness_browser::test_drive_clicks_toward_a_goal_then_stops_on_done failed once in the full desktop lane and passed twice alone: flaky under load.
 
