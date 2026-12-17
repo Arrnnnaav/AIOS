@@ -205,7 +205,9 @@ def test_a_case_is_sealed_on_disk_and_gone_when_deleted(store):
     cid, _ = checked(store)
     (file,) = store.root.glob("*")
     raw = file.read_bytes()
-    assert b"Elm Street" not in raw and b"Sam" not in raw
+    # Whole phrases: the sealed file is base64 text, where any 3 letters such
+    # as "Sam" turn up by chance in a few runs out of a hundred (the old flake).
+    assert b"Elm Street" not in raw and b"Sam Rivera" not in raw and b"Signed by Sam" not in raw
     assert "Elm Street" not in json.dumps(
         store.view(store.load(cid))
     )  # nor sent to the page

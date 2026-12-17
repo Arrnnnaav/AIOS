@@ -3248,7 +3248,11 @@ Open, all fail safe (a false stop, never a missed one):
   grabbing the mouse while Jev's answer is pending stops Act before it
   clicks. CONFIRM_RISK->SHOWING is still covered only by the fake session.
 
-### `test_a_case_is_sealed_on_disk_and_gone_when_deleted` is flaky in the full lane
+### RESOLVED 2026-12-17: `test_a_case_is_sealed_on_disk_and_gone_when_deleted` is flaky in the full lane
+Cause: it asserted the 3 bytes `Sam` never occur in the sealed file, which is
+base64 text, so they occur by chance in a few runs per hundred; it now checks
+whole phrases. Original note:
+
 Failed once in the full hermetic lane on 2026-12-15 (2012 others passed),
 then passed 5 of 5 alone; nothing in `cases` had changed. Likely a timing or
 file-handle race under load. Capture the assertion the next time it fails.
