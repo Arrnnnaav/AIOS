@@ -343,6 +343,10 @@ def drive_live(
                 keywatch.stop()
             if overlay is not None:
                 window.destroy_overlay_window(overlay)
+            if banner:  # (older gap, review of 4112bcd)
+                import win32gui
+
+                win32gui.DestroyWindow(banner)
             raise
     deadline = time.monotonic() + seconds
     state = {"frame": None}

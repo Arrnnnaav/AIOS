@@ -3322,3 +3322,18 @@ for a key alone.
 - RESOLVED 2026-12-17 (stop joins for 0.5 s): KeyWatch.stop() and ChangeHook.stop() do not join; if PostThreadMessageW
   fails the thread ends at its next message (daemon). Join with a timeout.
 - RESOLVED 2026-12-17: drive_live (desktop goal drive) now stops on a key too.
+
+## Review of 4112bcd (2026-12-17) — no BLOCKING
+
+Fixed at once: stop() racing run() could lose WM_QUIT and leave a hook
+thread blocked (queue now made before _thread_id is set, and WM_QUIT posted
+again after a timed-out join; a timed test proves the race happened); the
+drive_live setup failure now destroys its banner too.
+
+- drive_live has no caller in ghostcursor/ (tests only): its key takeover has
+  never run live. Wire it in or retire it; say so in any evidence.
+- Ideas "Get a brief": the scrubbed, quoted calendar title still sits in a
+  trusted research question; pass it as a Tainted envelope field instead.
+- uia_reader: height (>120 px) stands in for multi-line; a tall single-line
+  Edit (high DPI) loses typed-text detection (safe fallback). Read
+  ES_MULTILINE instead.

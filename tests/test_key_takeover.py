@@ -235,3 +235,17 @@ def test_drive_live_stops_on_a_key_and_always_stops_the_watch(monkeypatch):
     teach_live.drive_live("g", [11], gateway=SimpleNamespace(), approved=True, say=lambda s: None)
     assert seen == {"first": False, "then": True}
     assert len(made) == 1 and made[0].stopped
+
+
+def test_a_stop_before_the_pump_runs_still_ends_the_real_watch():
+    """Review of 4112bcd: stop() racing run() must never leave the hook
+    thread blocked in GetMessageW. Real pump, stub install."""
+
+    for _ in range(20):
+        watch = events.KeyWatch(install=lambda proc: ["h"], uninstall=lambda h: None)
+        watch.start()
+        started = time.monotonic()
+        watch.stop()  # at once: often before run() reaches the pump
+        watch.join(2)
+        assert not watch.is_alive()
+        assert time.monotonic() - started < 0.4  # the first WM_QUIT was not lost

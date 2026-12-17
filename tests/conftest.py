@@ -154,4 +154,4 @@ def no_real_change_hooks(monkeypatch, request):
 
     monkeypatch.setattr(events, "_install", lambda *a: [])
     monkeypatch.setattr(events, "_install_keys", lambda proc: [])
-    monkeypatch.setattr(events, "_pump", lambda stop: None)
+    # _pump stays real: with no hooks installed it is never reached.

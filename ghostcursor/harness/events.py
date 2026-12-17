@@ -51,6 +51,14 @@ def _pump(stop: threading.Event) -> None:  # pragma: no cover - desktop
         user32.DispatchMessageW(ctypes.byref(msg))
 
 
+def _make_queue() -> None:
+    """Give this thread its message queue now (PeekMessage creates it), so a
+    WM_QUIT posted by stop() is never lost before the pump starts (review)."""
+
+    msg = wintypes.MSG()
+    ctypes.windll.user32.PeekMessageW(ctypes.byref(msg), None, 0x0400, 0x0400, 0)  # PM_NOREMOVE
+
+
 class ChangeHook(threading.Thread):
     """Calls ``poke()`` when a bound app (by process id) reports a change."""
 
@@ -79,6 +87,7 @@ class ChangeHook(threading.Thread):
             self.poke()
 
     def run(self) -> None:
+        _make_queue()  # before _thread_id: a stop() from now on always reaches the pump
         self._thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
         handles = []
         try:
@@ -103,6 +112,9 @@ class ChangeHook(threading.Thread):
             ctypes.windll.user32.PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)
         if self.is_alive() and threading.current_thread() is not self:
             self.join(0.5)  # hooks are removed before the session returns (review)
+            if self.is_alive() and self._thread_id:  # a lost WM_QUIT: send it again
+                ctypes.windll.user32.PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)
+                self.join(0.5)
 
 
 WM_KEYDOWN, WM_SYSKEYDOWN = 0x0100, 0x0104
@@ -173,6 +185,7 @@ class KeyWatch(threading.Thread):
         return _next_hook(None, code, wparam, lparam)
 
     def run(self) -> None:
+        _make_queue()  # before _thread_id: a stop() from now on always reaches the pump
         self._thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
         handles = []
         try:
@@ -195,3 +208,6 @@ class KeyWatch(threading.Thread):
             ctypes.windll.user32.PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)
         if self.is_alive() and threading.current_thread() is not self:
             self.join(0.5)  # hooks are removed before the session returns (review)
+            if self.is_alive() and self._thread_id:  # a lost WM_QUIT: send it again
+                ctypes.windll.user32.PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)
+                self.join(0.5)
