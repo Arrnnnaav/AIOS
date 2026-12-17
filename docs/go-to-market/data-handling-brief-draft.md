@@ -1,17 +1,40 @@
 # Orbyn data handling — owner review draft
 
-**Status:** Draft for product, security and legal review. Based on this checkout on 28 October 2026. Do not publish as a privacy policy or customer contract yet.
+**Status:** Draft for product, security and legal review. Rewritten from this checkout on 17 December 2026 (the 28 October draft predated D191-D202). Do not publish as a privacy policy or customer contract yet: it describes observed code paths and makes no promise about a third party's retention or a future release.
 
-Orbyn is a Windows desktop guide. Its workspace listens on `127.0.0.1` behind a per-launch token. Personal and Company Brain data, work history, saved research, routines and crash logs are stored on the PC. Selected local context can still be included in a cloud model request; local storage does not mean all processing is local. This checkout has no built-in sync for those local stores. The installer replaces application files under `%LOCALAPPDATA%\Programs\Orbyn` and leaves workspace data under `%LOCALAPPDATA%\GhostCursor` in place. Sources: `ghostcursor/workspace/app.py`, `brain.py`, `knowledge.py`, `crashlog.py`, `tools/Install-Orbyn.ps1`.
+Orbyn is a Windows desktop guide. Its workspace listens on `127.0.0.1` behind a per-launch token. Personal Brain, Company Brain, work history, saved research, routines, cases, the audit log and crash logs are stored on the PC under `%LOCALAPPDATA%\GhostCursor`; the Personal Brain and the private-word list are sealed with Windows DPAPI. Nothing syncs, except what the person explicitly shares (below). Local storage does not mean all processing is local: a cloud model may receive request text.
 
-| When | Data path | User control |
+## Defaults that limit what leaves
+
+- **Private details hidden by default** (D192): before text goes to a cloud model, Jev or a web search, private details and the person's private words (plus the organisation's `PrivateTerms` and this PC's Office author/company) are swapped for placeholders; originals are put back in the answer locally. A local preview shows what a model would get; a receipt lists what left.
+- **Offline switch** (D192): only a local model (Ollama) answers; it lowers, never raises, the organisation's level.
+- **Organisation policy** (D180, D187): `MaxEgress`, `AllowedProviders`, `AllowedApps`, `DisableAct`, `PrivateTerms` only ever lower what Orbyn may do or send.
+- **Never leaves** (CLAUDE.md rule 6): window handles, process ids, credentials, keys, executable paths, screenshots (one exception below). Screen text is scrubbed (`Tainted.of`) before any model sees it.
+
+## Data paths
+
+| When | What may leave the PC, and to whom | Control |
 |---|---|---|
-| Chat, Plan, Teach and file questions | A configured cloud model may receive the request text and selected context, including selected file text. A local Ollama configuration keeps model requests on this PC. Screen text passes through the tainted-input path, but embedded-secret redaction for remote requests is **off by default** unless enabled by organisation policy or a caller setting. | Choose a local provider or configure an organisation `MaxEgress` policy. Avoid submitting sensitive material to a cloud provider unless its terms are acceptable. |
-| Web research and routines | Search queries and page requests can leave the PC through the configured research services. An enabled routine can make its scheduled request while Orbyn and the PC are awake, without a new prompt for each run. Answers and schedules are saved locally. | Start research explicitly; pause or delete routines in Work. |
-| Optional window pictures | When the user turns pictures on, a bound-window image can be sent to the configured Jev provider after a text-only choice fails. Orbyn greys out document, list and title content and exposes selected chrome controls. Orbyn does not save that transmitted image. | Leave pictures off, or limit them with organisation `MaxEgress`. Provider-side retention needs separate verification. |
-| GitHub read-only connection | A user-provided GitHub access token is held in Windows Credential Manager and used for bounded GitHub GET requests. A fine-grained token is recommended; the current connector also accepts other token types with access to `/user`. Repository text is not fed to the model or routines through this connector. | Disconnect in Work to remove the local credential. |
-| Crash and diagnostic data | A windowed-app crash writes a local traceback after secret-pattern redaction; file paths can remain. Local event telemetry is off by default and, when enabled by policy, records allowlisted event names locally. | Inspect a crash log before sharing it with support. No automatic support upload is implemented. |
+| Chat, Plan, Ideate, research, Teach and Act planning | Request text and selected context to the configured model: a cloud provider, the company gateway (D187), or the person's own ChatGPT plan (D177). Ollama keeps it on the PC. Hidden-by-default applies. | Provider choice; offline switch; policy |
+| Teach/Act control choice | Scrubbed names and types of on-screen controls to Jev. Typed text is never read; only a field's text length is, and never for password fields. | Offline switch; policy |
+| Optional window pictures (D179) | After a text-only choice fails, a picture of a bound window with only chrome controls kept to Jev. Off by default; never stored by Orbyn. | Settings; `MaxEgress` |
+| Web research, routines, Ask a link | Search queries and page requests to the configured research services and the named site. Routines run on schedule while the PC is awake. | Start/pause/delete in Work |
+| Background web task (D202) | Orbyn's own hidden Chrome visits the address the person approved; page text (scrubbed) goes to Jev to choose clicks. Throwaway profile, never signed in, downloads blocked. | Per-task approval; Stop |
+| Calendar and mail views | Fetched from the calendar address / mailbox the person connected; kept nowhere. Calendar titles used in "Ideas for you" are scrubbed and quoted. | Connect/disconnect; policy |
+| GitHub (read-only) | Bounded GET requests with the person's token (Windows Credential Manager). | Disconnect |
+| Tools from other apps (D197) | A tool server the person adds gets the arguments they see and approve; it may send them anywhere. Refused when offline or at `MaxEgress` local. | Person starts every call |
+| Other agents reading Orbyn (MCP server) | Reviewed Company Brain facts and saved workflows, scrubbed, to an agent the person allowed. Off by default; audited. | Brain › Setup |
+| Sharing a case, sending a letter (D194) | An encrypted case file to a folder the person names; a letter to the address they enter. Teamwork is off by default; each has its own last look. | Settings; per send |
+| Team bundle (D187) | A bundle the owner signs and publishes to the team folder. Off until the owner turns teamwork on. | Owner only |
+| Crash reports (D191) | Exception type names, Orbyn package frames and versions only (never messages, locals, paths or names) to a Sentry-compatible address IT names. Off by default; needs both IT policy and the person's switch. | Privacy setting; policy |
+| Check for updates | One GET to GitHub's public releases API, generic User-Agent, only when pressed. | Offline switch; policy |
 
-**Local retention and deletion.** Personal memories can be paused, corrected, forgotten or erased in Brain. Company facts have separate review and retirement states. Work keeps a bounded recent activity list and research inbox; kept research results resist normal inbox trimming. Routines remain until removed. The product does not yet offer one global erase/export control with a guaranteed retention period for every local file.
+## On the PC only
 
-**Before customer use:** the owner must approve the exact provider and subprocessor list, provider-side retention links, customer contact and deletion process, legal terms, and claims about the optional image path. This draft describes observed code paths; it makes no promise about a third party's retention or a future release.
+- **Audit log** (D187): append-only, hash-chained; event names and allow-listed fields only, never goals, screen or page text. Readable in Settings ("What Orbyn did"); exportable with its verification.
+- **Crash logs**: local traceback after secret redaction; file paths can remain. Inspect before sharing.
+- **Retention and deletion**: memories can be paused, corrected, forgotten or erased in Brain; company facts have review and retirement states; Work keeps bounded recent lists. There is still no single erase-everything control with a guaranteed retention period for every local file.
+
+## Before customer use (owner)
+
+Approve the exact provider and subprocessor list with their retention terms; a contact and deletion process; legal terms; and the claims about the optional picture path and the background browser.
