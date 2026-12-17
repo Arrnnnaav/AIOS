@@ -155,3 +155,13 @@ def no_real_change_hooks(monkeypatch, request):
     monkeypatch.setattr(events, "_install", lambda *a: [])
     monkeypatch.setattr(events, "_install_keys", lambda proc: [])
     # _pump stays real: with no hooks installed it is never reached.
+
+
+@pytest.fixture(autouse=True)
+def no_real_tool_server_folder(monkeypatch, tmp_path_factory):
+    """Tool servers start in a folder of Orbyn's own; never this PC's in tests."""
+
+    from ghostcursor.workspace import mcp_client
+
+    folder = tmp_path_factory.mktemp("tool-servers")
+    monkeypatch.setattr(mcp_client, "_workdir", lambda: folder)

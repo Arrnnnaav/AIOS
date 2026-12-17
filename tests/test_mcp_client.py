@@ -215,3 +215,26 @@ def test_a_program_planted_in_the_current_folder_never_runs(tmp_path, monkeypatc
         with pytest.raises(ValueError, match="not a relative one"):
             mcp_client._Server([command], spawn=lambda *a, **k: spawned.append(a))
     assert spawned == []
+
+
+def test_a_server_starts_in_orbyns_own_folder_and_cmd_arguments_stay_plain(monkeypatch, tmp_path):
+    import shutil
+
+    import pytest
+
+    from ghostcursor.workspace import mcp_client
+
+    monkeypatch.setattr(shutil, "which", lambda c, path=None: r"C:\node\npx.cmd")
+    seen = {}
+
+    class Fake:
+        stdout = iter(())
+        stdin = None
+
+    mcp_client._Server(["npx", "-y", "srv"], spawn=lambda cmd, **k: seen.update(k) or Fake())
+    assert seen["cwd"] == str(mcp_client._workdir())  # never the current folder
+    for bad in ("a&calc", "x|y", "%PATH%", 'q"', "a^b", ">out"):
+        with pytest.raises(ValueError, match="cannot take"):
+            mcp_client._Server(["npx", bad], spawn=lambda *a, **k: pytest.fail("spawned"))
+    with pytest.raises(ValueError, match="with its drive"):
+        mcp_client._Server(["\\tools\\x.cmd"], spawn=lambda *a, **k: pytest.fail("spawned"))

@@ -26,6 +26,7 @@ import queue
 import re
 import shlex
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -105,6 +106,12 @@ _KEEP_ENV = frozenset(
 )
 
 
+def _workdir() -> Path:
+    """Where tool servers start: a folder of Orbyn's own."""
+
+    return Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "GhostCursor" / "tool-servers"
+
+
 def _environment() -> dict:
     """A minimal environment: no Orbyn setting and no one's keys."""
 
@@ -127,6 +134,8 @@ class _Server:
         # resolves there too, where a planted program could wait (review of
         # da37964). A full path is used as given; a bare name only from PATH.
         program = command[0]
+        if os.path.isabs(program) and not os.path.splitdrive(program)[0]:  # \x.cmd: the current drive's root
+            raise ValueError(f"give the full path of {program!r}, with its drive")
         if os.path.isabs(program):
             found = shutil.which(program)
         elif os.path.dirname(program):
@@ -136,10 +145,18 @@ class _Server:
             found = shutil.which(program, path=os.pathsep.join(entries)) if entries else None
         if not found or not os.path.isabs(found):
             raise ValueError(f"can't find {program!r} on this PC; install it, or give its full path")
+        if found.lower().endswith((".cmd", ".bat")) and any(
+            ch in arg for arg in command[1:] for ch in '&|<>^%"'
+        ):  # cmd.exe would read these in the arguments (BatBadBut)
+            raise ValueError("a .cmd or .bat tool server cannot take & | < > ^ % or quotes in its arguments")
         command = [found, *command[1:]]
+        # A fixed folder, never Orbyn's current one: npx looks for node_modules
+        # and cmd.exe for bare names there first (review of cd8cfb8).
+        workdir = _workdir()
+        workdir.mkdir(parents=True, exist_ok=True)
         self.proc = spawn(
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            env=_environment(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            env=_environment(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), cwd=str(workdir),
         )
         self.lines: queue.Queue = queue.Queue()
         threading.Thread(target=self._read, daemon=True, name="mcp-read").start()

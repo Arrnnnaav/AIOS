@@ -3354,3 +3354,15 @@ Present now ask first. Open:
 - test_a_stop_before_the_pump_runs_still_ends_the_real_watch times 20
   start/stops against 0.4 s; count re-posts instead if it flakes under load.
 - 'Click "Next" to join' now pre-approves the quoted "Next" (noise, safe).
+
+## Re-review of cd8cfb8 (2026-12-17) — no BLOCKING
+
+The fix holds (planted programs refused for every form tried). Closed in the
+follow-up: tool servers start in Orbyn's own folder (npx's node_modules and
+cmd.exe's bare-name search no longer look in Orbyn's current folder); a
+root-relative path (\\x.cmd) is refused; a .cmd/.bat server refuses
+& | < > ^ % and quotes in its arguments. Open:
+
+- A PATH entry equal to the current folder still finds a planted program
+  (the person's own PATH, as any shell); optionally drop it.
+- HIGH_RISK: "Turn camera on" (split verb) and a bare "Present" do not ask.
