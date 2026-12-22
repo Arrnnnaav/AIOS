@@ -3,6 +3,8 @@
 import datetime
 import io
 import json
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -506,7 +508,7 @@ def test_a_number_matches_with_or_without_its_comma(store):
     assert len(case["points"]) == 1
 
 
-# --- scans and photos, read by Windows itself ----------------------------------
+# --- scans and photos, read on this computer -----------------------------------
 
 
 def picture(*lines, kind="PNG", angle=1.0, size=(1240, 700)):
@@ -523,7 +525,8 @@ def picture(*lines, kind="PNG", angle=1.0, size=(1240, 700)):
 
 def windows_reads():
     try:
-        return "Corner" in documents.read_pictures([picture("Corner Store")])[0]
+        page = documents._upright(picture("Corner Store"))
+        return "Corner" in documents._read_with_windows([page])[0]
     except ValueError:
         return False
 
@@ -568,10 +571,98 @@ def test_windows_failing_is_said_plainly(monkeypatch):
     import subprocess
     from types import SimpleNamespace
 
+    monkeypatch.setattr(documents, "_model", lambda: None)
     for code, out, says in ((3, b"", "language"), (1, b"", "could not read"), (0, b"junk", "could not read")):
         monkeypatch.setattr(subprocess, "run", lambda *a, c=code, o=out, **k: SimpleNamespace(returncode=c, stdout=o))
         with pytest.raises(ValueError, match=says):
             documents.read_pictures([picture("x")])
+
+
+def test_the_reading_model_keeps_a_table_row_together_and_sends_nothing(monkeypatch):
+    import socket
+    import subprocess
+
+    pytest.importorskip("rapidocr")
+    monkeypatch.setattr(documents, "_reader", None)  # loading it is offline too
+    monkeypatch.setattr(socket.socket, "connect", lambda *a: pytest.fail("connected"))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("Windows read it"))
+    from PIL import Image, ImageDraw, ImageFont
+
+    page = Image.open(io.BytesIO(picture("Travel (return)", "Late penalty", angle=0)))
+    for n, amount in enumerate(("GBP 86.45", "GBP 300.00")):
+        ImageDraw.Draw(page).text((900, 60 + n * 60), amount, "black", ImageFont.truetype("arial.ttf", 36))
+    out = io.BytesIO()
+    page.save(out, "PNG")
+    travel, late = documents.read_pictures([out.getvalue()])[0].splitlines()
+    assert "Travel" in travel and "86.45" in travel
+    assert "Late" in late and "300.00" in late
+
+
+def test_windows_reads_what_the_model_could_not(monkeypatch):
+    seen = []
+    monkeypatch.setattr(documents, "_model", lambda: "model")
+    monkeypatch.setattr(documents, "_read_with_windows", lambda pages: seen.append(len(pages)) or ["w"] * len(pages))
+    monkeypatch.setattr(documents, "_read_with_model", lambda m, p: "m")
+    pages = [picture("x")] * 3
+    assert documents.read_pictures(pages) == ["m", "m", "m"] and seen == []
+    ticks = iter((0, 0, 1000))  # began, first page, then out of time
+    assert documents.read_pictures(pages, clock=lambda: next(ticks)) == ["m", "w", "w"]
+
+    def broken(m, p):
+        raise MemoryError
+
+    monkeypatch.setattr(documents, "_read_with_model", broken)
+    assert documents.read_pictures(pages) == ["w", "w", "w"] and seen == [2, 3]
+
+
+def test_two_columns_are_read_one_after_the_other_and_a_table_is_not():
+    prose = [
+        (x, y * 40, x + 400, y * 40 + 30, f"{side} column line number {y} of prose")
+        for y in range(1, 7)
+        for x, side in ((0, "left"), (500, "right"))
+    ]
+    lines = documents._rows([(100, 0, 800, 30, "A title across"), *prose]).splitlines()
+    assert lines[0] == "A title across"
+    assert [x.split()[0] for x in lines[1:]] == ["left"] * 6 + ["right"] * 6
+    table = [(0, y * 40, 300, y * 40 + 30, f"Item {y}") for y in range(6)]
+    table += [(700, y * 40, 900, y * 40 + 30, f"{y}.50") for y in range(6)]
+    assert documents._rows(table).splitlines()[2] == "Item 2  2.50"
+    assert documents._rows([]) == ""
+
+
+def mixed_pdf(turn=0):
+    """A page with its own words, then a scanned page."""
+
+    pytest.importorskip("reportlab")  # optional
+    from pypdf import PdfReader, PdfWriter
+
+    from ghostcursor.workspace import convert
+
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "a.txt").write_text("Typed first page", encoding="utf-8")
+        typed = convert.text_to_pdf(Path(folder) / "a.txt").read_bytes()
+    writer, out = PdfWriter(), io.BytesIO()
+    writer.add_page(PdfReader(io.BytesIO(typed)).pages[0])
+    writer.add_page(PdfReader(io.BytesIO(picture("scan", kind="PDF", size=(600, 300)))).pages[0])
+    if turn:
+        writer.pages[1].rotate(turn)
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_a_scanned_page_inside_a_typed_pdf_is_read(monkeypatch):
+    monkeypatch.setattr(documents, "read_pictures", lambda pages: ["Scanned second page"] * len(pages))
+    text = documents.text_of("a.pdf", mixed_pdf())
+    assert text.index("Typed first page") < text.index("Scanned second page")
+    assert documents.SCANNED in documents.signs("a.pdf", mixed_pdf())
+
+
+def test_a_turned_page_is_read_the_way_it_is_shown(monkeypatch):
+    sizes = []
+    monkeypatch.setattr(documents, "read_pictures", lambda pages: [sizes.append(documents._upright(p).size) or "x" for p in pages])
+    documents.scan_text(mixed_pdf())
+    documents.scan_text(mixed_pdf(turn=90))
+    assert sizes == [(600, 300), (300, 600)]
 
 
 def test_a_pdf_with_words_is_never_read_as_a_scan(monkeypatch):

@@ -2277,8 +2277,8 @@ function companyBrainCard() {
   evB.onclick = () => act("evals_export", {}).then((r) => r && toast("Saved " + r.path + " (" + r.cases + " cases)", true));
   const tmB = el("button", "secondary", "Test a model"); tmB.style.marginLeft = "6px"; tmB.title = "Asks the model on this computer, and your accounts if you have any, how to do each saved workflow and compares the steps. Up to 20 requests each.";
   tmB.onclick = async () => { const r = await act("evals_run", {}); if (r) await askConfirm(r.text, "OK"); };
-  const fileIn = el("input"); fileIn.type = "file"; fileIn.accept = ".txt,.md,.log,.csv,.pdf,.docx"; fileIn.title = "A text, PDF or Word document, or a ticket or CRM export (.csv, one fact per row)"; fileIn.hidden = true;
-  const exIn = el("input"); exIn.type = "file"; exIn.accept = ".txt,.md,.log,.pdf,.docx"; exIn.hidden = true;
+  const fileIn = el("input"); fileIn.type = "file"; fileIn.accept = ".txt,.md,.log,.csv,.pdf,.docx,.png,.jpg,.jpeg"; fileIn.title = "A text, PDF or Word document, a scan or photo of one, or a ticket or CRM export (.csv, one fact per row)"; fileIn.hidden = true;
+  const exIn = el("input"); exIn.type = "file"; exIn.accept = ".txt,.md,.log,.pdf,.docx,.png,.jpg,.jpeg"; exIn.hidden = true;
   const exB = el("button", "secondary", "Extract facts"); exB.style.marginLeft = "6px";
   exB.title = "Preview: the model on this computer (Ollama) lists the facts a document states; each becomes a candidate to review. Nothing is sent anywhere; the document is kept in your Brain on this computer.";
   exB.onclick = () => exIn.click();

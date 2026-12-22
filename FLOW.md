@@ -434,6 +434,11 @@ chunk boundaries are masked; the gateway still enforces organisation egress
 policy. Stop is passed to the gateway cancellation hook.
 The answer stays in the open sheet, which is cleared on close; only the generic
 “Asking file” state is written to activity history.
+Text of a chosen file comes from `documents.text_of`. A picture, or a PDF
+page with a picture and no words of its own (also inside an otherwise typed
+PDF), is read on this computer by PP-OCRv6 small (`rapidocr`, D203), loaded at
+the first scan and one file at a time; at most 10 pages. Windows' own reader
+takes over where the model is missing, fails, or has used 120 s on the file.
 Explorer's "Ask Orbyn about this file" (a per-user `*\shell\Orbyn.AskFile`
 verb the installer writes) runs `Orbyn.exe --ask-file <path>`. That process
 reads the file locally with the same limits (`app.read_text_file`) and either

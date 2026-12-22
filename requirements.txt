@@ -9,6 +9,8 @@ comtypes==1.4.16          # UIAutomationCore COM wrapper (UIA reads)
 cryptography==49.0.0      # Ed25519 team bundles (owner signs, staff verify)
 httpx==0.28.1             # provider transport (BYOK cloud models)
 pypdf==6.11.0             # Ask a link: read a PDF on this computer
+rapidocr==3.10.1          # reads scans and photos here (PP-OCRv6 small inside; no download)
+onnxruntime==1.24.4       # runs that model on the CPU
 mss==10.2.0               # screen capture (vision pictures, overlay check)
 numpy==2.2.6              # audio and image arrays
 Pillow==11.3.0            # image handling (vision egress, D179)

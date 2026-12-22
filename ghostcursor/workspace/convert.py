@@ -167,6 +167,10 @@ def pdf_to_text(src, *, dest_dir=None) -> Path:
     src = Path(src)
     reader = PdfReader(str(src))
     text = "\n".join((page.extract_text() or "") for page in reader.pages)
+    if not text.strip():  # scanned pages: read the pictures
+        from ghostcursor.workspace.documents import scan_text
+
+        text = scan_text(src.read_bytes())
     out = _dest(src, "txt", Path(dest_dir) if dest_dir else None)
     out.write_text(text, encoding="utf-8", newline="\n")
     return out

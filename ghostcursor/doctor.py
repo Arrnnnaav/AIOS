@@ -140,6 +140,13 @@ def checks() -> list[Check]:
         out.append(Check("fast wake word (Hey Bro)", False, f"could not check ({exc})"))
     out.append(
         _dep(
+            "scan reading",
+            _has("rapidocr") and _has("onnxruntime"),
+            "pip install rapidocr onnxruntime (until then Windows reads scans, less exactly)",
+        )
+    )
+    out.append(
+        _dep(
             "browser control",
             _has("websocket"),
             "pip install websocket-client, and install Chrome or Edge",

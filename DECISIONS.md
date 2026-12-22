@@ -8725,3 +8725,21 @@ amends "background jobs are read-only" (D178) for this one kind only.
   (8) each end it; the browser and its profile are removed on every exit.
 - **Record.** `drive_approved` when it starts and one `act_step`
   (via=browser) per click in the local audit log; no page text.
+
+## D203 — A local reading model for scans and photos (owner request)
+
+Date: 2026-12-22. Tier 2. The owner asked for a local OCR model for PDFs and
+other files, used when needed.
+
+- **Which.** PP-OCRv6 small through `rapidocr` 3.10.1 (Apache-2.0), on the
+  CPU. Its models are inside the package: no download, nothing sent.
+- **When.** Only for a picture, or a PDF page with a picture and no text
+  layer. A PDF's own words are always used first. Before this, a scanned page
+  inside a typed PDF was dropped without a word.
+- **Why not Windows alone (D029).** On six generated test pages
+  (`docs/evidence/scan-reading-2026-12-22.md`) it split table rows from their
+  amounts and could not read a noisy page. It stays as the fallback.
+- **Cost.** Seconds per page instead of about one. A vision-language model was
+  not tried: this PC has a 4 GB graphics card and little free memory.
+- **Not changed.** What is read is still marked "check names and numbers
+  against the paper". Screen perception does not use this model.

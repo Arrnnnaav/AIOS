@@ -22,6 +22,12 @@ hiddenimports = [
     "pypdf",  # Ask a link reads a PDF on this computer
 ]
 
+# Reads scans (documents.py): its models and settings are data files. Its other
+# engines are never used; torch alone would add gigabytes.
+_d, _b, _h = collect_all("rapidocr")
+datas += _d; binaries += _b; hiddenimports += _h
+_OCR_EXCLUDES = ["torch", "torchvision", "paddle", "openvino", "tensorrt", "MNN"]
+
 # Voice (faster_whisper/ctranslate2) is an OPTIONAL extra (requirements-voice.txt)
 # and is imported lazily by /voice and /dictate. Bundling it drags in a broken
 # tensorflow hook ("Failed to read tensorflow.__version__") that fails the build,
@@ -46,7 +52,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tkinter", *_VOICE_EXCLUDES],
+    excludes=["tkinter", *_VOICE_EXCLUDES, *_OCR_EXCLUDES],
     noarchive=False,
     optimize=0,
 )

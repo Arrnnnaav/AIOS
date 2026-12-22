@@ -25,6 +25,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
 
 def call(url: str, action: str, body: dict | None = None):
@@ -152,7 +153,7 @@ def main(argv: list[str]) -> int:
                 {"name": "a.pdf", "data": base64.b64encode(blank.getvalue()).decode()},
             )
             check("opens a PDF", "no readable text" in str(read), f"{status} {read}")
-            from PIL import Image, ImageDraw, ImageFont
+            from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
             page, photo = Image.new("RGB", (900, 200), "white"), io.BytesIO()
             ImageDraw.Draw(page).text((60, 60), "Corner Store", "black", ImageFont.truetype("arial.ttf", 48))
@@ -162,6 +163,25 @@ def main(argv: list[str]) -> int:
                 {"name": "a.png", "data": base64.b64encode(photo.getvalue()).decode()},
             )
             check("reads a scan", "Corner" in str(read.get("material")), f"{status} {read}")
+            # Only the bundled model reads this turned-grey, blurred line;
+            # Windows, the fallback, would hide that the model is missing.
+            from ghostcursor.workspace import documents
+
+            hard, photo = Image.effect_noise((1240, 300), 70).convert("RGB"), io.BytesIO()
+            words = Image.new("RGB", hard.size, "white")
+            ImageDraw.Draw(words).text((90, 100), "Payment within 30 days to 7730 1946", (25, 25, 25), ImageFont.truetype("times.ttf", 30))
+            hard = Image.blend(words.filter(ImageFilter.GaussianBlur(1.6)), hard, 0.35)
+            hard.save(photo, "PNG")
+            by_windows = documents._read_with_windows([hard])[0]
+            status, read = call(
+                url, "file_text",
+                {"name": "b.png", "data": base64.b64encode(photo.getvalue()).decode()},
+            )
+            check(
+                "with the bundled reading model",
+                "Payment within 30 days" in str(read.get("material")) and "Payment within 30 days" not in by_windows,
+                f"{status} {read} windows={by_windows!r}",
+            )
             status, made_case = call(url, "case_new", {"kind": "permit", "title": "smoke"})
             check("starts a case", status == 200 and bool(made_case.get("case")), f"{status}")
             parts = {c["name"]: c["ready"] for c in doctor.get("checks", [])}

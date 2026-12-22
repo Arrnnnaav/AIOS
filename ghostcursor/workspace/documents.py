@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import io
 import re
+import threading
+import time
 import zipfile
 
 MAX_BYTES = 8 * 1024 * 1024
@@ -36,7 +38,7 @@ def pdf_text(data: bytes, limit: int = MAX_CHARS) -> str:
 
 
 MAX_SCANS, MAX_PIXELS = 10, 40_000_000
-#: Windows' own text reading (Windows.Media.Ocr), through the PowerShell every
+#: The fallback: Windows' own text reading (Windows.Media.Ocr), through the PowerShell every
 #: Windows has: on this computer, nothing sent, no package to install. One
 #: line of JSON out per picture; a picture it cannot read gives "".
 _READ_PICTURES = r"""
@@ -67,9 +69,119 @@ foreach ($path in [IO.File]::ReadAllLines($env:ORBYN_PICTURES)) {
 """
 
 
-def read_pictures(pictures: list[bytes], *, timeout_s: float = 60.0) -> list[str]:
-    """The text in each picture, read by Windows on this computer. The
-    pictures are in a temporary folder only while they are read."""
+def _upright(data: bytes):
+    """The picture, turned the way its camera says, at most 2600 px a side."""
+
+    from PIL import Image, ImageOps
+
+    try:
+        with Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "TIFF", "JPEG2000")) as picture:
+            if picture.width * picture.height > MAX_PIXELS:
+                raise ValueError("too large")
+            upright = ImageOps.exif_transpose(picture).convert("RGB")
+    except Exception as exc:  # not a picture, damaged, or a bomb
+        raise ValueError("that picture could not be read") from exc
+    upright.thumbnail((2600, 2600))  # Windows refuses larger ones
+    return upright
+
+
+#: Seconds the reading model may use for one file; pages left after that are
+#: read by Windows, which is quicker and less exact.
+MODEL_BUDGET_S = 120.0
+_reader = None
+_reader_lock = threading.Lock()
+
+
+def _model():
+    """The reading model (PP-OCRv6 small, inside the rapidocr package: no
+    download, nothing sent), loaded at the first scan. None: not installed."""
+
+    global _reader
+    if _reader is None:
+        try:
+            from rapidocr import RapidOCR
+
+            _reader = RapidOCR(
+                params={
+                    "Global.log_level": "error",  # its log would name what it read
+                    "EngineConfig.onnxruntime.intra_op_num_threads": 4,
+                    "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+                }
+            )
+        except Exception:  # not installed, or its files are damaged
+            return None
+    return _reader
+
+
+def _rows(words: list[tuple[float, float, float, float, str]]) -> str:
+    """Text from (left, top, right, bottom, words) boxes: a row of a table
+    stays on one line, and two columns of prose are read one after the other."""
+
+    def lines(boxes):
+        rows: list[list] = []
+        for box in sorted(boxes, key=lambda b: b[1] + b[3]):
+            middle = (box[1] + box[3]) / 2
+            if rows and abs(rows[-1][0] - middle) < (box[3] - box[1]) / 2:
+                rows[-1][1].append(box)
+            else:
+                rows.append([middle, [box]])
+        return ["  ".join(b[4] for b in sorted(row)) for _, row in rows]
+
+    if not words:
+        return ""
+    left, right = min(b[0] for b in words), max(b[2] for b in words)
+    for part in (0.5, 0.46, 0.54, 0.42, 0.58):
+        gutter = left + (right - left) * part
+        one = [b for b in words if b[2] <= gutter]
+        two = [b for b in words if b[0] >= gutter]
+        across = [b for b in words if b[0] < gutter < b[2]]
+        # Prose on both sides, not a table's label and its amount.
+        if len(across) <= 3 and all(
+            len(side) >= 5 and sorted(len(b[4]) for b in side)[len(side) // 2] >= 20 for side in (one, two)
+        ):
+            top = min(b[1] for b in one + two)
+            above = [b for b in across if b[1] < top]
+            below = [b for b in across if b[1] >= top]
+            return "\n".join(lines(above) + lines(one) + lines(two) + lines(below))
+    return "\n".join(lines(words))
+
+
+def _read_with_model(model, picture) -> str:
+    import numpy
+
+    found = model(numpy.asarray(picture)[:, :, ::-1])  # it expects BGR
+    if found.boxes is None:
+        return ""
+    return _rows(
+        [
+            (*map(float, box.min(axis=0)), *map(float, box.max(axis=0)), text)
+            for box, text in zip(found.boxes, found.txts)
+        ]
+    )
+
+
+def read_pictures(pictures: list[bytes], *, clock=time.monotonic) -> list[str]:
+    """The text in each picture, read on this computer: by the reading model,
+    or by Windows where that is not installed, fails or runs out of time."""
+
+    upright = [_upright(data) for data in pictures[:MAX_SCANS]]
+    texts: list[str] = []
+    with _reader_lock:  # one at a time: it takes four cores and much memory
+        model, began = _model(), clock()
+        for picture in upright if model is not None else ():
+            if clock() - began > MODEL_BUDGET_S:
+                break
+            try:
+                texts.append(_read_with_model(model, picture))
+            except Exception:  # out of memory, a damaged model
+                break
+    if len(texts) < len(upright):
+        texts += _read_with_windows(upright[len(texts):])
+    return texts
+
+
+def _read_with_windows(pictures: list, *, timeout_s: float = 60.0) -> list[str]:
+    """The pictures are in a temporary folder only while they are read."""
 
     import base64
     import json
@@ -78,21 +190,11 @@ def read_pictures(pictures: list[bytes], *, timeout_s: float = 60.0) -> list[str
     import tempfile
     from pathlib import Path
 
-    from PIL import Image, ImageOps
-
     system = Path(os.environ.get("SystemRoot", r"C:\Windows"))
     shell = system / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         paths = []
-        for n, data in enumerate(pictures[:MAX_SCANS]):
-            try:
-                with Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "TIFF", "JPEG2000")) as picture:
-                    if picture.width * picture.height > MAX_PIXELS:
-                        raise ValueError("too large")
-                    upright = ImageOps.exif_transpose(picture).convert("RGB")
-            except Exception as exc:  # not a picture, damaged, or a bomb
-                raise ValueError("that picture could not be read") from exc
-            upright.thumbnail((2600, 2600))  # Windows refuses larger ones
+        for n, upright in enumerate(pictures):
             path = Path(folder) / f"{n}.png"  # ours, so no metadata is carried
             upright.save(path)
             paths.append(str(path.resolve()))
@@ -118,38 +220,66 @@ def read_pictures(pictures: list[bytes], *, timeout_s: float = 60.0) -> list[str
     return [x if isinstance(x, str) else "" for x in lines]
 
 
+def _largest_picture(sheet):
+    """The name of the largest picture on a PDF page, by its stated size: a
+    picture is decoded only once it is chosen. None: no picture to read."""
+
+    sizes = {}
+    for name, item in (sheet.get("/Resources", {}).get("/XObject", {}) or {}).items():
+        item = item.get_object()
+        if item.get("/Subtype") == "/Image":
+            area = int(item.get("/Width", 0)) * int(item.get("/Height", 0))
+            if 0 < area <= MAX_PIXELS:
+                sizes[name] = area
+    return max(sizes, key=sizes.get) if sizes else None
+
+
+def _picture(sheet, name) -> bytes:
+    """That picture, turned the way the page is shown."""
+
+    data = sheet.images[name].data
+    if turn := sheet.rotation % 360:
+        out = io.BytesIO()
+        _upright(data).rotate(-turn, expand=True).save(out, "PNG")
+        data = out.getvalue()
+    return data
+
+
 def scan_text(data: bytes) -> str:
-    """The text of a scanned PDF: the largest picture on each page, read."""
+    """The text of a PDF with scanned pages: a page's own words where it has
+    them, else the largest picture on it, read."""
 
     try:
         from pypdf import PdfReader
 
         sheets = PdfReader(io.BytesIO(data)).pages
-        pictures = []
-        for sheet in sheets[:MAX_SCANS]:
-            # Sizes first: a picture is decoded only once it is chosen.
-            sizes = {}
-            for name, item in (sheet.get("/Resources", {}).get("/XObject", {}) or {}).items():
-                item = item.get_object()
-                if item.get("/Subtype") == "/Image":
-                    area = int(item.get("/Width", 0)) * int(item.get("/Height", 0))
-                    if 0 < area <= MAX_PIXELS:
-                        sizes[name] = area
-            if sizes:
-                pictures.append(sheet.images[max(sizes, key=sizes.get)].data)
-        pages = len(sheets)
+        texts, pictures, skipped, size = [], {}, 0, 0
+        for n, sheet in enumerate(sheets[:200]):
+            texts.append((sheet.extract_text() or "").replace("\0", " "))
+            size += len(texts[-1])
+            if size >= MAX_CHARS:
+                break
+            if texts[-1].strip() or (name := _largest_picture(sheet)) is None:
+                continue
+            if len(pictures) >= MAX_SCANS:
+                skipped += 1
+            else:
+                pictures[n] = _picture(sheet, name)
     except Exception as exc:
         raise ValueError("that PDF could not be read") from exc
-    if not pictures:
+    if not pictures and not size:
         raise ValueError("that PDF has no readable text")
-    text = "\n\n".join(read_pictures(pictures))
-    if pages > MAX_SCANS:
-        text += f"\n\n(Only the first {MAX_SCANS} of {pages} scanned pages were read.)"
+    for n, text in zip(pictures, read_pictures(list(pictures.values()))):
+        texts[n] = text
+    text = "\n\n".join(texts)
+    if skipped:
+        text += f"\n\n(Only the first {MAX_SCANS} scanned pages were read; {skipped} more were not.)"
     return text
 
 
 def is_scan(name: str, data: bytes) -> bool:
-    """Was this file's text read from a picture?"""
+    """Was any of this file's text read from a picture? Also true of a PDF
+    with no words at all: whatever it shows is not text."""
 
     kind = name.lower().rsplit(".", 1)[-1]
     if kind in ("png", "jpg", "jpeg"):
@@ -157,9 +287,19 @@ def is_scan(name: str, data: bytes) -> bool:
     if kind != "pdf":
         return False
     try:
-        return not pdf_text(data).strip()
-    except ValueError as exc:
-        return "scanned" in str(exc)
+        from pypdf import PdfReader
+
+        size = 0
+        for sheet in PdfReader(io.BytesIO(data)).pages[:200]:
+            text = sheet.extract_text() or ""
+            size += len(text.strip())
+            if size >= MAX_CHARS:
+                return False
+            if not text.strip() and _largest_picture(sheet) is not None:
+                return True
+    except Exception:  # damaged: reading it says so
+        return False
+    return not size
 
 
 def docx_text(data: bytes) -> str:
