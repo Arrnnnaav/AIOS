@@ -85,7 +85,9 @@ def export(ws, sender: str) -> str:
         ],
         "sources": [
             {"url": _clean(url, 500), "title": _clean(title, 200)}
-            for url, title in list(sources.items())[:MAX_SOURCES]
+            for url, title in [
+                s for s in sources.items() if s[0].startswith("https://")
+            ][:MAX_SOURCES]  # parse takes no other kind
         ],
     }
     return json.dumps(value, indent=1, ensure_ascii=False)

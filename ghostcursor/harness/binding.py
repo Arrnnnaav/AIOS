@@ -44,6 +44,7 @@ TERMINALS = frozenset(
         "powershell.exe",
         "pwsh.exe",
         "windowsterminal.exe",
+        "wt.exe",
         "openconsole.exe",
         "conhost.exe",
         "wsl.exe",

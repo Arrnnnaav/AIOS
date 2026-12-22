@@ -754,7 +754,7 @@ class App:
                 entry["state"] = row["state"]
                 entry["answer"] = (
                     redact.scrub(str(answer))[0][:24_000]
-                    if row["state"] == "finished"
+                    if row["state"] in ("finished", "stopped")  # Stop keeps what came back
                     else ""
                 )
                 entry["ended"] = self.clock()
@@ -1095,7 +1095,7 @@ class App:
                 (
                     r for r in self.runs()
                     if r.get("mode") == "act"
-                    and (r.get("done") or str(r.get("ended", "")).startswith("interrupted"))
+                    and (r.get("done") or r.get("tried") or str(r.get("ended", "")).startswith("interrupted"))
                 ),
                 None,
             )
@@ -1105,7 +1105,7 @@ class App:
             need = (
                 f"Undo the changes Orbyn just made in {apps} (it did {last['done']} "
                 "step(s); some may have changed nothing"
-                + ("; it may have done one more" if str(last.get("ended", "")).startswith("interrupted") else "")
+                + ("; it may have done one more" if last.get("tried") or str(last.get("ended", "")).startswith("interrupted") else "")
                 + "), using the app's own Undo "
                 "(its button, or the Edit menu's Undo), and nothing else"
             )
@@ -1942,6 +1942,11 @@ class App:
                 brain.close()
         if action in ("case_list", "case_open"):  # looking is fine while Orbyn works
             return self._case(action, body)
+        if action == "reading":  # how far a scan is, and the page's Stop for it
+            pages, stop = self.readings.get(str(body.get("reading"))[:40], ((0, 0), None))
+            if stop is not None and body.get("stop") is True:
+                stop.set()
+            return {"page": pages[0], "pages": pages[1]}
         if self.busy:
             raise ValueError(f"busy: {self.busy}")
         if action == "chatgpt_sign_in":
@@ -2075,11 +2080,6 @@ class App:
             finally:
                 self.readings.pop(rid, None)
             return {"material": text, "signs": documents.signs(name, data)}
-        if action == "reading":  # how far a scan is, and the page's Stop for it
-            pages, stop = self.readings.get(str(body.get("reading"))[:40], ((0, 0), None))
-            if stop is not None and body.get("stop") is True:
-                stop.set()
-            return {"page": pages[0], "pages": pages[1]}
         if action == "tools_list":  # the Work tab's More tools
             from ghostcursor.workspace import decide, worksheets
 
@@ -2148,7 +2148,7 @@ class App:
             rules = [
                 f["text"]
                 for scope in dict.fromkeys((ws.kb_scope, "team"))
-                for f in ws.knowledge.export_scope(scope)["facts"]
+                for f in ws.knowledge.export_scope(scope, private_words=False)["facts"]
             ]
             rules = [" ".join(r.split()) for r in rules]
             # Not the long ones, nor one with a hidden value: a placeholder
@@ -2658,7 +2658,7 @@ class App:
         self._can_resume(whole, step, outcome, act, tried)
         self._clear_acting()  # first: a run that ended is never "interrupted"
         self._offer_skill_repair(step, plan, used)
-        self._remember_run(step, plan, apps, outcome, code, act, checked="".join(checked))
+        self._remember_run(step, plan, apps, outcome, code, act, checked="".join(checked), tried=tried)
         return self.ws.record_teach(step, outcome, code, "".join(checked))
 
     def _can_resume(self, plan, start: int, outcome, act: bool, tried) -> None:
@@ -2741,7 +2741,7 @@ class App:
         self._runs_path().parent.mkdir(parents=True, exist_ok=True)
         write_atomic(self._runs_path(), json.dumps([row, *self.runs()][: self.MAX_RUNS], indent=1))
 
-    def _remember_run(self, start, plan, apps, outcome, code, act, *, checked="") -> None:
+    def _remember_run(self, start, plan, apps, outcome, code, act, *, checked="", tried=()) -> None:
         """One line per Guide me / Do it for me run: when, which apps, steps
         done of how many, how it ended. No control names or screen text."""
 
@@ -2762,6 +2762,8 @@ class App:
             row["ended"] = f"finished, but {unseen} step(s) showed no change"
         if checked:
             row["ended"] += f"; {checked}"
+        if max(tried, default=0) > len(outcome):  # Act began a step nobody saw finish
+            row["tried"] = True
         self._save_run(row)
         stopped_at = start - 1 + len(outcome)
         if code in (2, 3) and 0 <= stopped_at < len(plan.steps):  # D198: blocked or lost
@@ -3430,6 +3432,15 @@ def _ensure_ollama() -> None:
             dll_dir(sys._MEIPASS)
 
 
+def _guides_all():
+    from ghostcursor.workspace import guides
+
+    try:
+        return guides.all_guides()
+    except OSError:
+        return []
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     from ghostcursor import crashreport
@@ -3551,10 +3562,3 @@ if __name__ == "__main__":
     sys.exit(main())
 
 
-def _guides_all():
-    from ghostcursor.workspace import guides
-
-    try:
-        return guides.all_guides()
-    except OSError:
-        return []

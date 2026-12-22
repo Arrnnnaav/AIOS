@@ -2127,7 +2127,7 @@ def test_stop_lands_between_deep_research_parts(monkeypatch):
     from ghostcursor.workspace import research
 
     asked = []
-    monkeypatch.setattr(research, "plan_research", lambda q, g: ("one", "two"))
+    monkeypatch.setattr(research, "plan_research", lambda q, g, **k: ("one", "two"))
     monkeypatch.setattr(
         research, "research", lambda sub, g, **kw: (asked.append(sub), None)[::-1]
     )
@@ -3337,3 +3337,41 @@ def test_a_scan_being_read_says_its_page_and_can_be_stopped(served, monkeypatch)
     call(port, "/api/reading", {"reading": "r1", "stop": True})
     reader.join(5)
     assert got[0][0] == 400 and b"Stopped reading" in got[0][1] and app.readings == {}
+
+
+def test_a_scan_can_be_stopped_and_an_offer_kept_while_orbyn_is_busy(served):
+    app, port = served
+    stop = threading.Event()
+    app.readings["r1"], app.ws.suggestion = ([2, 5], stop), "research"
+    app.busy = "Thinking"
+    try:
+        status, body = call(port, "/api/reading", {"reading": "r1", "stop": True})
+    finally:
+        app.busy = ""
+    assert (status, json.loads(body)) == (200, {"page": 2, "pages": 5}) and stop.is_set()
+    assert app.ws.suggestion == "research"
+
+
+def test_the_module_run_as_a_program_has_every_name_it_uses():
+    """``python -m``: nothing may be defined after main() is called."""
+
+    source = Path(appmod.__file__).read_text(encoding="utf-8")
+    assert source.rstrip().endswith("sys.exit(main())")
+
+
+def test_stop_inside_a_research_part_keeps_the_finished_ones(monkeypatch):
+    from concurrent.futures import CancelledError
+
+    from ghostcursor.workspace import research
+
+    def one(sub, g, **kw):
+        if sub == "two":
+            raise CancelledError()
+        return sub, None
+
+    monkeypatch.setattr(research, "plan_research", lambda q, g, **k: ("one", "two"))
+    monkeypatch.setattr(research, "research", one)
+    assert research.deep_research("q", object()).graphs == ("one",)
+    monkeypatch.setattr(research, "plan_research", lambda q, g, **k: ("two",))
+    with pytest.raises(CancelledError):
+        research.deep_research("q", object())

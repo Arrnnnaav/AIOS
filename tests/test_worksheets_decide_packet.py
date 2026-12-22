@@ -333,3 +333,10 @@ def test_a_cloud_model_or_a_broken_answer_is_not_used():
     for name, vectors in (("embeddinggemma:cloud", [[1.0]]), ("nomic-embed-text", [None]), ("nomic-embed-text", [[None]])):
         with pytest.raises(ValueError):
             decide.embed_here(["a"], transport=serve(name, vectors))
+
+
+def test_amounts_are_compared_to_the_cent():
+    from ghostcursor.workspace.packet import same
+
+    assert same("$123,456.10") != same("$123,456.20") and same("12,345.67") != same("12,345.71")
+    assert same("$2,400.00") == same("2400") == same("2,400 USD") and same("$1,234,567.50") == same("1234567.5")

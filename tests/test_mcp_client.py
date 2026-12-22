@@ -238,3 +238,29 @@ def test_a_server_starts_in_orbyns_own_folder_and_cmd_arguments_stay_plain(monke
             mcp_client._Server(["npx", bad], spawn=lambda *a, **k: pytest.fail("spawned"))
     with pytest.raises(ValueError, match="with its drive"):
         mcp_client._Server(["\\tools\\x.cmd"], spawn=lambda *a, **k: pytest.fail("spawned"))
+
+
+def test_stop_ends_the_tool_behind_a_cmd_shim_too(tmp_path):
+    import subprocess
+    import time
+
+    beat = tmp_path / "beat.txt"
+    (tmp_path / "tool.py").write_text(
+        "import sys, time\n"
+        "end = time.time() + 20\n"  # so a failed test leaves nothing running
+        f"while time.time() < end: open({str(beat)!r}, 'w').write(str(time.time())); time.sleep(0.05)\n",
+        encoding="utf-8",
+    )
+    shim = tmp_path / "shim.cmd"
+    shim.write_text(f'@"{sys.executable}" -I "{tmp_path / "tool.py"}"\n', encoding="utf-8")
+    server = mcp_client._Server([str(shim)], cancelled=beat.exists)
+    try:
+        with pytest.raises(ConnectionError, match="stopped"):
+            server.start()
+        server.proc.wait(5)
+        time.sleep(0.3)
+        last = beat.read_text()
+        time.sleep(0.5)
+        assert beat.read_text() == last  # the child is gone, not only cmd.exe
+    finally:
+        subprocess.run(["taskkill", "/PID", str(server.proc.pid), "/T", "/F"], capture_output=True)

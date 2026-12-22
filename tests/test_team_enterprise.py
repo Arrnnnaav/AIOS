@@ -610,3 +610,33 @@ def test_a_broken_vault_is_written_to_the_audit_log(monkeypatch):
     monkeypatch.setattr(team.keys, "get_key", broken)
     assert team._stored_sequence("owner-A") == 0
     assert recorded == [("team_sync", {"outcome": "vault_unavailable"})]
+
+
+def test_private_words_never_leave_in_a_team_bundle(owner, tmp_path, monkeypatch):
+    from ghostcursor import settings
+
+    monkeypatch.setattr(settings, "private_terms", lambda *a: ("Orion",))
+    steps = TeachPlan((PlanStep("Open the Orion folder", ExpectedChange.CHOSEN_STATE_CHANGES, "type", "for Orion"),))
+    task_skills.save_skill("weekly report", steps, dest_dir=tmp_path / "os")
+    task_skills.save_skill("orion report", steps, dest_dir=tmp_path / "os")
+    brain = _brain(tmp_path, "b", "Orion pays in 30 days")
+    counts = team.publish(brain, scope="default", skills_dir=tmp_path / "os", key_lookup=owner.store.get)
+    text = (owner.folder / "orbyn" / "team.json").read_text(encoding="utf-8")
+    assert "orion" not in text.casefold() and "pays in 30 days" in text
+    assert counts["skills"] == 1 and 1 in [v for k, v in counts.items() if "withheld" in k]
+    assert "Orion" not in brain.export_markdown("default")
+    assert "Orion" in str(brain.export_scope("default", private_words=False))  # used on this PC only
+
+
+def test_an_emptied_team_folder_does_not_start_the_numbers_again(owner, tmp_path):
+    import shutil
+
+    brain, staff = _brain(tmp_path, "b", "x y z"), Knowledge(tmp_path / "staff.sqlite")
+    send = lambda: team.publish(brain, scope="default", skills_dir=tmp_path / "e", key_lookup=owner.store.get)  # noqa: E731
+    for _ in range(3):
+        send()
+    team.sync(staff, skills_dir=tmp_path / "ss")
+    shutil.rmtree(owner.folder)
+    send()
+    team.sync(staff, skills_dir=tmp_path / "ss")  # not refused as an older one
+    assert json.loads((owner.folder / "orbyn" / "team.json").read_text(encoding="utf-8"))["sequence"] == 4

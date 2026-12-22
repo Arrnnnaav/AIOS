@@ -591,6 +591,18 @@ class ModelTeachSession:
         self.slot.cancel()
 
     def _reask(self, reason: str) -> None:
+        step, chosen = self.plan.steps[self.step] if self.plan else None, self._chosen
+        if (
+            self.act is not None and self._acted_at is not None and chosen is not None
+            and (getattr(step, "action", "click") not in ("click", "none") or needs_confirm(step, chosen))
+        ):  # fmt: skip
+            # Already done once. Again could pay or send twice, double the text
+            # or repeat a shortcut, and an earlier yes was for one time.
+            self._block(
+                f"step {self.step + 1} may not have taken effect; "
+                "check it before running Orbyn again"
+            )
+            return
         self.reasks += 1
         self._question = None  # a risky control found again is asked about again
         self._request = self._acted_at = None
@@ -942,7 +954,10 @@ class ModelTeachSession:
                 and typed_into(self._chosen, frame)
             )
             settle_why = "nothing to do" if getattr(step, "action", "click") == "none" else UNSEEN
-            if settled and not observed and not typed and not confirm and self.act is not None:
+            if (
+                settled and not observed and not typed and not confirm and self.act is not None
+                and getattr(step, "action", "click") != "none"  # nothing to have taken effect
+            ):  # fmt: skip
                 # Step-verification (D179): no deterministic change was seen, so
                 # ask Jev whether the step actually happened. A confident "no"
                 # re-looks instead of counting a false completion; anything else
@@ -960,14 +975,6 @@ class ModelTeachSession:
                         return Display(self.phase, self.message)
                     self._request = None
                     if verdict.error is None and verdict.value:
-                        if step.action != "click":
-                            # Typing or keys again could double the text or
-                            # repeat a shortcut: the user decides instead.
-                            self._block(
-                                f"step {self.step + 1} may not have taken effect; "
-                                "check it before running Orbyn again"
-                            )
-                            return Display(self.phase, self.message)
                         self._reask("the step did not take effect")
                         return Display(self.phase, self.message)
             if confirm or observed or typed or settled:

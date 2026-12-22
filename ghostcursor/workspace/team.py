@@ -38,7 +38,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PublicKey,
 )
 
-from ghostcursor import audit, policy, redact
+from ghostcursor import audit, policy, redact, settings
 from ghostcursor.providers import keys
 
 TEAM_SCOPE = "team"
@@ -178,24 +178,45 @@ def publish(
         previous = int(json.loads((folder / BUNDLE).read_bytes()).get("sequence", 0))
     except (OSError, ValueError, AttributeError, TypeError):
         previous = 0
+    # And the last one from this PC: staff refuse a lower number, so a moved
+    # or emptied folder must not start again at 1.
+    sent_path = Path(knowledge.path).with_name("team-published.txt")
+    try:
+        previous = max(previous, int(sent_path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        pass
+    terms, withheld = settings.private_terms(), 0
+
+    def hide(text: str) -> str:
+        return redact.scrub(text, terms=terms)[0]
+
+    def told(name: str) -> bool:  # a name cannot be masked, so the item stays home
+        words = name.replace("-", " ").replace("_", " ")
+        return hide(name) != name or hide(words) != words
+
     skills = {}
     for name in task_skills.list_skills(dest_dir=skills_dir):
         if name.startswith(SKILL_PREFIX):
             continue  # a skill this PC received is never re-published as its own
+        if told(name):
+            withheld += 1
+            continue
         plan = task_skills.load_skill(name, dest_dir=skills_dir)
         skills[name] = [
             {
-                "instruction": redact.scrub(s.instruction)[0],
+                "instruction": hide(s.instruction),
                 "expected_change": s.expected_change.value,
                 "action": s.action,
-                "text": redact.scrub(s.text)[0],
+                "text": hide(s.text),
             }
             for s in plan.steps
         ]
     specs = [
-        {**d, "description": redact.scrub(d["description"])[0], "goal_template": redact.scrub(d["goal_template"])[0]}
+        {**d, "description": hide(d["description"]), "goal_template": hide(d["goal_template"])}
         for d in (s.as_dict() for s in (agents.list_specs(agents_root) if agents_root else []))
     ]
+    kept = [d for d in specs if not told(str(d.get("name", "")))]
+    withheld, specs = withheld + len(specs) - len(kept), kept
     bundle = build_bundle(
         knowledge,
         scope=scope,
@@ -204,6 +225,7 @@ def publish(
         sequence=previous + 1,
     )
     raw, signature = sign(bundle, private)
+    sent_path.write_text(str(previous + 1), encoding="utf-8")  # first: a gap is harmless
     for name, data in ((BUNDLE, raw), (SIGNATURE, signature)):
         partial = folder / (name + ".partial")
         partial.write_bytes(data)
@@ -214,7 +236,8 @@ def publish(
         "agents": len(specs),
     }
     audit.record("team_publish", **counts)
-    return counts
+    # Not published because its name holds a private word: said, so it can be renamed.
+    return {**counts, "withheld for a private word in the name": withheld} if withheld else counts
 
 
 def _seen_path(knowledge) -> Path:

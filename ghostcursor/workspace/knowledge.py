@@ -976,7 +976,8 @@ class Knowledge:
     # --- offline team sharing (export / import) -------------------------
 
     def export_scope(
-        self, scope: str, *, include_sensitive: bool = False, redact_pii: bool = True
+        self, scope: str, *, include_sensitive: bool = False, redact_pii: bool = True,
+        private_words: bool = True,
     ) -> dict:
         """A shareable snapshot of ``scope``: usable facts and reviewed edges
         with their provenance, for the owner's "offline files first" sharing.
@@ -988,14 +989,19 @@ class Knowledge:
         leaves -- the enterprise "redact before egress" gate, so a *normal* fact
         that happens to quote a credential still cannot leak it. The snapshot
         carries a category-count ``redacted`` audit (never a raw value). Pass
-        ``redact_pii=False`` for the owner's own verbatim backup."""
+        ``redact_pii=False`` for the owner's own verbatim backup. The person's
+        and the organisation's private words are hidden too, unless
+        ``private_words=False`` (a use that stays on this computer)."""
 
+        from ghostcursor import settings
+
+        terms = settings.private_terms() if private_words else ()
         tally: dict[str, int] = {}
 
         def _s(value: str) -> str:  # scrub a content field, add to the audit
             if not redact_pii:
                 return value
-            scrubbed, m = redact.scrub(value)
+            scrubbed, m = redact.scrub(value, terms=terms)
             for cat, n in redact.audit(m).items():
                 tally[cat] = tally.get(cat, 0) + n
             return scrubbed

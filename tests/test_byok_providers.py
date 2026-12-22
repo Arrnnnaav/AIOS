@@ -41,6 +41,7 @@ def test_anthropic_messages_call_sends_the_key_header_and_reads_the_json():
     assert seen["url"].endswith("/v1/messages")
     assert seen["headers"]["x-api-key"] == "sk-ant-test"
     assert "authorization" not in seen["headers"]
+    assert "temperature" not in seen["body"]  # newer Claude models refuse it
     assert seen["body"]["messages"] == [{"role": "user", "content": "go"}]
     assert parse_teach_plan(content).steps[0].instruction == "Click Insert"
 

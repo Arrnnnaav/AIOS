@@ -223,6 +223,16 @@ def build_frame(
             kept.append((observation.binding, control, observation.window_rect))
     kept.sort(key=lambda item: (item[0].index, item[1].rect[1], item[1].rect[0]))
     truncated = len(kept) > MAX_CANDIDATES
+    # A full window never hides the others: each gets an equal share, and what
+    # a small one leaves goes to the rest.
+    groups: dict[int, list] = {}
+    for item in kept:
+        groups.setdefault(item[0].index, []).append(item)
+    room, kept = MAX_CANDIDATES, []
+    for left, group in zip(range(len(groups), 0, -1), sorted(groups.values(), key=len)):
+        kept += group[: room // left]
+        room -= min(len(group), room // left)
+    kept.sort(key=lambda item: (item[0].index, item[1].rect[1], item[1].rect[0]))
     candidates = tuple(
         Candidate(
             f"c{number}",
@@ -237,7 +247,7 @@ def build_frame(
             control.value_len,
         )
         for number, (binding, control, window_rect) in enumerate(
-            kept[:MAX_CANDIDATES], start=1
+            kept, start=1
         )
     )
     return ObservationFrame(

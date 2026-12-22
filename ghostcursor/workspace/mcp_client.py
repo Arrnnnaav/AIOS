@@ -162,6 +162,21 @@ class _Server:
         threading.Thread(target=self._read, daemon=True, name="mcp-read").start()
         self.next_id = 0
 
+    def _kill(self) -> None:
+        """End the server and what it started: behind npx.cmd, ``proc`` is
+        only cmd.exe and the tool itself is its child."""
+
+        if self.proc.poll() is None:  # still running, so the PID is still ours
+            try:
+                subprocess.run(
+                    [os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe"),
+                     "/PID", str(self.proc.pid), "/T", "/F"],
+                    capture_output=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )  # fmt: skip
+            except (OSError, subprocess.SubprocessError):
+                pass
+            self.proc.kill()
+
     def _read(self) -> None:
         for raw in self.proc.stdout:
             self.lines.put(raw)
@@ -178,7 +193,7 @@ class _Server:
         writer.start()
         writer.join(self.timeout)
         if writer.is_alive():
-            self.proc.kill()
+            self._kill()
             raise TimeoutError("the tool server stopped reading")
 
     def request(self, method: str, params: dict) -> dict:
@@ -191,7 +206,7 @@ class _Server:
             if left <= 0:
                 raise TimeoutError("the tool server did not answer in time")
             if self.cancelled():  # Stop frees the worker at once
-                self.proc.kill()
+                self._kill()
                 raise ConnectionError("stopped")
             try:
                 raw = self.lines.get(timeout=min(left, 0.25))
@@ -226,7 +241,7 @@ class _Server:
         try:
             self.proc.wait(2)
         except subprocess.TimeoutExpired:
-            self.proc.kill()
+            self._kill()
             try:
                 self.proc.wait(2)
             except subprocess.TimeoutExpired:

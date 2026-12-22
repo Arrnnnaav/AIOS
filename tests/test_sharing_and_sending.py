@@ -908,3 +908,17 @@ def test_stopping_while_a_teammate_is_syncing_does_not_bring_it_back(office, mon
     monkeypatch.setattr(sharing, "unlock", meanwhile)
     office.ben.sync(cid)
     assert list(office.folder.iterdir()) == []
+
+
+def test_joining_never_replaces_the_papers_already_here(office, monkeypatch):
+    cid = office.start()
+    office.ben.add(cid, "only ben has this", "Hello")
+    monkeypatch.setattr(cases, "MAX_DOCS", 2)
+    with pytest.raises(ValueError, match="together you have"):
+        office.ben.join(office.folder, office.code, "Ben")
+    assert "only ben has this" in [d["name"] for d in office.ben.load(cid)["docs"]]
+    path = office.ben._path(cid)
+    path.write_text("damaged", encoding="ascii")
+    with pytest.raises(ValueError, match="left alone"):
+        office.ben.join(office.folder, office.code, "Ben")
+    assert path.read_text(encoding="ascii") == "damaged"

@@ -1757,3 +1757,52 @@ def test_a_step_timing_is_shown_and_audited():
     assert audit._clean("step_timing", dict(act=True, **acted)) == dict(
         act=True, **acted
     )
+
+
+@pytest.mark.parametrize(
+    "step, name, again",
+    [
+        (PlanStep('Click "Pay"', E.CHOSEN_STATE_CHANGES), "Pay", False),
+        (PlanStep("Click the blue button", E.CHOSEN_STATE_CHANGES), "Send now", False),
+        (PlanStep("Fill it in", E.CHOSEN_STATE_CHANGES, "type", "hi"), "Title", False),
+        (PlanStep("Click Insert", E.CHOSEN_STATE_CHANGES), "Insert", True),
+    ],
+)
+@pytest.mark.parametrize("gone", [False, True])
+def test_a_risky_click_or_typing_that_was_done_is_never_done_twice(step, name, again, gone):
+    from ghostcursor.providers.schemas import Choice
+
+    session, done, clock = _session([step], [_choice("c1")] * 3)
+    session.gateway.judge = lambda env, qs, **k: {"happened": Choice("no", {"no": 0.95})}
+    kind = "Edit" if step.action == "type" else "Button"
+    frame = _frame([_c(1, name, kind, state="selected=0")])
+    for _ in range(4):
+        if not done:
+            session.tick(frame, confirm=True)
+    assert len(done) == 1
+    if gone:  # the control goes away before the step settles, then comes back
+        session.tick(_frame([_c(2, "Other", kind)], frame_id=2))
+    else:
+        clock.now = ACT_SETTLE_S
+        session.tick(_frame([_c(1, name, kind, state="selected=0")], frame_id=2))
+    if again:
+        assert session.phase is Phase.CHOOSING
+    else:
+        assert session.phase is Phase.BLOCKED and "check it before" in session.message
+        session.tick(_frame([_c(1, name, kind, state="selected=0")], frame_id=3), confirm=True)
+        assert len(done) == 1
+
+
+def test_a_step_with_nothing_to_do_is_not_asked_about():
+    session, done, clock = _session(
+        [PlanStep("Check that the total is right", E.CHOSEN_STATE_CHANGES, "none")], [_choice("c1")]
+    )
+    from ghostcursor.providers.schemas import Choice
+
+    session.gateway.judge = lambda env, qs, **k: {"happened": Choice("no", {"no": 0.95})}
+    frame = lambda fid=1: _frame([_c(1, "Total")], frame_id=fid)  # noqa: E731
+    session.tick(frame())
+    session.tick(frame(), confirm=True)
+    clock.now = ACT_SETTLE_S
+    session.tick(frame(2))
+    assert [n for n, _ in session.completed] == [1]

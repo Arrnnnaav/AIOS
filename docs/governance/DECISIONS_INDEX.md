@@ -240,5 +240,6 @@ with the script named at the bottom; edit the curated table by hand.
 - D204 — Taken from NVIDIA NOCA and Databricks Unity Ontology: two fixes
 - D205 — Act checks the goal, remembers a crash; the Brain knows other names
 - D206 — Turned scans, page progress, reworded conflicts, carry on after a stop
+- D207 — A done step is never done twice; code review of 22 Dec fixed
 
 _Generated from `DECISIONS.md` headings by `py -3.12 tools/render_decisions_index.py`._

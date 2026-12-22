@@ -65,6 +65,16 @@ def step_for(control) -> PlanStep:
     )
 
 
+def _windows_at(x: int, y: int) -> set[int]:
+    """The top-level window on the screen at this point, and the one that owns
+    it (a menu or list belongs to its app's window)."""
+
+    import win32gui
+
+    hwnd = win32gui.WindowFromPoint((x, y))
+    return {win32gui.GetAncestor(hwnd, 2), win32gui.GetAncestor(hwnd, 3)} if hwnd else set()
+
+
 def watch(
     observer,
     deadline: float,
@@ -74,6 +84,7 @@ def watch(
     say=print,
     button=_button_down,
     cursor=_cursor,
+    windows_at=_windows_at,
     clock=time.monotonic,
     sleep=time.sleep,
 ) -> TeachPlan | None:
@@ -99,7 +110,10 @@ def watch(
                 if frame
                 else ()
             )
-            if under:  # outside the bound windows (Orbyn's own window too) is ignored
+            bound = {b.label: b.hwnd for b in frame.windows} if frame else {}
+            # Outside the bound windows is ignored, and so is a click on another
+            # window lying over one of them (Orbyn's own page, a chat).
+            if under and bound.get(under[0].window) in windows_at(x, y):
                 control = under[0]
                 key = (control.window, control.runtime_id)
                 if key != last_key:  # a double click is one step

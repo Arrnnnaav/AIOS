@@ -79,20 +79,6 @@ def dictate(stop, *, record=None, transcribe=None, sink=None) -> tuple[str, obje
     return text, sink(text)
 
 
-#: Never typed into: a console would run the words as a command.
-SHELLS = frozenset(
-    {
-        "windowsterminal.exe",
-        "wt.exe",
-        "openconsole.exe",
-        "conhost.exe",
-        "cmd.exe",
-        "powershell.exe",
-        "pwsh.exe",
-        "bash.exe",
-        "mintty.exe",
-    }
-)
 TEXT_FIELDS = ("Edit", "Document")
 #: Time the user has to click into the field after approving.
 CLICK_WINDOW_S = 5.0
@@ -118,8 +104,9 @@ def field_in(hwnd: int, *, read=None, identify_window=None):
     if read is None:
         from ghostcursor.harness.uia_reader import read_window as read
     bound = binding_mod.bind([hwnd], identify_window=identify_window or binding_mod.identify)[0]
-    if bound.identity.executable in SHELLS:
-        raise ValueError("Orbyn never types dictation into a console")
+    console = "Orbyn never types dictation into a console"  # it would run as a command
+    if binding_mod.is_terminal(bound.identity.executable, hwnd):
+        raise ValueError(console)
     _, controls, timed_out = read(hwnd)
     focused = [c for c in controls if c.focused]
     if any(c.is_password for c in focused):
@@ -138,6 +125,8 @@ def field_in(hwnd: int, *, read=None, identify_window=None):
             "the app answered too slowly" if timed_out else "no text field has the cursor there"
         )
     c = fields[0]
+    if binding_mod.is_terminal(None, None, control=c.name or ""):  # one inside an editor
+        raise ValueError(console)
     return bound, Candidate("c1", bound.label, c.runtime_id, c.name, c.control_type, c.rect, "")
 
 

@@ -10,6 +10,7 @@ and cannot tell a genuine paper from a forged one.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
 from ghostcursor.providers import Envelope, FailureKind, ProviderError
 from ghostcursor.providers.envelope import Tainted, tainted_chunks
@@ -87,7 +88,7 @@ def same(value: str) -> str:
         value.casefold().strip(),
     )
     if amount:
-        return f"{float(amount.group(1).replace(',', '') or 0):g}"
+        return f"{Decimal(amount.group(1).replace(',', '') or 0).normalize():f}"  # exact: every cent counts
     return " ".join(re.findall(r"\w+", value.casefold()))
 
 

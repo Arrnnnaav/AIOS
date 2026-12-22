@@ -214,3 +214,11 @@ def teamwork_on(monkeypatch):
     from ghostcursor import settings
 
     monkeypatch.setattr(settings, "teamwork", lambda *a: True)
+
+
+def test_a_plain_http_source_does_not_spoil_the_file(tmp_path):
+    from types import SimpleNamespace as N
+
+    ws, _ = _sent(tmp_path)
+    ws.research_graphs = [N(sources=[N(url="http://example.org/a", title="old"), N(url="https://example.org/b", title="b")])]
+    assert handoff.parse(handoff.export(ws, "Asha"))["sources"] == (("https://example.org/b", "b"),)

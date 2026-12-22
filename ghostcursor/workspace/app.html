@@ -595,7 +595,7 @@ function typingIn(id) {
 function runsCard() {
   const card = el("div", "mem"); card.style.marginTop = "8px";
   const meta = el("div", "meta"); meta.append(el("span", "kind", "recent runs")); card.append(meta);
-  const lastAct = S.runs.find((r) => r.mode === "act" && (r.done || r.ended.startsWith("interrupted")));
+  const lastAct = S.runs.find((r) => r.mode === "act" && (r.done || r.tried || r.ended.startsWith("interrupted")));
   for (const r of S.runs.slice(0, 5)) {
     const when = new Date(r.at * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
     card.append(el("div", "", `${when} \u00b7 ${r.mode === "act" ? "Did it for you" : "Guided you"} in ${(r.apps || []).join(", ") || "an app"} \u00b7 ${r.done} of ${r.total} step(s) \u00b7 ${r.ended}`));
@@ -609,12 +609,12 @@ function runsCard() {
   return card;
 }
 
-let todayData = null, todayLoading = false;
+let todayData = null, todayLoading = false, todayAt = 0;
 // The day at a glance. Fetched when Work is opened (and on Refresh), never
 // by the 700 ms poll: it may reach the calendar and mail.
 function loadToday() {
   if (todayLoading) return;
-  todayLoading = true;
+  todayLoading = true; todayAt = Date.now();
   api("today").then((d) => { todayData = d; }).catch((e) => { todayData = { events: [], mail: [], finished: [], notes: [e.message] }; })
     .finally(() => { todayLoading = false; if (tab === "work") renderWork(); });
 }
@@ -674,7 +674,8 @@ function renderWork() {
   const plan = el("div"); plan.id = "tab-plan"; root.append(plan); renderPlan();
   // Today shows only when there is something on it (cases due, events,
   // mail, finished research); connecting is under Routines below.
-  if (!todayData) loadToday();
+  if (!todayData || Date.now() - todayAt > 1800000) loadToday();  // left open: not yesterday's
+  if (!todayData) { /* on its way */ }
   else if (todayData.cases?.length || todayData.events.length || todayData.mail.length || todayData.finished.length) root.append(todayCard());
   if ((S.for_you || []).length) root.append(ideasCard());
   if ((S.runs || []).length) root.append(runsCard());
@@ -2747,6 +2748,7 @@ document.addEventListener("keydown", (e) => {
 function setTab(name) {
   const toPlan = name === "plan";  // the plan is the top of Activity
   if (toPlan) name = "work";
+  if (name === "work" && tab !== "work" && todayData && Date.now() - todayAt > 60000) loadToday();
   tab = name;
   document.querySelectorAll("nav button").forEach((b) => {
     const active = b.dataset.tab === name;

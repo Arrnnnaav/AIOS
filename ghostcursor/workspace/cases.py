@@ -381,9 +381,13 @@ class Cases:
         theirs = sharing.find(place, code, self._now())
         share = {"code": str(code).strip()[:60], "folder": str(place), "me": me, "problem": ""}
         with self._lock:
-            try:
-                case = sharing.merge(self.load(theirs["id"]), theirs)
-            except ValueError:
+            if self._path(theirs["id"]).exists():
+                try:
+                    mine = self.load(theirs["id"])
+                except ValueError:
+                    raise ValueError("your own copy of this case cannot be read, so it was left alone") from None
+                case = sharing.merge(mine, theirs)  # too many papers: said, never replaced
+            else:
                 if len(list(self.root.glob("*.sealed"))) >= MAX_CASES:
                     raise ValueError(f"at most {MAX_CASES} cases; delete one you no longer need") from None
                 case = {**theirs, "compared": ""}

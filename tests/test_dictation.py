@@ -249,3 +249,11 @@ def test_a_slow_read_says_so():
         dictation.field_in(
             APP, read=lambda h: ((0, 0, 9, 9), (), True), identify_window=_identity()
         )
+
+
+@pytest.mark.parametrize("exe, name", [("powershell_ise.exe", ""), ("putty.exe", ""), ("wt.exe", ""), ("code.exe", "Terminal 1, bash")])
+def test_no_command_line_is_ever_typed_into(exe, name):
+    import dataclasses
+
+    with pytest.raises(ValueError, match="console"):
+        _field([dataclasses.replace(_raw(), name=name or "Text")], exe)(APP)

@@ -254,3 +254,16 @@ def test_an_ambiguous_identity_never_resolves():
     twin = replace(chosen, cid="c2")
     ambiguous = replace(_frame([_control(2, "Open")], frame_id=2), candidates=(chosen, twin))
     assert resolve(chosen, ambiguous) is None
+
+
+def test_a_full_window_does_not_hide_the_others():
+    many = [_control(i, f"B{i}", rect=(10, 10 + i, 60, 40 + i)) for i in range(1, MAX_CANDIDATES + 20)]
+    few = [_control(i, f"N{i}", rect=(10, 10 + i, 60, 40 + i)) for i in range(1, 6)]
+    for frame, w1, w2 in (
+        (_frame(many, few), MAX_CANDIDATES - 5, 5),
+        (_frame(few, many), 5, MAX_CANDIDATES - 5),
+        (_frame(many, many), MAX_CANDIDATES // 2, MAX_CANDIDATES // 2),
+    ):
+        seen = [c.window for c in frame.candidates]
+        assert (seen.count("w1"), seen.count("w2")) == (w1, w2) and frame.truncated
+        assert seen == sorted(seen) and [c.cid for c in frame.candidates] == [f"c{n}" for n in range(1, len(seen) + 1)]

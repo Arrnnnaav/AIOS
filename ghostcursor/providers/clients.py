@@ -358,8 +358,7 @@ def anthropic_json_call(
             {"role": m["role"], "content": m["content"]}
             for m in messages
             if m["role"] != "system"
-        ],
-        "temperature": 0,
+        ],  # no temperature: newer Claude models refuse any but the default
     }
     reply = _post(
         config,

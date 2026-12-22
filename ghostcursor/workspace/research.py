@@ -832,7 +832,9 @@ def deep_research(
     if not question:
         raise ValueError("deep research needs a question")
     try:
-        subquestions = plan_research(question, gateway)
+        subquestions = plan_research(
+            question, gateway, cancelled=research_kw.get("cancelled", lambda: False)
+        )
     except ProviderError:
         subquestions = (question,)  # plan unavailable -> one pass on the whole
     from concurrent.futures import ThreadPoolExecutor
@@ -844,12 +846,17 @@ def deep_research(
     def part(sub):
         if cancelled():  # Stop: a part not started yet never starts
             return skipped
-        return research(sub, gateway, **research_kw)[0]
+        try:
+            return research(sub, gateway, **research_kw)[0]
+        except CancelledError:  # stopped inside this part: the others stand
+            return skipped
 
     with ThreadPoolExecutor(max_workers=PARALLEL_PARTS, thread_name_prefix="orbyn-research") as pool:
         found = list(pool.map(part, subquestions))
     # In the planned order, and only the parts that ran: Stop keeps what came back.
     done = [(sub, g) for sub, g in zip(subquestions, found) if g is not skipped]
+    if not done:
+        raise CancelledError()
     graphs, filed = [g for _, g in done], 0
     if file_to_brain and knowledge is not None and scope is not None:
         for graph in graphs:  # filed one at a time, on this thread

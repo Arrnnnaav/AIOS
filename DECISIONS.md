@@ -8825,3 +8825,31 @@ as they were.
   it asks the person to look and choose. The choice only opens the usual
   approval for the steps from there (rule 2). Offered for that same plan until
   it is edited, and only in this session: plans do not outlive the app.
+
+## D207 — A done step is never done twice; code review of 22 Dec fixed
+**Decision:** Fix all 17 findings of a whole-tree code review. The ones that
+change a rule:
+
+- **Done once.** After Act performed a risky step, typed or pressed keys and
+  the result was not seen, or the control went away, it blocks and asks the
+  person to look. Before, a click could be looked for and made again, under
+  the yes given with the plan (D199): a second payment or message. Only a
+  plain click that is not risky is still tried again. The cost is that some
+  runs now stop where a second try would have worked.
+- **Private words** (the person's and the organisation's) are hidden in Brain
+  exports and team bundles too. A name cannot be masked, so a skill or agent
+  whose name holds one is not published, and the owner is told how many.
+- **Watch me** counts a click only if the chosen window, or one it owns, is
+  really on top at that point.
+- **Consoles.** Dictation uses the same terminal check as Act.
+- **Stop** ends a tool server's whole process tree; deep research keeps the
+  parts that finished.
+- **Controls** are shared fairly between the chosen windows (150 in all).
+- **Joining a shared case** never replaces a copy that is here: too many
+  papers together, or a copy that cannot be read, is said instead.
+
+Also fixed: exact amounts in Compare papers; no temperature in Anthropic
+requests (from their documentation, not tried with a key); Stop for a scan
+while Orbyn is busy; Undo after a run that broke in its first step; steps with
+nothing to do; `python -m ghostcursor.workspace.app`; http sources in a
+handoff; the Today card; the number of a team bundle after the folder moved.

@@ -17,7 +17,7 @@ class Observer:
         return self.frame
 
 
-def _run(presses, frame, *, stop_at=None):
+def _run(presses, frame, *, stop_at=None, over=None):
     """PRESSES: (x, y) per poll, None for button up."""
 
     script = list(presses)
@@ -38,6 +38,7 @@ def _run(presses, frame, *, stop_at=None):
         Observer(frame), 1e9,
         done=lambda: polls["n"] >= len(script),
         stop=lambda: stop_at is not None and polls["n"] >= stop_at,
+        windows_at=lambda x, y: over or {b.hwnd for b in frame.windows},
         say=said.append, button=button, cursor=cursor, clock=lambda: 0.0, sleep=sleep,
     )
     return plan, said
@@ -113,3 +114,11 @@ def test_watching_ends_at_the_deadline():
     plan = watch(Observer(frame), 3.0, done=lambda: False, stop=lambda: False, say=lambda m: None,
                  button=lambda: False, cursor=lambda: (0, 0), clock=lambda: now[0], sleep=sleep)
     assert plan is None and now[0] >= 3.0
+
+
+def test_a_click_on_a_window_lying_over_the_app_is_not_a_step():
+    frame = _frame([_c(1, "Delete", "Button", rect=(10, 10, 60, 30))])
+    plan, _ = _run([None, (20, 20), None], frame, over={999})  # Orbyn's own page is on top
+    assert plan is None
+    plan, _ = _run([None, (20, 20), None], frame, over={999, frame.windows[0].hwnd})  # the app's own menu
+    assert len(plan.steps) == 1
