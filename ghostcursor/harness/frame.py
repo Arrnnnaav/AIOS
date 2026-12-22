@@ -78,8 +78,9 @@ class RawControl:
     enabled: bool
     offscreen: bool
     is_password: bool = False
-    #: Selection/toggle/expand state, e.g. ``"selected=1"``; local only, used
-    #: to verify CHOSEN_STATE_CHANGES (spec section 5).
+    #: Selection/toggle/expand state, e.g. ``"selected=1"``: 0/1 flags,
+    #: never text. Used to verify CHOSEN_STATE_CHANGES (spec section 5); Jev
+    #: sees it for step verification (D179) and Act's goal check (D205).
     state: str = ""
     focused: bool = False
     #: Length of an Edit/ComboBox value (never its text); local only, to see

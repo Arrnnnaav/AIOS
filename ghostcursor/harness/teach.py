@@ -47,6 +47,8 @@ MAX_BUSY_TICKS = 40
 #: Act (D182): after acting, wait this long for the expected change, then
 #: count the step done anyway (typing rarely changes what UIA reports).
 ACT_SETTLE_S = 2.0
+#: The goal check gives up waiting for a complete, fresh look after this.
+CHECK_WAIT_S = 6.0
 
 #: A pointer at one of these needs the user's explicit go-ahead first.
 HIGH_RISK = re.compile(
@@ -353,6 +355,7 @@ class Phase(Enum):
     CHOOSING = "choosing"
     CONFIRM_RISK = "confirm_risk"
     SHOWING = "showing"
+    CHECKING = "checking"  # Act: every step is done; is the result on screen?
     WAITING = "waiting"  # Teach: no control found; the person does this step
     DONE = "done"
     BLOCKED = "blocked"
@@ -393,6 +396,10 @@ class ModelTeachSession:
         #: Per completed step, where its time went (choose / act / confirm
         #: seconds): latency is measured before it is cut. Numbers only.
         self.timings: list[dict] = []
+        #: What the goal check after Act's last step found, in plain words;
+        #: "" when it was not asked or got no answer.
+        self.goal_check = ""
+        self._ended_at = 0.0
         self._t0 = self._t_chosen = self._act_s = None
         #: frame -> {window label: redacted JPEG} when the user allowed Jev to
         #: see pictures (D179); used only after a text-only choice failed.
@@ -473,6 +480,42 @@ class ModelTeachSession:
         except Exception:
             return False
         return verdict.choice == "no" and verdict.probabilities.get("no", 0.0) >= 0.8
+
+    def _ask_goal(self, frame: ObservationFrame) -> None:
+        """After Act's last step: is the result on screen (NOCA: steps done
+        is not goal reached)? Jev sees what it sees for a choice, plus each
+        control's state. It decides nothing: the answer is only told."""
+
+        envelope = self._envelope(
+            frame,
+            steps=[Tainted.of("model_plan_step", s.instruction) for s in self.plan.steps],
+            states={c.cid: Tainted.of("uia_state", c.state) for c in frame.candidates if c.state},
+        )
+        question = (
+            "All of `steps` were just carried out toward the goal. Do the controls "
+            "on screen now, with their `states`, show that the goal was reached?",
+            {
+                "yes": "a control or its state shows the result",
+                "no": "a control or its state shows the result is missing",
+                "unsure": "the controls do not show it either way",
+            },
+        )
+        self._request = self.slot.submit(
+            lambda cancelled: self.gateway.judge(envelope, {"reached": question}, cancelled=cancelled)["reached"]
+        )
+
+    def _finish(self, verdict=None) -> None:
+        self.phase, self.message = Phase.DONE, "all steps done"
+        if unseen := [str(n) for n, why in self.completed if why == UNSEEN]:
+            self.message += f", but no change was seen after step {', '.join(unseen)}: check it"
+        if verdict is None:
+            return
+        sure = verdict.probabilities.get(verdict.choice, 0.0) >= 0.8
+        self.goal_check = {
+            "yes": "the result looks right",
+            "no": "the goal may not be reached, check it",
+        }.get(verdict.choice if sure else "", "Orbyn could not tell if the goal was reached")
+        self.message += f"; {self.goal_check}"
 
     def _envelope(self, frame: ObservationFrame, **extra) -> Envelope:
         tainted = {"frame": frame.model_view(), **extra}
@@ -606,9 +649,11 @@ class ModelTeachSession:
         self._t0 = self._t_chosen = self._act_s = None
         self._looking = False  # each step starts text-only again
         if self.step >= len(self.plan.steps):
-            self.phase, self.message = Phase.DONE, "all steps done"
-            if unseen := [str(n) for n, why in self.completed if why == UNSEEN]:
-                self.message += f", but no change was seen after step {', '.join(unseen)}: check it"
+            if self.act is not None and getattr(self.gateway, "judge", None) is not None:
+                self._ended_at = self.clock()
+                self.phase, self.message = Phase.CHECKING, "all steps done; checking the result"
+            else:
+                self._finish()
         else:
             self.phase, self.message = Phase.CHOOSING, "next step"
 
@@ -671,6 +716,25 @@ class ModelTeachSession:
             return Display(self.phase, self.message)
         if frame is None:
             return Display(self.phase, "observing")
+
+        if self.phase is Phase.CHECKING:
+            if self._request is None:
+                # The last step's dialog or page needs a moment, and an old or
+                # partly read window shows nothing about the result.
+                since = self.clock() - self._ended_at
+                if since < ACT_SETTLE_S or (
+                    (frame.at <= self._ended_at or frame.incomplete or frame.minimized)
+                    and since < CHECK_WAIT_S
+                ):
+                    return Display(self.phase, self.message)
+                if since >= CHECK_WAIT_S or not frame.candidates:
+                    self._finish()  # nothing to judge by: say nothing about it
+                    return Display(self.phase, self.message)
+                self._ask_goal(frame)
+            result = self.slot.poll(self._request)
+            if result is not None:
+                self._finish(result.value if result.error is None else None)
+            return Display(self.phase, self.message)
 
         if self.phase is Phase.PLANNING:
             if self._request is None:

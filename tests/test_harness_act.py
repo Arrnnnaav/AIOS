@@ -324,6 +324,74 @@ def test_step_verification_lets_the_step_stand_when_jev_is_unsure(monkeypatch):
     assert session.completed == [(1, "acted (no change seen)")]  # fail-open, and said
 
 
+def _checked(answer, *, frame_at=10.0, **frame_kw):
+    """One seen step, then the goal check. ANSWER: a Choice or an error."""
+    import dataclasses
+
+    session, done, clock = _session([PlanStep("Click Insert", E.CHOSEN_STATE_CHANGES)], [_choice("c1")])
+    asked = []
+
+    def judge(envelope, questions, **kw):
+        asked.append((envelope, questions))
+        if isinstance(answer, BaseException):
+            raise answer
+        return {"reached": answer}
+
+    session.gateway.judge = judge
+    session.tick(_frame([_c(1, state="selected=0")]))
+    session.tick(_frame([_c(1, state="selected=0")]), confirm=True)
+    after = _frame([_c(1, state="selected=1")], frame_id=2)
+    first = session.tick(after)
+    assert first.phase is Phase.CHECKING and asked == []  # the screen settles first
+    clock.now = ACT_SETTLE_S - 0.5
+    soon = session.tick(dataclasses.replace(after, at=clock.now))
+    assert soon.phase is Phase.CHECKING and asked == []  # fresh, but still settling
+    clock.now = ACT_SETTLE_S + 1
+    old = session.tick(dataclasses.replace(after, at=0.0))
+    assert old.phase is Phase.CHECKING and asked == []  # a look from before proves nothing
+    out = session.tick(dataclasses.replace(after, at=frame_at, **frame_kw))
+    return session, out, asked, done
+
+
+@pytest.mark.parametrize(
+    "choice, sure, says",
+    [
+        ("yes", 0.95, "the result looks right"),
+        ("no", 0.95, "the goal may not be reached, check it"),
+        ("yes", 0.6, "Orbyn could not tell if the goal was reached"),
+        ("no", 0.6, "Orbyn could not tell if the goal was reached"),
+        ("unsure", 0.99, "Orbyn could not tell if the goal was reached"),
+    ],
+)
+def test_after_the_last_step_the_result_is_checked_and_only_told(choice, sure, says):
+    from ghostcursor.providers.schemas import Choice
+
+    session, out, asked, done = _checked(Choice(choice, {choice: sure}))
+    assert out.phase is Phase.DONE and out.message == f"all steps done; {says}"
+    assert session.goal_check == says
+    assert done == [("click", "Insert")]  # whatever it says, nothing more is done
+    envelope = asked[0][0]
+    assert "goal" in envelope.trusted and "steps" in envelope.tainted  # screen text stays data
+
+
+def test_no_answer_claims_nothing_about_the_goal():
+    session, out, _, _ = _checked(RuntimeError("Jev is down"))
+    assert out.phase is Phase.DONE and out.message == "all steps done" and session.goal_check == ""
+
+
+def test_a_window_not_fully_read_is_never_judged_and_never_holds_the_end():
+    import dataclasses
+
+    from ghostcursor.harness.teach import CHECK_WAIT_S
+    from ghostcursor.providers.schemas import Choice
+
+    session, out, asked, _ = _checked(Choice("yes", {"yes": 1.0}), incomplete=("W1",))
+    assert out.phase is Phase.CHECKING and asked == []
+    session.clock.now = CHECK_WAIT_S + 1
+    out = session.tick(dataclasses.replace(_frame([_c(1)], frame_id=3), at=0.0))
+    assert out.phase is Phase.DONE and out.message == "all steps done" and asked == []
+
+
 def test_a_run_whose_every_step_was_seen_just_says_done():
     session, _, _ = _session([PlanStep("Click Insert", E.CHOSEN_STATE_CHANGES)], [_choice("c1")])
     session.tick(_frame([_c(1, state="selected=0")]))

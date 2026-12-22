@@ -36,6 +36,99 @@ def test_a_run_is_remembered_without_names_newest_first(tmp_path, monkeypatch):
         app.close()
 
 
+def test_a_run_stopped_early_is_not_called_finished(tmp_path):
+    app = _app(tmp_path)
+    try:
+        plan = TeachPlan((PlanStep("x", E.CHOSEN_STATE_CHANGES),) * 3)
+        app._remember_run(1, plan, ["a.exe"], [(1, "you confirmed")], 0, act=True)  # ESC after step 1
+        assert app.runs()[0]["ended"] == "stopped"
+        app._remember_run(1, plan, ["a.exe"], [(n, "you confirmed") for n in (1, 2, 3)], 0, act=True, checked="the result looks right")
+        assert app.runs()[0]["ended"] == "finished; the result looks right"
+    finally:
+        app.close()
+
+
+def _teaching(app, monkeypatch, run):
+    from ghostcursor.harness import teach_live
+    from ghostcursor.workspace import app as app_module
+
+    monkeypatch.setattr(app_module, "_app_names", lambda hwnds: ["mail.exe"])
+    monkeypatch.setattr(teach_live, "run_model_teach", run)
+    app.ws.record_teach = lambda *a: "said"
+    plan = TeachPlan((PlanStep("Send it to Ann", E.CHOSEN_STATE_CHANGES),) * 2)
+    return app._teach(2, plan, [1], 5, act=True)  # from step 2 of the whole plan
+
+
+def test_a_crash_mid_step_is_told_at_the_next_start_and_nothing_repeats(tmp_path, monkeypatch):
+    import json
+
+    app = _app(tmp_path)
+    seen = {}
+
+    def dies(*a, before_act, **k):
+        before_act(1)
+        before_act(2)
+        seen["note"] = app._acting_path().read_text(encoding="utf-8")
+        seen["copy"] = app._acting_path(), seen["note"]
+        return 0
+
+    try:
+        _teaching(app, monkeypatch, dies)
+        assert not app._acting_path().exists()  # a run that ended leaves no note
+        count = len(app.runs())
+    finally:
+        app.close()
+    assert json.loads(seen["note"])["step"] == 3 and "Ann" not in seen["note"]  # no plan text
+    path, text = seen["copy"]
+    path.write_text(text, encoding="utf-8")  # as if the process had died in that step
+    again = _app(tmp_path)
+    try:
+        row = again.runs()[0]
+        assert len(again.runs()) == count + 1 and row["done"] == 1 and row["apps"] == ["mail.exe"]
+        assert row["ended"].startswith("interrupted at step 3, which may or may not have happened")
+        assert not path.exists() and not again.busy
+    finally:
+        again.close()
+    path.write_text("{cut", encoding="utf-8")  # an unreadable note never stops a start
+    third = _app(tmp_path)
+    try:
+        assert len(third.runs()) == count + 1 and not path.exists()
+    finally:
+        third.close()
+
+
+def test_a_run_that_breaks_is_remembered_too(tmp_path, monkeypatch):
+    app = _app(tmp_path)
+
+    def breaks(*a, before_act, **k):
+        before_act(1)
+        raise RuntimeError("the window went")
+
+    try:
+        with pytest.raises(RuntimeError):
+            _teaching(app, monkeypatch, breaks)
+        assert app.runs()[0]["ended"].startswith("interrupted at step 2")
+        assert not app._acting_path().exists()
+    finally:
+        app.close()
+
+
+def test_a_note_that_cannot_be_written_does_not_stop_the_work(tmp_path, monkeypatch):
+    from ghostcursor import workspace
+
+    app = _app(tmp_path)
+
+    def full(*a):
+        raise OSError("disk full")
+
+    try:
+        with monkeypatch.context() as m:
+            m.setattr(workspace, "write_atomic", full)
+            app._note_acting(1, 1, PLAN, ["a.exe"])
+    finally:
+        app.close()
+
+
 def test_undo_drafts_a_plan_and_needs_an_act_run(tmp_path, monkeypatch):
     from ghostcursor.harness import binding
 

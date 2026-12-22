@@ -8763,3 +8763,37 @@ owner asked for only the most fitting ideas from both.
   per-action approval (D199); OWL/RDF and team domains (one person first).
   A goal check, a crash record written before each step (tier 1), definitions
   with synonyms and fact-usage counts wait until real use asks for them.
+
+## D205 — Act checks the goal, remembers a crash; the Brain knows other names
+
+Date: 2026-12-22. Tier 1 (what goes to Jev; Act's run loop). The owner asked
+for more ideas from NOCA, Unity Ontology and elsewhere, and to build what is
+needed. No new power to act: approval, risky controls, hand-back and ESC are
+as they were.
+
+- **Goal check.** Steps done is not goal reached (NOCA accepts success only
+  on recorded evidence). After Act's last step Orbyn waits for the screen to
+  settle, takes a fresh and complete look, and asks Jev once whether the goal
+  is visibly reached. Below 0.8 it says it could not tell; with no answer it
+  says nothing. The answer is told and kept in the run history; it never
+  starts, repeats or undoes a step. Jev sees what it sees for a choice plus
+  the plan's steps and each control's 0/1 state flags.
+- **Crash record.** The step's number is written before Act does it and
+  removed when the run ends. If Orbyn dies in between, the next start says
+  that step "may or may not have happened" and repeats nothing. Same rule as
+  NOCA's reconciliation and CommitJIT's pending record (arXiv 2611.39728).
+  Numbers and app names only. A failed write does not stop the work. The file
+  is not flushed to disk, so a power cut may lose it. The console has none.
+- **Other names.** A reviewed link "ARR, also called, annual recurring
+  revenue" (also: aka, same as, stands for, short for, means) lets either
+  name find the facts. Names of up to six words, one hop, never a private,
+  expired or unreviewed link. Unity Ontology's definitions, without a new store.
+- **Fixed on the way.** A run stopped early with ESC, Stop or the time limit
+  was kept in the history as "finished"; it now says "stopped". An undo run
+  is now told to Jev as an undo, not as the goal it reverses.
+- **Looked at and left out.** Live video of the screen (OpenAI Skydive): rule
+  6. Classing steps as reversible or not (TaskVM, arXiv 2610.20100): HIGH_RISK
+  already asks. A list of questions the Brain could not answer: it would keep
+  what the person asked.
+- **Not measured.** The goal check has had no live run; its accuracy is
+  unknown.

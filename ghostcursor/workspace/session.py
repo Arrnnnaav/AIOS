@@ -945,7 +945,7 @@ class Workspace:
             raise ValueError(f"a plan has 1 to {MAX_PLAN_STEPS} steps")
         return self._propose(TeachPlan(tuple(steps)))
 
-    def record_teach(self, start: int, completed, code: int) -> str:
+    def record_teach(self, start: int, completed, code: int, checked: str = "") -> str:
         """VERIFY: what Teach observed or the user confirmed, into the brief."""
 
         done = "; ".join(f"step {start + k - 1} done ({why})" for k, why in completed)
@@ -953,6 +953,8 @@ class Workspace:
             code, "stopped"
         )
         line = f"[teach r{self.proposal.revision}] {done or 'no step done'}; {ended}"
+        if checked:
+            line += f"; {checked}"
         self._say("assistant", line)
         return line
 

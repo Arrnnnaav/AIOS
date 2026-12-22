@@ -107,6 +107,31 @@ def test_two_amounts_for_the_same_thing_are_a_conflict(kn, a, b, disagree):
     assert bool(kn.conflicts("acme")) is disagree
 
 
+def test_a_reviewed_alias_finds_the_fact_under_its_other_name(kn):
+    fact = kn.add_candidate("Annual recurring revenue counts signed contracts only", source="finance", scope="acme")
+    kn.review(fact.fid)
+    link = kn.relate("ARR", "also called", "annual recurring revenue", source="note", scope="acme")
+    assert kn.recall("what is ARR", "acme") == []  # not reviewed yet
+    kn.review_edge(link.eid)
+    assert [f.fid for f in kn.recall("what is ARR?", "acme")] == [fact.fid]
+    assert kn.recall("ARR", "beta") == []  # its own scope only
+    assert kn.recall("carry on", "acme") == []  # whole names, not letters inside a word
+    kn.expire_edge(link.eid)
+    assert kn.recall("ARR", "acme") == []
+
+
+def test_only_short_open_names_are_aliases(kn):
+    fact = kn.add_candidate("Annual recurring revenue counts signed contracts only", source="finance", scope="acme")
+    kn.review(fact.fid)
+    for word, how, other, private in (
+        ("Bob", "works on", "annual recurring revenue", "normal"),
+        ("KPI", "means", "a number such as annual recurring revenue we look at", "normal"),
+        ("Zeus", "also called", "annual recurring revenue", "sensitive"),
+    ):
+        kn.review_edge(kn.relate(word, how, other, source="n", scope="acme", sensitivity=private).eid)
+        assert kn.recall(word, "acme") == []
+
+
 def test_an_approved_fact_comes_before_a_reviewed_one_that_matches_as_well(kn):
     chat = kn.add_candidate("Refund window is 30 days", source="chat", scope="acme")
     rule = kn.add_candidate("Our official refund window for every customer order is 14 days", source="policy", scope="acme")

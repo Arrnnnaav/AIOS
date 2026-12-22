@@ -305,6 +305,12 @@ def _fts_query(query: str) -> str | None:
     return " OR ".join(sorted(terms)) if terms else None
 
 
+#: Relations that give a second name for one thing. Kept to names: a "means"
+#: with a sentence after it would match far too much.
+_ALIAS = frozenset(("also called", "aka", "same as", "stands for", "short for", "means"))
+_ALIAS_WORDS = 6
+
+
 def _fact(row) -> Fact:
     """A row with its text unsealed (LOCKED when this account cannot)."""
 
@@ -766,7 +772,7 @@ class Knowledge:
         off the device (rule 6), so the owner opts in explicitly (as export
         does). The owner's own local ``/know recall`` passes True."""
 
-        match = _fts_query(query)
+        match = _fts_query(self._with_aliases(query, scope))
         if match is None:
             return []
         now = self.clock()
@@ -790,6 +796,27 @@ class Knowledge:
             if len(out) >= k:
                 break
         return out
+
+    def _with_aliases(self, query: str, scope: str) -> str:
+        """``query`` plus the other names, from reviewed links such as "ARR
+        also called annual recurring revenue", of what it mentions (Unity
+        Ontology's definitions). One hop; both ways."""
+
+        asked = f" {' '.join(re.findall(r'[a-z0-9]+', query.casefold()))} "
+        more, now = [], self.clock()
+        for row in self._db.execute(
+            "SELECT * FROM edges WHERE scope=? AND status='reviewed' ORDER BY eid", (scope,)
+        ).fetchall():
+            e = Edge(*row)
+            if e.predicate.casefold() not in _ALIAS or e.expired(now) or e.sensitivity == "sensitive":
+                continue
+            names = [" ".join(re.findall(r"[a-z0-9]+", n.casefold())) for n in (e.subject, e.object)]
+            if not all(names) or any(len(n.split()) > _ALIAS_WORDS for n in names):
+                continue
+            for name, other in (names, names[::-1]):
+                if f" {name} " in asked:
+                    more.append(other)
+        return " ".join([query, *more])
 
     def conflicts_among(self, facts: list[Fact]) -> list[tuple[Fact, Fact]]:
         """Pairs within ``facts`` that look like they disagree: strong word

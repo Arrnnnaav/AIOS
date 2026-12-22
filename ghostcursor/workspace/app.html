@@ -1896,6 +1896,7 @@ function renderPlan() {
     row.append(edit, go); sheet.append(row); openSheet();
   };
   root.append(go, doit, second); if (S.teamwork) root.append(hand);
+  if (S.runs && S.runs[0] && S.runs[0].ended.startsWith("interrupted")) root.append(el("div", "note", "Orbyn\u2019s last run was " + S.runs[0].ended + "."));
   root.append(el("div", "note", "Each edit makes a new revision. Guide me points at real controls; Do it for me clicks and types after you approve the plan."));
 }
 
@@ -2323,7 +2324,7 @@ function companyBrainCard() {
   }).catch(() => {});
   const relCap = el("div", "sheetrow"); relCap.style.marginTop = "8px";
   const subj = el("input"); subj.placeholder = "subject"; subj.style.flex = "1";
-  const pred = el("input"); pred.placeholder = "predicate"; pred.style.flex = "1"; pred.style.marginLeft = "6px";
+  const pred = el("input"); pred.placeholder = "predicate, e.g. also called"; pred.title = "\"also called\", \"stands for\" or \"means\" makes two names find the same facts, once you review the link: ARR, also called, annual recurring revenue"; pred.style.flex = "1"; pred.style.marginLeft = "6px";
   const obj = el("input"); obj.placeholder = "object"; obj.style.flex = "1"; obj.style.marginLeft = "6px";
   const sens = el("input"); sens.type = "checkbox"; sens.style.marginLeft = "8px";
   const sensL = el("label", "note", "private"); sensL.title = "Keep this relationship off the model path"; sensL.prepend(sens);

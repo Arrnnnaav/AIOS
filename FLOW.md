@@ -434,6 +434,11 @@ chunk boundaries are masked; the gateway still enforces organisation egress
 policy. Stop is passed to the gateway cancellation hook.
 The answer stays in the open sheet, which is cleared on close; only the generic
 “Asking file” state is written to activity history.
+An Act run ends with a goal check (`Phase.CHECKING`, D205): one Jev question
+over a settled, fresh, complete frame; its answer is only told. Before each
+Act step `App._note_acting` writes the step number to `<topic>.acting.json`,
+removed when the run ends; `_recover_run` turns a leftover one into an
+"interrupted" row in the run history at the next start.
 Text of a chosen file comes from `documents.text_of`. A picture, or a PDF
 page with a picture and no words of its own (also inside an otherwise typed
 PDF), is read on this computer by PP-OCRv6 small (`rapidocr`, D203), loaded at

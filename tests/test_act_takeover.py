@@ -6,6 +6,8 @@ moves never count; an unreadable pointer counts as a takeover (fail safe)."""
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from ghostcursor.harness import Identity, bind
@@ -480,6 +482,9 @@ def test_the_loop_ticks_faster_only_while_orbyn_has_the_mouse(monkeypatch):
     assert naps[Phase.CHOOSING] == teach_live.ACT_TICK_S
 
 
+_CLICKS = list
+
+
 def _real_session_run(monkeypatch, hand, *, step='Click "Insert"', gateway_class=None):
     """run_model_teach with the REAL ModelTeachSession (its own worker slot)
     and a real Takeover; only the screen, the clock and the click are faked.
@@ -494,7 +499,7 @@ def _real_session_run(monkeypatch, hand, *, step='Click "Insert"', gateway_class
 
     pos, now = [(100, 100)], [0.0]
     screen = {"frame": _frame([_c(1, state="selected=0")])}
-    live, clicks = {}, []
+    live, clicks = {}, _CLICKS()
 
     class Real(ModelTeachSession):
         def __init__(self, *a, **k):
@@ -549,6 +554,24 @@ def _real_session_run(monkeypatch, hand, *, step='Click "Insert"', gateway_class
         "g", [11], seconds=5, gateway=gateway, act=True, say=said.append, confirm=confirm
     )
     return code, said, clicks
+
+
+def test_each_step_is_noted_before_it_is_done(monkeypatch):
+    from ghostcursor.harness import teach_live
+
+    order, real = [], teach_live.run_model_teach
+    monkeypatch.setattr(
+        teach_live, "run_model_teach", lambda *a, **k: real(*a, **k, before_act=lambda n: order.append(("note", n)))
+    )
+
+    class Clicks(list):
+        def append(self, x):
+            order.append(("click", x))
+            super().append(x)
+
+    monkeypatch.setattr(sys.modules[__name__], "_CLICKS", Clicks)
+    _real_session_run(monkeypatch, lambda phase, pos: None)
+    assert order == [("note", 1), ("click", "Insert")]
 
 
 def test_real_session_reaching_for_approve_is_not_a_takeover(monkeypatch):

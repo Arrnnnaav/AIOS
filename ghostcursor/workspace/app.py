@@ -352,6 +352,8 @@ class App:
             ".routines.json"
         )
         self.routines = self._load_routines()
+        self._undo_plan = None
+        self._recover_run()
         self.companion_idle = settings.companion_idle()  # the island reads it live
         self.dismissed_suggestions: set[str] = set()  # this session only
         #: Ideas for you (proactive offers, local signals only), refreshed on
@@ -1095,6 +1097,7 @@ class App:
             if plan is None:
                 raise ValueError("No plan: the model is not available.")
             ws._propose(plan)
+            self._undo_plan = plan  # its goal is the undo, not the person's goal
             return {"steps": len(plan.steps)}
         if action == "playbook_report":  # the owner's view: where people get stuck
             from ghostcursor.workspace import team
@@ -2574,25 +2577,79 @@ class App:
 
         outcome: list = []
         used: list = []
+        checked: list = []
         apps = _app_names(hwnds)  # now, while the windows are the ones bound
-        code = run_model_teach(
-            self.ws.goal,
-            hwnds,
-            seconds=seconds,
-            plan=plan,
-            outcome=outcome,
-            say=self.say,
-            confirm=self.signalled,
-            stop=self.stop.is_set,
-            act=act,
-            deny=deny,
-            rated=self._take_rating,
-            used=used,
-            skill=self._team_skill() if step == 1 else "",
-        )
+        undoing = self._undo_plan is not None and self.ws.plan is self._undo_plan
+        try:
+            code = run_model_teach(
+                "undo the changes Orbyn just made" if undoing else self.ws.goal,
+                hwnds,
+                seconds=seconds,
+                plan=plan,
+                outcome=outcome,
+                say=self.say,
+                confirm=self.signalled,
+                stop=self.stop.is_set,
+                act=act,
+                deny=deny,
+                rated=self._take_rating,
+                used=used,
+                skill=self._team_skill() if step == 1 else "",
+                before_act=lambda n: self._note_acting(step, n, plan, apps),
+                checked=checked,
+            )
+        except BaseException:
+            self._recover_run()  # the step it broke on may have happened
+            raise
         self._offer_skill_repair(step, plan, used)
-        self._remember_run(step, plan, apps, outcome, code, act)
-        return self.ws.record_teach(step, outcome, code)
+        self._remember_run(step, plan, apps, outcome, code, act, checked="".join(checked))
+        self._acting_path().unlink(missing_ok=True)
+        return self.ws.record_teach(step, outcome, code, "".join(checked))
+
+    def _acting_path(self):
+        return self.ws.root / f"{self.ws.topic}.acting.json"
+
+    def _note_acting(self, start, number, plan, apps) -> None:
+        """Written before Act does a step and removed when the run ends: if
+        Orbyn dies in between, the next start knows which step may or may not
+        have happened (NOCA, CommitJIT). Numbers and app names only. A failed
+        write does not stop the work, as for the audit log."""
+
+        from ghostcursor.workspace import write_atomic
+
+        noted = (start, number)
+        if getattr(self, "_noted", None) == noted and self._acting_path().exists():
+            return  # the same step, waiting for a held key: once is enough
+        row = {"at": round(self.clock()), "from_step": start, "step": start + number - 1,
+               "total": len(plan.steps), "apps": sorted({a for a in apps if a})}  # fmt: skip
+        try:
+            self._acting_path().parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(self._acting_path(), json.dumps(row))
+            self._noted = noted
+        except OSError:
+            pass
+
+    def _recover_run(self) -> None:
+        """An Act run that never ended: into the history, never repeated."""
+
+        try:
+            row = json.loads(self._acting_path().read_text(encoding="utf-8"))
+            start, step, total = (int(row[k]) for k in ("from_step", "step", "total"))
+            self._save_run({
+                "at": round(float(row["at"])), "mode": "act", "from_step": start,
+                "done": max(0, step - start), "total": total,
+                "ended": f"interrupted at step {step}, which may or may not have happened: "
+                "check it before you run this again",
+                "apps": [str(a)[:80] for a in row["apps"]][:20],
+            })  # fmt: skip
+        except OSError:  # no such run, or it cannot be read or saved now: next start
+            return
+        except (ValueError, KeyError, TypeError):  # not a record of ours
+            pass
+        try:
+            self._acting_path().unlink(missing_ok=True)
+        except OSError:
+            pass
 
     #: Runs kept in the Work tab's history (newest first).
     MAX_RUNS = 20
@@ -2607,7 +2664,13 @@ class App:
             return []
         return [r for r in rows if isinstance(r, dict)][: self.MAX_RUNS] if isinstance(rows, list) else []
 
-    def _remember_run(self, start, plan, apps, outcome, code, act) -> None:
+    def _save_run(self, row: dict) -> None:
+        from ghostcursor.workspace import write_atomic
+
+        self._runs_path().parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(self._runs_path(), json.dumps([row, *self.runs()][: self.MAX_RUNS], indent=1))
+
+    def _remember_run(self, start, plan, apps, outcome, code, act, *, checked="") -> None:
         """One line per Guide me / Do it for me run: when, which apps, steps
         done of how many, how it ended. No control names or screen text."""
 
@@ -2621,12 +2684,14 @@ class App:
             "apps": sorted({a for a in apps if a}),
         }
         from ghostcursor.harness.teach import UNSEEN
-        from ghostcursor.workspace import write_atomic
 
-        if code == 0 and (unseen := sum(why == UNSEEN for _, why in outcome)):
+        if code == 0 and len(outcome) < len(plan.steps):
+            row["ended"] = "stopped"  # ESC, Stop or the time limit, not the end
+        elif code == 0 and (unseen := sum(why == UNSEEN for _, why in outcome)):
             row["ended"] = f"finished, but {unseen} step(s) showed no change"
-        self._runs_path().parent.mkdir(parents=True, exist_ok=True)
-        write_atomic(self._runs_path(), json.dumps([row, *self.runs()][: self.MAX_RUNS], indent=1))
+        if checked:
+            row["ended"] += f"; {checked}"
+        self._save_run(row)
         stopped_at = start - 1 + len(outcome)
         if code in (2, 3) and 0 <= stopped_at < len(plan.steps):  # D198: blocked or lost
             from ghostcursor.workspace import lessons

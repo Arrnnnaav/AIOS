@@ -569,10 +569,15 @@ def run_model_teach(
     rated=lambda: None,
     used: list | None = None,
     skill: str = "",
+    before_act=lambda step: None,
+    checked: list | None = None,
 ) -> int:
     """``sketch`` (prototype) draws each step as a hand-drawn circle with an
     arrow from the previous step's control (harness/sketch.py). ``speak``
     (D189) says each step aloud on this PC as its marks draw in.
+    ``before_act`` hears each step's number right before Act does it, so a
+    crash leaves a record of the step whose outcome nobody saw. ``checked``
+    receives what the goal check found, if anything.
     ``outcome`` receives (step, why) for each completed step. A UI passes
     ``say`` (status lines), ``confirm`` (step done) and ``stop`` (its Stop
     button); ESC and the deadline stop the session regardless (rule 4)."""
@@ -639,6 +644,7 @@ def run_model_teach(
             )
 
             def live(step, target, took_over=None):
+                before_act(session.step + 1)
                 try:
                     return _live_perform(
                         step,
@@ -829,6 +835,8 @@ def run_model_teach(
             win32gui.DestroyWindow(banner)
         if outcome is not None:
             outcome.extend(session.completed)
+        if checked is not None and getattr(session, "goal_check", ""):
+            checked.append(session.goal_check)
         if used is not None:  # (step, control name, type) per step done: local only
             used.extend(getattr(session, "used", []))
         if act:  # D183: an honest local record of what Act did (no screen text)
