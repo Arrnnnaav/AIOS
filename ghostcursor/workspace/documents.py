@@ -178,8 +178,9 @@ def _read_with_model(model, picture) -> str:
     found = look(picture)
     if turn := _turn(found):
         again = look(picture.rotate(turn, expand=True))
-        # A bad scan is unsure either way up: keep the surer reading.
-        if again.boxes is not None and (
+        # A bad scan is unsure either way up: keep the surer reading, and
+        # never one that lost most of the lines.
+        if again.boxes is not None and 2 * len(again.boxes) >= len(found.boxes) and (
             abs(turn) == 90 and not _turn(again) or sum(again.scores) / len(again.scores) > sum(found.scores) / len(found.scores)
         ):
             found = again
@@ -202,7 +203,8 @@ def read_pictures(
     """The text in each picture, read on this computer: by the reading model,
     or by Windows where that is not installed, fails or runs out of time.
     PROGRESS hears each page's number before it is read; CANCELLED is asked
-    then too, so a stop waits for one page at most."""
+    then and at the end, so a stop waits for one page (where Windows reads,
+    for all it was given: up to a minute)."""
 
     def next_page(n: int) -> None:
         if cancelled():
@@ -224,6 +226,8 @@ def read_pictures(
     if len(texts) < len(upright):
         next_page(len(texts) + 1)
         texts += _read_with_windows(upright[len(texts):])
+    if cancelled():
+        raise ValueError("Stopped reading.")
     return texts
 
 

@@ -2418,7 +2418,7 @@ function companyBrainCard() {
       warn.append(b); card.append(warn);
     }
   }).catch(() => {});
-  const showConflicts = (rows, words) => {
+  const showConflicts = (rows, words, into = card) => {
     for (const c of rows) {
       const warn = el("div", "note"); warn.style.textAlign = "left";
       warn.append(el("b", "", words));
@@ -2428,19 +2428,20 @@ function companyBrainCard() {
         b.onclick = () => act("know_retire", { fid: side.fid }, "Retired").then(renderBrain);
         warn.append(b);
       }
-      card.append(warn);
+      into.append(warn);
     }
   };
   api("know_conflicts").then((r) => showConflicts(r.conflicts || [], "Conflict — keep one, retire the other: ")).catch(() => {});
   const rwB = el("button", "secondary", "Find reworded conflicts"); rwB.style.marginTop = "8px"; rwB.disabled = !!S.busy;
   rwB.title = "Sends pairs of facts with different amounts to Jev (never private ones) and asks if both can be true, such as a refund window and a refund period";
+  const reworded = el("div");
   rwB.onclick = async () => {
-    rwB.disabled = true; const r = await act("know_reworded", {}); rwB.disabled = false;
+    rwB.disabled = true; reworded.replaceChildren(); const r = await act("know_reworded", {}); rwB.disabled = false;
     if (!r) return;
-    showConflicts(r.conflicts, "May conflict, in other words — keep one, retire the other: ");
+    showConflicts(r.conflicts, "May conflict, in other words — keep one, retire the other: ", reworded);
     if (!r.conflicts.length) toast(r.asked ? `No conflict found in ${r.asked} pair(s)` : "No facts to compare", true);
   };
-  card.append(rwB);
+  card.append(rwB, reworded);
   return card;
 }
 

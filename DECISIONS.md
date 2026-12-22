@@ -8811,7 +8811,8 @@ as they were.
   evidence). The model's own flip of single lines is off: it hid turned pages.
   A turned page takes up to two readings. Real scans are not measured.
 - **Progress and Stop.** The page says "Reading page 3 of 10 on this PC". Stop
-  waits for the page being read, then nothing of the file is kept.
+  waits for the page being read (all of them where Windows reads), then
+  nothing of the file is kept.
 - **Reworded conflicts.** The rule-based check (D204) needs the same words, so
   "refund window" and "refund period" passed. A button in the Company Brain
   sends up to 30 pairs with different amounts in one unit to Jev, which says

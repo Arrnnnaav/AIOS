@@ -3377,3 +3377,20 @@ too big for one request; loop tests for ESC and the time limit. Open:
 
 - The acting banner still says a key or the mouse stops Orbyn while only the
   goal check runs (nothing acts then; ESC, Stop and the limit end it).
+
+## Review of 15d8bf8 (D206, 2026-12-22) — no BLOCKING
+
+Fixed in the follow-up: a plan loaded during a run could get that run's step
+number; the offer showed after an ESC before any step, and stayed after Guide
+me; a fact made private between two requests could still go out; a failed
+later request lost the conflicts found; repeated rows; Stop on the last page
+was ignored; a turned reading with few lines could replace a full one. Open:
+
+- Carrying on from a paste step pastes whatever is on the clipboard now. The
+  approval says "pastes what is on your clipboard"; warn when no copy step
+  comes before it.
+- Where Windows reads scans, all pages are one call: one page number is shown.
+- A second file waiting for the reader shows no strip and no Stop.
+- `maybe_reworded` compares all pairs and does not hear Stop (thousands of facts).
+- A poor upside-down scan may yield fewer than 3 lines and never be turned:
+  check on real scans.

@@ -717,3 +717,7 @@ def test_reading_says_which_page_and_stops_between_pages(monkeypatch):
     monkeypatch.setattr(documents, "_read_with_windows", lambda p: pytest.fail("read after Stop"))
     with pytest.raises(ValueError, match="Stopped"):
         documents.read_pictures(pages, cancelled=lambda: True)
+    read.clear()
+    monkeypatch.setattr(documents, "_model", lambda: "model")
+    with pytest.raises(ValueError, match="Stopped"):  # on the last page too
+        documents.read_pictures(pages, cancelled=lambda: len(read) == 3)

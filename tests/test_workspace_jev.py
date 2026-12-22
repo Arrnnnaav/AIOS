@@ -152,3 +152,37 @@ def test_facts_that_differ_in_other_words_are_told_only_when_jev_is_sure(tmp_pat
     for text in ("Parcels are delivered in 3 weeks", "Delivery of a parcel takes 7 weeks"):
         kn.review(kn.add_candidate(text, source="s", scope=ws.kb_scope).fid)
     assert ("Parcels" in str(kn.maybe_reworded(ws.kb_scope))) is True  # word forms differ
+
+
+def test_a_fact_made_private_between_requests_stays_and_found_ones_are_kept(tmp_path):
+    from ghostcursor.workspace.knowledge import Knowledge
+
+    kn = Knowledge(tmp_path / "k.sqlite")
+    facts = {}
+
+    class Gateway(JevGateway):
+        def judge(self, envelope, questions, **kw):
+            if self.judged:
+                if self.fail:
+                    raise ProviderError(FailureKind.UNAVAILABLE)
+                assert "16 days" not in str([p[s].text for p in envelope.tainted["pairs"].values() for s in "ab"])
+            else:
+                for fid in facts["16 days"]:
+                    kn.classify(fid, "sensitive")
+            return super().judge(envelope, questions, **kw)
+
+    gateway = Gateway({f"p{n}": ("conflict", {"conflict": 0.9}) for n in range(1, 11)})
+    ws = Workspace("deck", gateway, Brain(tmp_path / "b.sqlite"), root=tmp_path / "r", knowledge=kn)
+    words = "window period limit deadline allowance term".split()
+    for n, word in enumerate(words):
+        fid = kn.add_candidate(f"The refund {word} is {11 + n} days", source="s", scope=ws.kb_scope).fid
+        kn.review(fid)
+        facts.setdefault(f"{11 + n} days", []).append(fid)
+    gateway.fail = False
+    found, asked = ws.reworded_conflicts()
+    assert len(gateway.judged) == 2 and 10 <= asked < 15 and len(found) == asked
+    for fid in facts["16 days"]:
+        kn.classify(fid, "normal")
+    gateway.judged, gateway.fail = [], True
+    found, asked = ws.reworded_conflicts()
+    assert len(found) == asked == 10

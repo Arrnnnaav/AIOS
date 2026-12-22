@@ -599,10 +599,19 @@ class Workspace:
         in other words, and how many pairs it was asked about. Told only: the
         person keeps one and retires the other."""
 
+        def ids(pair):
+            return pair[0].fid, pair[1].fid
+
         pairs = self.knowledge.maybe_reworded(self.kb_scope)
-        found = []
+        found, asked = [], 0
         for start in range(0, len(pairs), 10):
-            batch = {f"p{n}": pair for n, pair in enumerate(pairs[start : start + 10], start=1)}
+            batch = pairs[start : start + 10]
+            if start:  # a fact may be made private or retired between requests
+                now = {ids(p) for p in self.knowledge.maybe_reworded(self.kb_scope)}
+                batch = [p for p in batch if ids(p) in now]
+            if not batch:
+                continue
+            batch = {f"p{n}": pair for n, pair in enumerate(batch, start=1)}
             envelope = Envelope(
                 task="compare",
                 trusted={"ask": "Each pair in `pairs` holds two facts from one company's notes."},
@@ -627,13 +636,16 @@ class Workspace:
             try:
                 answers = self.gateway.judge(envelope, questions, cancelled=cancelled)
             except ProviderError as exc:
-                raise ValueError(f"Not compared: {why_unavailable(exc)}") from None
+                if found:
+                    break  # those facts were sent; say what came back
+                raise ValueError(f"Not compared, this needs Jev: {why_unavailable(exc)}") from None
+            asked += len(batch)
             found += [
                 batch[key]
                 for key, said in answers.items()
                 if said.choice == "conflict" and said.probabilities.get("conflict", 0.0) >= 0.8
             ]
-        return found, len(pairs)
+        return found, asked
 
     # --- the loop -------------------------------------------------------------
 

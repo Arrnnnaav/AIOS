@@ -222,3 +222,35 @@ def test_a_run_that_ended_early_offers_the_next_step_for_that_plan_only(tmp_path
         assert app.state()["resume"] == 0  # reached the end
     finally:
         app.close()
+
+
+def test_the_offer_follows_the_plan_that_ran_and_only_real_attempts(tmp_path, monkeypatch):
+    from ghostcursor.harness import teach_live
+
+    app = _app(tmp_path)
+    plan, other = (TeachPlan((PlanStep(t, E.CHOSEN_STATE_CHANGES),) * 3) for t in "ab")
+    does = lambda **k: None  # noqa: E731
+
+    def run(*a, **k):
+        does(**k)
+        return 0
+
+    try:
+        monkeypatch.setattr(teach_live, "run_model_teach", run)
+        app.ws._propose(plan)
+        app._teach(1, plan, [], 5, act=True)
+        assert app.state()["resume"] == 0  # ESC at the approval: nothing was tried
+        does = lambda before_act, **k: before_act(1)  # noqa: E731
+        app._teach(1, plan, [], 5, act=True)
+        assert app.state()["resume"] == 1  # tried, and nobody saw it finish
+        does = lambda **k: None  # noqa: E731
+        app._teach(1, plan, [], 5, act=False)
+        assert app.state()["resume"] == 1
+        does = lambda outcome, **k: outcome.append((1, "you confirmed"))  # noqa: E731
+        app._teach(1, plan, [], 5, act=False)
+        assert app.state()["resume"] == 0  # moved on by hand
+        does = lambda outcome, **k: (outcome.append((1, "x")), app.ws._propose(other))  # noqa: E731
+        app._teach(1, plan, [], 5, act=True)
+        assert app.ws.plan is other and app.state()["resume"] == 0
+    finally:
+        app.close()

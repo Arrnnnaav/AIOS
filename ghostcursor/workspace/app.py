@@ -108,6 +108,7 @@ ACTIVITY_LABELS = frozenset(
         "Extracting facts",
         "Checking a document",
         "Rewriting",
+        "Comparing facts",
         "Testing a model",
         "Comparing documents",
         "Deciding",
@@ -2075,7 +2076,7 @@ class App:
                 self.readings.pop(rid, None)
             return {"material": text, "signs": documents.signs(name, data)}
         if action == "reading":  # how far a scan is, and the page's Stop for it
-            pages, stop = self.readings.get(str(body.get("reading")), ((0, 0), None))
+            pages, stop = self.readings.get(str(body.get("reading"))[:40], ((0, 0), None))
             if stop is not None and body.get("stop") is True:
                 stop.set()
             return {"page": pages[0], "pages": pages[1]}
@@ -2626,6 +2627,12 @@ class App:
         checked: list = []
         apps = _app_names(hwnds)  # now, while the windows are the ones bound
         undoing = self._undo_plan is not None and self.ws.plan is self._undo_plan
+        whole, tried = self.ws.plan, []  # another plan may be loaded meanwhile
+
+        def before_act(number: int) -> None:
+            tried.append(number)
+            self._note_acting(step, number, plan, apps)
+
         try:
             code = run_model_teach(
                 "undo the changes Orbyn just made" if undoing else self.ws.goal,
@@ -2641,27 +2648,28 @@ class App:
                 rated=self._take_rating,
                 used=used,
                 skill=self._team_skill() if step == 1 else "",
-                before_act=lambda n: self._note_acting(step, n, plan, apps),
+                before_act=before_act,
                 checked=checked,
             )
         except BaseException:
-            if act:
-                self._can_resume(step, outcome)
+            self._can_resume(whole, step, outcome, act, tried)
             self._recover_run()  # the step it broke on may have happened
             raise
-        if act:
-            self._can_resume(step, outcome)
+        self._can_resume(whole, step, outcome, act, tried)
         self._clear_acting()  # first: a run that ended is never "interrupted"
         self._offer_skill_repair(step, plan, used)
         self._remember_run(step, plan, apps, outcome, code, act, checked="".join(checked))
         return self.ws.record_teach(step, outcome, code, "".join(checked))
 
-    def _can_resume(self, start: int, outcome) -> None:
+    def _can_resume(self, plan, start: int, outcome, act: bool, tried) -> None:
         """Where a run that ended early could go on. Only offered: the person
         picks the step, and approves the steps from there as for any run."""
 
-        plan, after = self.ws.plan, start + len(outcome)
-        self._resume = (plan, after) if plan is not None and after <= len(plan.steps) else None
+        if not outcome and not tried:
+            return  # nothing was done, so an earlier offer still holds
+        after = start + len(outcome)
+        # Steps done by hand under Guide me make an earlier offer out of date.
+        self._resume = (plan, after) if act and plan is not None and after <= len(plan.steps) else None
 
     def _acting_path(self):
         return self.ws.root / f"{self.ws.topic}.acting.json"
