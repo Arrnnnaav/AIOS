@@ -78,8 +78,8 @@ class RawControl:
     enabled: bool
     offscreen: bool
     is_password: bool = False
-    #: Selection/toggle/expand state, e.g. ``"selected=1"``: 0/1 flags,
-    #: never text. Used to verify CHOSEN_STATE_CHANGES (spec section 5); Jev
+    #: Selection/toggle/expand state, e.g. ``"selected=1"``: small whole
+    #: numbers, never text. Used to verify CHOSEN_STATE_CHANGES (spec section 5); Jev
     #: sees it for step verification (D179) and Act's goal check (D205).
     state: str = ""
     focused: bool = False

@@ -528,7 +528,8 @@ def _real_session_run(monkeypatch, hand, *, step='Click "Insert"', gateway_class
     plan = TeachPlan((PlanStep(step, ExpectedChange.CHOSEN_STATE_CHANGES),))
     monkeypatch.setattr(teach_live, "ModelTeachSession", Real)
     monkeypatch.setattr(teach_live, "bind", lambda hwnds: (W1,))
-    monkeypatch.setattr(teach_live.Observer, "start", lambda self: None)
+    _real_session_run.live = live
+    monkeypatch.setattr(teach_live.Observer, "start", lambda self: live.update(observer=self))
     monkeypatch.setattr(teach_live.Observer, "latest", lambda self: dataclasses.replace(screen["frame"], at=now[0]))
     monkeypatch.setattr(teach_live, "_escape_pressed", lambda: False)
     monkeypatch.setattr(teach_live, "_acting_banner", lambda: 0)
@@ -554,6 +555,65 @@ def _real_session_run(monkeypatch, hand, *, step='Click "Insert"', gateway_class
         "g", [11], seconds=5, gateway=gateway, act=True, say=said.append, confirm=confirm
     )
     return code, said, clicks
+
+
+def _while_checking(monkeypatch, do):
+    """A real run whose goal check never answers; DO runs once it is asked."""
+    import threading
+
+    from tests.test_harness_teach import FakeGateway
+
+    asked, release = threading.Event(), threading.Event()
+
+    class SilentJev(FakeGateway):
+        def judge(self, *a, **k):
+            asked.set()
+            release.wait(5)
+            raise RuntimeError("no answer")
+
+    phases = []
+
+    def hand(phase, pos):
+        phases.append(phase)
+        if phase is Phase.CHECKING and asked.is_set():
+            do(pos)
+
+    try:
+        code, said, clicks = _real_session_run(monkeypatch, hand, gateway_class=SilentJev)
+    finally:
+        release.set()
+    assert asked.is_set() and clicks == ["Insert"]
+    return code, said, phases[phases.index(Phase.CHECKING):]
+
+
+def test_esc_ends_a_run_at_once_while_the_goal_check_is_unanswered(monkeypatch):
+    from ghostcursor.harness import teach_live
+
+    pressed = []
+
+    def esc(pos):
+        pressed.append(1)
+        monkeypatch.setattr(teach_live, "_escape_pressed", lambda: True)
+
+    _, said, _ = _while_checking(monkeypatch, esc)
+    assert said[-1] == "Stopped - exiting." and len(pressed) == 1  # the very next tick
+
+
+def test_the_time_limit_and_the_persons_mouse_while_the_goal_is_checked(monkeypatch):
+    def move(pos):
+        pos[0] = (pos[0][0] + 200, 300)  # nothing acts any more: their mouse is theirs
+
+    _, said, _ = _while_checking(monkeypatch, move)
+    assert not any("moved the mouse" in s for s in said)
+    assert said[-1] == "Time limit reached - exiting."
+
+
+def test_an_app_that_closes_after_the_last_step_is_still_a_finished_run(monkeypatch):
+    def close(pos):
+        _real_session_run.live["observer"].lost = "W1"
+
+    code, said, _ = _while_checking(monkeypatch, close)
+    assert code == 0 and said[-1] == "[done] all steps done"
 
 
 def test_each_step_is_noted_before_it_is_done(monkeypatch):

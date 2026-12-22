@@ -718,6 +718,10 @@ def run_model_teach(
             if time.monotonic() >= deadline:
                 say("Time limit reached - exiting.")
                 break
+            if observer.lost and session.phase is Phase.CHECKING:
+                session.finish()  # every step is done; the app just closed
+                say(f"[done] {session.message}")
+                break
             if observer.lost:
                 say(f"Window {observer.lost} is gone or changed - stopping.")
                 code = 3

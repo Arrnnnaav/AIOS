@@ -3366,3 +3366,14 @@ root-relative path (\\x.cmd) is refused; a .cmd/.bat server refuses
 - A PATH entry equal to the current folder still finds a planted program
   (the person's own PATH, as any shell); optionally drop it.
 - HIGH_RISK: "Turn camera on" (split verb) and a bare "Present" do not ask.
+
+## Review of 294421e (D205, 2026-12-22) — no BLOCKING
+
+Fixed in the follow-up: a damaged crash record could stop Orbyn starting; a
+failed history save could make an ended run "interrupted"; Undo skipped a run
+that broke in its first step; an edited undo plan lost its goal; a window
+closed during the goal check made a finished run "a window changed"; a screen
+too big for one request; loop tests for ESC and the time limit. Open:
+
+- The acting banner still says a key or the mouse stops Orbyn while only the
+  goal check runs (nothing acts then; ESC, Stop and the limit end it).

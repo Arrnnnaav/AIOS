@@ -8777,7 +8777,9 @@ as they were.
   is visibly reached. Below 0.8 it says it could not tell; with no answer it
   says nothing. The answer is told and kept in the run history; it never
   starts, repeats or undoes a step. Jev sees what it sees for a choice plus
-  the plan's steps and each control's 0/1 state flags.
+  the plan's steps and each control's state numbers (selected, toggled,
+  expanded; never text), scrubbed and under the same policy. A plan that names
+  every control in quotes sent nothing before; it now sends this one request.
 - **Crash record.** The step's number is written before Act does it and
   removed when the run ends. If Orbyn dies in between, the next start says
   that step "may or may not have happened" and repeats nothing. Same rule as

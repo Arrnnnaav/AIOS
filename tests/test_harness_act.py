@@ -374,6 +374,17 @@ def test_after_the_last_step_the_result_is_checked_and_only_told(choice, sure, s
     assert "goal" in envelope.trusted and "steps" in envelope.tainted  # screen text stays data
 
 
+def test_a_screen_too_big_to_ask_about_still_ends_the_run(monkeypatch):
+    from ghostcursor.providers.schemas import Choice
+
+    def too_big(self, frame):
+        raise ValueError("too many items")
+
+    monkeypatch.setattr(ModelTeachSession, "_ask_goal", too_big)
+    session, out, _, _ = _checked(Choice("yes", {"yes": 1.0}))
+    assert out.phase is Phase.DONE and out.message == "all steps done"
+
+
 def test_no_answer_claims_nothing_about_the_goal():
     session, out, _, _ = _checked(RuntimeError("Jev is down"))
     assert out.phase is Phase.DONE and out.message == "all steps done" and session.goal_check == ""

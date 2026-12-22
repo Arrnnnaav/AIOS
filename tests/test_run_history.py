@@ -89,12 +89,61 @@ def test_a_crash_mid_step_is_told_at_the_next_start_and_nothing_repeats(tmp_path
         assert not path.exists() and not again.busy
     finally:
         again.close()
-    path.write_text("{cut", encoding="utf-8")  # an unreadable note never stops a start
-    third = _app(tmp_path)
+    # An unreadable or damaged note never stops a start.
+    for bad in ("{cut", "", "[]", text.replace('"at": ', '"at": Infinity, "x": ')):
+        path.write_text(bad, encoding="utf-8")
+        third = _app(tmp_path)
+        try:
+            assert len(third.runs()) == count + 1 and not path.exists()
+        finally:
+            third.close()
+
+
+def test_an_ended_run_is_never_called_interrupted_when_saving_fails(tmp_path, monkeypatch):
+    app = _app(tmp_path)
+
+    def run(*a, before_act, **k):
+        before_act(1)
+        return 0
+
+    def full(row):
+        raise OSError("disk full")
+
     try:
-        assert len(third.runs()) == count + 1 and not path.exists()
+        monkeypatch.setattr(app, "_save_run", full)
+        with pytest.raises(OSError):
+            _teaching(app, monkeypatch, run)
+        assert not app._acting_path().exists()
     finally:
-        third.close()
+        app.close()
+
+
+def test_undoing_a_run_that_broke_in_its_first_step_tells_jev_it_is_an_undo(tmp_path, monkeypatch):
+    app, goals = _app(tmp_path), []
+
+    def breaks(*a, before_act, **k):
+        before_act(1)
+        raise RuntimeError("the window went")
+
+    def run(goal, *a, **k):
+        goals.append(goal)
+        return 0
+
+    try:
+        app._remember_run(1, PLAN, ["old.exe"], [(1, "done")], 0, act=True)
+        with pytest.raises(RuntimeError):
+            _teaching(app, monkeypatch, breaks)
+        app.handle("undo_plan", {})
+        asked = app.ws.gateway.envelopes[-1].trusted["goal"]
+        assert "mail.exe" in asked and "it may have done one more" in asked  # not old.exe
+        _teaching(app, monkeypatch, run)
+        app.handle("plan_edit", {"verb": "add", "args": ["Check it"]})
+        _teaching(app, monkeypatch, run)
+        app.ws._propose(PLAN if app.ws.plan is not PLAN else TeachPlan((PlanStep("y", E.CHOSEN_STATE_CHANGES),)))
+        _teaching(app, monkeypatch, run)
+        assert goals == ["undo the changes Orbyn just made"] * 2 + [app.ws.goal]
+    finally:
+        app.close()
 
 
 def test_a_run_that_breaks_is_remembered_too(tmp_path, monkeypatch):

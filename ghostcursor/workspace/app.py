@@ -1084,13 +1084,22 @@ class App:
                 return {"updated": len(repair["changes"])}
             return {"updated": 0}
         if action == "undo_plan":  # reverse the last Do-it-for-me run, as a plan to approve
-            last = next((r for r in self.runs() if r.get("mode") == "act" and r.get("done")), None)
+            last = next(
+                (
+                    r for r in self.runs()
+                    if r.get("mode") == "act"
+                    and (r.get("done") or str(r.get("ended", "")).startswith("interrupted"))
+                ),
+                None,
+            )
             if last is None:
                 raise ValueError("no Do it for me run to undo")
             apps = ", ".join(last.get("apps") or []) or "the app"
             need = (
                 f"Undo the changes Orbyn just made in {apps} (it did {last['done']} "
-                "step(s); some may have changed nothing), using the app's own Undo "
+                "step(s); some may have changed nothing"
+                + ("; it may have done one more" if str(last.get("ended", "")).startswith("interrupted") else "")
+                + "), using the app's own Undo "
                 "(its button, or the Edit menu's Undo), and nothing else"
             )
             plan = self.run("Planning", lambda: ws._plan_for(need))
@@ -2236,7 +2245,10 @@ class App:
                 str(body.get("verb", "")),
                 [str(a) for a in body.get("args", [])],
             )
+            undoing = self._undo_plan is not None and ws.plan is self._undo_plan
             self.run("Editing plan", lambda: ws.edit_plan(verb, " ".join(args).split()))
+            if undoing:  # still the undo, with one step changed
+                self._undo_plan = ws.plan
             return {}
         if action == "windows":
             from ghostcursor.harness.binding import bindable_windows
@@ -2601,9 +2613,9 @@ class App:
         except BaseException:
             self._recover_run()  # the step it broke on may have happened
             raise
+        self._clear_acting()  # first: a run that ended is never "interrupted"
         self._offer_skill_repair(step, plan, used)
         self._remember_run(step, plan, apps, outcome, code, act, checked="".join(checked))
-        self._acting_path().unlink(missing_ok=True)
         return self.ws.record_teach(step, outcome, code, "".join(checked))
 
     def _acting_path(self):
@@ -2644,12 +2656,18 @@ class App:
             })  # fmt: skip
         except OSError:  # no such run, or it cannot be read or saved now: next start
             return
-        except (ValueError, KeyError, TypeError):  # not a record of ours
+        except (ValueError, KeyError, TypeError, OverflowError):  # not a record of ours
             pass
+        self._clear_acting()
+
+    def _clear_acting(self) -> None:
         try:
             self._acting_path().unlink(missing_ok=True)
-        except OSError:
-            pass
+        except OSError:  # held by another program: emptied, it says nothing
+            try:
+                self._acting_path().write_text("", encoding="utf-8")
+            except OSError:
+                pass
 
     #: Runs kept in the Work tab's history (newest first).
     MAX_RUNS = 20

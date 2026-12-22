@@ -504,7 +504,9 @@ class ModelTeachSession:
             lambda cancelled: self.gateway.judge(envelope, {"reached": question}, cancelled=cancelled)["reached"]
         )
 
-    def _finish(self, verdict=None) -> None:
+    def finish(self, verdict=None) -> None:
+        """Every step is done. VERDICT: the goal check's answer, if any."""
+
         self.phase, self.message = Phase.DONE, "all steps done"
         if unseen := [str(n) for n, why in self.completed if why == UNSEEN]:
             self.message += f", but no change was seen after step {', '.join(unseen)}: check it"
@@ -653,7 +655,7 @@ class ModelTeachSession:
                 self._ended_at = self.clock()
                 self.phase, self.message = Phase.CHECKING, "all steps done; checking the result"
             else:
-                self._finish()
+                self.finish()
         else:
             self.phase, self.message = Phase.CHOOSING, "next step"
 
@@ -728,12 +730,16 @@ class ModelTeachSession:
                 ):
                     return Display(self.phase, self.message)
                 if since >= CHECK_WAIT_S or not frame.candidates:
-                    self._finish()  # nothing to judge by: say nothing about it
+                    self.finish()  # nothing to judge by: say nothing about it
                     return Display(self.phase, self.message)
-                self._ask_goal(frame)
+                try:
+                    self._ask_goal(frame)
+                except ValueError:  # more on screen than one request may hold
+                    self.finish()
+                    return Display(self.phase, self.message)
             result = self.slot.poll(self._request)
             if result is not None:
-                self._finish(result.value if result.error is None else None)
+                self.finish(result.value if result.error is None else None)
             return Display(self.phase, self.message)
 
         if self.phase is Phase.PLANNING:
