@@ -237,5 +237,6 @@ with the script named at the bottom; edit the curated table by hand.
 - D201 — Chat, Activity, Cases: every tool in one Tools menu (owner decision)
 - D202 — Act on the web in the background, in Orbyn's own hidden browser (owner decision)
 - D203 — A local reading model for scans and photos (owner request)
+- D204 — Taken from NVIDIA NOCA and Databricks Unity Ontology: two fixes
 
 _Generated from `DECISIONS.md` headings by `py -3.12 tools/render_decisions_index.py`._

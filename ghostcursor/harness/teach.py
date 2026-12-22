@@ -305,6 +305,10 @@ def change_observed(
     return False
 
 
+#: Why an acted step counts as done when nothing showed that it worked (also
+#: when Jev was unsure or did not answer): the end of the run names it.
+UNSEEN = "acted (no change seen)"
+
 #: Actions whose effect is text in the chosen field: seen by its length.
 _TYPED = frozenset({"type", "paste", "paste_text"})
 
@@ -603,6 +607,8 @@ class ModelTeachSession:
         self._looking = False  # each step starts text-only again
         if self.step >= len(self.plan.steps):
             self.phase, self.message = Phase.DONE, "all steps done"
+            if unseen := [str(n) for n, why in self.completed if why == UNSEEN]:
+                self.message += f", but no change was seen after step {', '.join(unseen)}: check it"
         else:
             self.phase, self.message = Phase.CHOOSING, "next step"
 
@@ -865,7 +871,7 @@ class ModelTeachSession:
                 and getattr(step, "action", "click") in _TYPED
                 and typed_into(self._chosen, frame)
             )
-            settle_why = "acted (no change seen)"
+            settle_why = "nothing to do" if getattr(step, "action", "click") == "none" else UNSEEN
             if settled and not observed and not typed and not confirm and self.act is not None:
                 # Step-verification (D179): no deterministic change was seen, so
                 # ask Jev whether the step actually happened. A confident "no"
@@ -894,7 +900,6 @@ class ModelTeachSession:
                             return Display(self.phase, self.message)
                         self._reask("the step did not take effect")
                         return Display(self.phase, self.message)
-                    settle_why = "acted (Jev: likely done)"
             if confirm or observed or typed or settled:
                 why = (
                     "you confirmed"

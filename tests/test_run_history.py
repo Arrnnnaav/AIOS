@@ -18,7 +18,7 @@ def _app(tmp_path):
 
 
 def test_a_run_is_remembered_without_names_newest_first(tmp_path, monkeypatch):
-    from ghostcursor.harness import binding
+    from ghostcursor.harness.teach import UNSEEN
 
     app = _app(tmp_path)
     try:
@@ -29,6 +29,9 @@ def test_a_run_is_remembered_without_names_newest_first(tmp_path, monkeypatch):
         assert [r["mode"] for r in runs] == ["guide", "act"]
         assert runs[1] | {"at": 0} == {"at": 0, "mode": "act", "from_step": 1, "done": 2, "total": 3, "ended": "blocked", "apps": ["EXCEL.EXE"]}
         assert "Pay" not in str(runs)  # no control names
+        seen = [(1, "observed title_changes"), (2, UNSEEN), (3, "you confirmed")]
+        app._remember_run(1, plan, ["EXCEL.EXE"], seen, 0, act=True)
+        assert app.runs()[0]["ended"] == "finished, but 1 step(s) showed no change"
     finally:
         app.close()
 

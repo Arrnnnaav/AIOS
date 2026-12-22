@@ -2620,8 +2620,11 @@ class App:
             "ended": {0: "finished", 2: "blocked", 3: "a window changed"}.get(code, "stopped"),
             "apps": sorted({a for a in apps if a}),
         }
+        from ghostcursor.harness.teach import UNSEEN
         from ghostcursor.workspace import write_atomic
 
+        if code == 0 and (unseen := sum(why == UNSEEN for _, why in outcome)):
+            row["ended"] = f"finished, but {unseen} step(s) showed no change"
         self._runs_path().parent.mkdir(parents=True, exist_ok=True)
         write_atomic(self._runs_path(), json.dumps([row, *self.runs()][: self.MAX_RUNS], indent=1))
         stopped_at = start - 1 + len(outcome)

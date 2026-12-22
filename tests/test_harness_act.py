@@ -99,6 +99,8 @@ def test_each_step_acts_once_then_completes_on_change_or_settle():
     result = session.tick(_frame([_c(2, "Title", "Edit")], frame_id=4))
     assert result.phase is Phase.DONE
     assert session.completed[1] == (2, "acted (no change seen)")
+    # The end says which step to check; step 1 was seen, so it is not named.
+    assert result.message == "all steps done, but no change was seen after step 2: check it"
 
 
 def test_a_risky_control_waits_for_the_user_before_acting():
@@ -319,7 +321,15 @@ def test_step_verification_lets_the_step_stand_when_jev_is_unsure(monkeypatch):
     session.tick(frame(), confirm=True)
     clock.now = ACT_SETTLE_S
     session.tick(frame(fid=2))
-    assert session.completed == [(1, "acted (Jev: likely done)")]  # fail-open
+    assert session.completed == [(1, "acted (no change seen)")]  # fail-open, and said
+
+
+def test_a_run_whose_every_step_was_seen_just_says_done():
+    session, _, _ = _session([PlanStep("Click Insert", E.CHOSEN_STATE_CHANGES)], [_choice("c1")])
+    session.tick(_frame([_c(1, state="selected=0")]))
+    session.tick(_frame([_c(1, state="selected=0")]), confirm=True)
+    result = session.tick(_frame([_c(1, state="selected=1")], frame_id=2))
+    assert result.phase is Phase.DONE and result.message == "all steps done"
 
 
 @pytest.mark.usefixtures("fake_bound")

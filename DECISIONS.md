@@ -8743,3 +8743,23 @@ other files, used when needed.
   not tried: this PC has a 4 GB graphics card and little free memory.
 - **Not changed.** What is read is still marked "check names and numbers
   against the paper". Screen perception does not use this model.
+
+## D204 — Taken from NVIDIA NOCA and Databricks Unity Ontology: two fixes
+
+Date: 2026-12-22. Tier 2 (what is reported and ranked; no guard changed). The
+owner asked for only the most fitting ideas from both.
+
+- **The right fact wins (Unity Ontology ranks governed definitions first).**
+  In recall an approved fact counts double against a reviewed one. Two facts
+  giving different amounts in the same unit for the same thing ("30 days",
+  "14 days") are now a conflict; before, only a "not" was noticed. It is a
+  word rule: a paraphrase ("refund period") is missed. An outside agent is
+  told each fact's status and whether another fact disputes it.
+- **An honest finish (NOCA accepts "done" only with evidence).** A Do it for
+  me run that ends with steps where no change was seen names them, in the
+  status line and in the run history. "Jev: likely done" is gone: it was also
+  written when Jev was unsure or did not answer.
+- **Left out.** NOCA's sandbox (Orbyn works in the person's own apps) and
+  per-action approval (D199); OWL/RDF and team domains (one person first).
+  A goal check, a crash record written before each step (tier 1), definitions
+  with synonyms and fact-usage counts wait until real use asks for them.
