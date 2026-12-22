@@ -23,6 +23,25 @@ if _ROOT not in sys.path:
 
 from ghostcursor.workspace.app import main
 
+
+def leave(code: int) -> None:
+    """End the process now. ``main`` has already stopped and closed its own
+    work, but Python would still wait for library threads: quitting while
+    voice downloaded its speech model kept a windowless Orbyn running until
+    the download ended (22 Dec). The download resumes at the next start."""
+
+    import atexit
+    import os
+
+    atexit._run_exitfuncs()  # the audit log's last lines, as a normal exit
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()  # None in the windowed build
+        except (AttributeError, OSError, ValueError):
+            pass
+    os._exit(code)
+
+
 if __name__ == "__main__":
     # Windowed build has no console, so an unhandled crash is invisible. Log it
     # (redacted, local) and show a message box instead of vanishing.
@@ -37,4 +56,4 @@ if __name__ == "__main__":
         report(_exc)
         crashreport.send(_exc)  # only if the person and the organisation allow it (D191)
         _code = 1
-    raise SystemExit(_code)
+    leave(_code)
