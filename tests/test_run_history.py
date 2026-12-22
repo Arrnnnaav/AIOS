@@ -192,3 +192,33 @@ def test_undo_drafts_a_plan_and_needs_an_act_run(tmp_path, monkeypatch):
         assert app.ws.plan is PLAN  # proposed, to be approved; nothing was done
     finally:
         app.close()
+
+
+def test_a_run_that_ended_early_offers_the_next_step_for_that_plan_only(tmp_path, monkeypatch):
+    from ghostcursor.harness import teach_live
+
+    app = _app(tmp_path)
+    plan = TeachPlan((PlanStep("x", E.CHOSEN_STATE_CHANGES),) * 3)
+    done, calls = [(1, "observed title_changes")], []
+
+    def run(*a, outcome, **k):
+        calls.append(1)
+        outcome.extend(done)
+        return 0
+
+    try:
+        monkeypatch.setattr(teach_live, "run_model_teach", run)
+        app.ws._propose(plan)
+        assert app.state()["resume"] == 0
+        app._teach(1, plan, [], 5, act=False)
+        assert app.state()["resume"] == 0  # guiding is not a run to carry on
+        app._teach(1, plan, [], 5, act=True)
+        assert app.state()["resume"] == 2 and len(calls) == 2  # offered, never started
+        app.ws._propose(TeachPlan(plan.steps[1:]))
+        assert app.state()["resume"] == 0  # an edited plan has other step numbers
+        app.ws._propose(plan)
+        done = [(n, "you confirmed") for n in (2, 3)]
+        app._teach(2, plan, [], 5, act=True)
+        assert app.state()["resume"] == 0  # reached the end
+    finally:
+        app.close()

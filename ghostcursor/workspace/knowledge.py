@@ -831,6 +831,31 @@ class Knowledge:
                     out.append((a, b))
         return out
 
+    def maybe_reworded(self, scope: str, *, limit: int = 30) -> list[tuple[Fact, Fact]]:
+        """Pairs that give different amounts in one unit and share a word, but
+        not enough for ``conflicts`` to be sure they are about one thing
+        ("refund window", "refund period"). For a model to judge, so never a
+        sensitive or expired fact. Most alike first."""
+
+        now, out = self.clock(), []
+        facts = [
+            f for f in self.list(scope=scope)
+            if f.status in USABLE and f.sensitivity != "sensitive" and not f.stale(now)
+        ]  # fmt: skip
+        for i, a in enumerate(facts):
+            mine, about = _amounts(a.text)
+            for b in facts[i + 1 :] if mine else ():
+                theirs, topic = _amounts(b.text)
+                if (
+                    any(mine[u].isdisjoint(theirs[u]) for u in mine.keys() & theirs.keys())
+                    # Word beginnings: "parcels are delivered", "delivery of a parcel".
+                    and {w[:5] for w in about} & {w[:5] for w in topic}
+                    and not _disagree(a.text, b.text)
+                ):
+                    out.append((_jaccard(about, topic), a, b))
+        out.sort(key=lambda x: -x[0])
+        return [(a, b) for _, a, b in out[:limit]]
+
     def aging_among(self, facts: list[Fact]) -> list[Fact]:
         """Usable facts not re-verified within ``STALE_AFTER_S`` -- surfaced so
         the owner can re-verify, never dropped. The retrieval path passes the

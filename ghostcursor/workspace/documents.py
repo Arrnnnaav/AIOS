@@ -146,10 +146,43 @@ def _rows(words: list[tuple[float, float, float, float, str]]) -> str:
     return "\n".join(lines(words))
 
 
+#: Mean certainty of a page read the right way up was 0.98 or more on test
+#: pages, noisy ones included, and 0.62 to 0.68 upside down.
+SURE = 0.8
+
+
+def _turn(found) -> int:
+    """How far to turn the page (degrees, anticlockwise) to stand upright. The
+    model turns a tall line anticlockwise to read it: tall lines it is sure of
+    mean the page lies on its right side, tall ones it is not, on its left."""
+
+    if found.boxes is None or len(found.boxes) < 3:
+        return 0
+    tall = sum(
+        1
+        for box in found.boxes
+        if (box[:, 1].max() - box[:, 1].min()) > 1.5 * (box[:, 0].max() - box[:, 0].min())
+    )
+    sure = sum(found.scores) / len(found.scores) >= SURE
+    if tall > len(found.boxes) / 2:
+        return 90 if sure else -90
+    return 0 if sure else 180
+
+
 def _read_with_model(model, picture) -> str:
     import numpy
 
-    found = model(numpy.asarray(picture)[:, :, ::-1])  # it expects BGR
+    def look(page):  # it expects BGR; its own flip of single lines hides a turned page
+        return model(numpy.asarray(page)[:, :, ::-1], use_cls=False)
+
+    found = look(picture)
+    if turn := _turn(found):
+        again = look(picture.rotate(turn, expand=True))
+        # A bad scan is unsure either way up: keep the surer reading.
+        if again.boxes is not None and (
+            abs(turn) == 90 and not _turn(again) or sum(again.scores) / len(again.scores) > sum(found.scores) / len(found.scores)
+        ):
+            found = again
     if found.boxes is None:
         return ""
     return _rows(
@@ -160,9 +193,21 @@ def _read_with_model(model, picture) -> str:
     )
 
 
-def read_pictures(pictures: list[bytes], *, clock=time.monotonic) -> list[str]:
+def _nothing(page: int, pages: int) -> None: ...
+
+
+def read_pictures(
+    pictures: list[bytes], *, clock=time.monotonic, progress=_nothing, cancelled=lambda: False
+) -> list[str]:
     """The text in each picture, read on this computer: by the reading model,
-    or by Windows where that is not installed, fails or runs out of time."""
+    or by Windows where that is not installed, fails or runs out of time.
+    PROGRESS hears each page's number before it is read; CANCELLED is asked
+    then too, so a stop waits for one page at most."""
+
+    def next_page(n: int) -> None:
+        if cancelled():
+            raise ValueError("Stopped reading.")
+        progress(n, len(upright))
 
     upright = [_upright(data) for data in pictures[:MAX_SCANS]]
     texts: list[str] = []
@@ -171,11 +216,13 @@ def read_pictures(pictures: list[bytes], *, clock=time.monotonic) -> list[str]:
         for picture in upright if model is not None else ():
             if clock() - began > MODEL_BUDGET_S:
                 break
+            next_page(len(texts) + 1)
             try:
                 texts.append(_read_with_model(model, picture))
             except Exception:  # out of memory, a damaged model
                 break
     if len(texts) < len(upright):
+        next_page(len(texts) + 1)
         texts += _read_with_windows(upright[len(texts):])
     return texts
 
@@ -245,7 +292,7 @@ def _picture(sheet, name) -> bytes:
     return data
 
 
-def scan_text(data: bytes) -> str:
+def scan_text(data: bytes, **watch) -> str:
     """The text of a PDF with scanned pages: a page's own words where it has
     them, else the largest picture on it, read."""
 
@@ -269,7 +316,7 @@ def scan_text(data: bytes) -> str:
         raise ValueError("that PDF could not be read") from exc
     if not pictures and not size:
         raise ValueError("that PDF has no readable text")
-    for n, text in zip(pictures, read_pictures(list(pictures.values()))):
+    for n, text in zip(pictures, read_pictures(list(pictures.values()), **watch)):
         texts[n] = text
     text = "\n\n".join(texts)
     if skipped:
@@ -372,16 +419,17 @@ def docx_text(data: bytes) -> str:
     return text
 
 
-def text_of(name: str, data: bytes) -> str:
-    """The text of the chosen file; ValueError (shown as is) when it has none."""
+def text_of(name: str, data: bytes, **watch) -> str:
+    """The text of the chosen file; ValueError (shown as is) when it has none.
+    WATCH: ``progress`` and ``cancelled``, as for ``read_pictures``."""
 
     if len(data) > MAX_BYTES:
         raise ValueError("choose a file under 8 MB")
     kind = name.lower().rsplit(".", 1)[-1]
     if kind == "pdf":
-        text = scan_text(data) if is_scan(name, data) else pdf_text(data)
+        text = scan_text(data, **watch) if is_scan(name, data) else pdf_text(data)
     elif kind in ("png", "jpg", "jpeg"):
-        text = read_pictures([data])[0]
+        text = read_pictures([data], **watch)[0]
     elif kind == "docx":
         text = docx_text(data)
     else:

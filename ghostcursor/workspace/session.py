@@ -594,6 +594,47 @@ class Workspace:
                 for f in aging
             ]
 
+    def reworded_conflicts(self, *, cancelled=lambda: False) -> tuple[list, int]:
+        """Pairs of facts Jev is sure give different answers to one question
+        in other words, and how many pairs it was asked about. Told only: the
+        person keeps one and retires the other."""
+
+        pairs = self.knowledge.maybe_reworded(self.kb_scope)
+        found = []
+        for start in range(0, len(pairs), 10):
+            batch = {f"p{n}": pair for n, pair in enumerate(pairs[start : start + 10], start=1)}
+            envelope = Envelope(
+                task="compare",
+                trusted={"ask": "Each pair in `pairs` holds two facts from one company's notes."},
+                tainted={
+                    "pairs": {
+                        key: {"a": Tainted.of("company_fact", a.text), "b": Tainted.of("company_fact", b.text)}
+                        for key, (a, b) in batch.items()
+                    }
+                },
+            )
+            questions = {
+                key: (
+                    f"In pair `{key}`, can both facts be true at the same time?",
+                    {
+                        "conflict": "no: they give different amounts for the very same thing",
+                        "both": "yes: they are about different things, people, places or times",
+                        "unsure": "cannot tell",
+                    },
+                )
+                for key in batch
+            }
+            try:
+                answers = self.gateway.judge(envelope, questions, cancelled=cancelled)
+            except ProviderError as exc:
+                raise ValueError(f"Not compared: {why_unavailable(exc)}") from None
+            found += [
+                batch[key]
+                for key, said in answers.items()
+                if said.choice == "conflict" and said.probabilities.get("conflict", 0.0) >= 0.8
+            ]
+        return found, len(pairs)
+
     # --- the loop -------------------------------------------------------------
 
     def point(self, reference: SpatialContextReference) -> None:

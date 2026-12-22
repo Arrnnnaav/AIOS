@@ -651,7 +651,7 @@ def mixed_pdf(turn=0):
 
 
 def test_a_scanned_page_inside_a_typed_pdf_is_read(monkeypatch):
-    monkeypatch.setattr(documents, "read_pictures", lambda pages: ["Scanned second page"] * len(pages))
+    monkeypatch.setattr(documents, "read_pictures", lambda pages, **k: ["Scanned second page"] * len(pages))
     text = documents.text_of("a.pdf", mixed_pdf())
     assert text.index("Typed first page") < text.index("Scanned second page")
     assert documents.SCANNED in documents.signs("a.pdf", mixed_pdf())
@@ -659,7 +659,7 @@ def test_a_scanned_page_inside_a_typed_pdf_is_read(monkeypatch):
 
 def test_a_turned_page_is_read_the_way_it_is_shown(monkeypatch):
     sizes = []
-    monkeypatch.setattr(documents, "read_pictures", lambda pages: [sizes.append(documents._upright(p).size) or "x" for p in pages])
+    monkeypatch.setattr(documents, "read_pictures", lambda pages, **k: [sizes.append(documents._upright(p).size) or "x" for p in pages])
     documents.scan_text(mixed_pdf())
     documents.scan_text(mixed_pdf(turn=90))
     assert sizes == [(600, 300), (300, 600)]
@@ -667,7 +667,7 @@ def test_a_turned_page_is_read_the_way_it_is_shown(monkeypatch):
 
 def test_a_pdf_with_words_is_never_read_as_a_scan(monkeypatch):
     monkeypatch.setattr(documents, "pdf_text", lambda d, *a: "words")
-    monkeypatch.setattr(documents, "read_pictures", lambda *a: pytest.fail("read as a scan"))
+    monkeypatch.setattr(documents, "read_pictures", lambda *a, **k: pytest.fail("read as a scan"))
     assert documents.text_of("a.pdf", b"") == "words"
 
 
@@ -682,6 +682,38 @@ def test_only_real_picture_kinds_are_opened(monkeypatch):
 def test_a_huge_picture_in_a_pdf_is_never_decoded(monkeypatch):
     data = picture("Hello", kind="PDF")
     monkeypatch.setattr(documents, "MAX_PIXELS", 100)
-    monkeypatch.setattr(documents, "read_pictures", lambda *a: pytest.fail("read"))
+    monkeypatch.setattr(documents, "read_pictures", lambda *a, **k: pytest.fail("read"))
     with pytest.raises(ValueError, match="no readable text"):
         documents.scan_text(data)
+
+
+@pytest.mark.parametrize("angle", [90, 180, 270])
+def test_a_page_scanned_sideways_or_upside_down_is_read_upright(angle, monkeypatch):
+    import subprocess
+
+    pytest.importorskip("rapidocr")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("Windows read it"))
+    from PIL import Image
+
+    lines = ("Invoice number 20418", "Travel by rail and return", "Payment within thirty days", "Late penalty applies")
+    page, out = Image.open(io.BytesIO(picture(*lines, angle=0))), io.BytesIO()
+    page.rotate(angle, expand=True).save(out, "PNG")
+    said = documents.read_pictures([out.getvalue()])[0].splitlines()
+    assert ["Invoice" in said[0], "Late" in said[-1], len(said)] == [True, True, 4], said
+
+
+def test_reading_says_which_page_and_stops_between_pages(monkeypatch):
+    read, heard = [], []
+    monkeypatch.setattr(documents, "_model", lambda: "model")
+    monkeypatch.setattr(documents, "_read_with_model", lambda m, p: read.append(1) or "m")
+    pages = [picture("x")] * 3
+    documents.read_pictures(pages, progress=lambda n, of: heard.append((n, of)))
+    assert heard == [(1, 3), (2, 3), (3, 3)]
+    read.clear()
+    with pytest.raises(ValueError, match="Stopped"):
+        documents.read_pictures(pages, cancelled=lambda: len(read) == 1)
+    assert len(read) == 1
+    monkeypatch.setattr(documents, "_model", lambda: None)
+    monkeypatch.setattr(documents, "_read_with_windows", lambda p: pytest.fail("read after Stop"))
+    with pytest.raises(ValueError, match="Stopped"):
+        documents.read_pictures(pages, cancelled=lambda: True)

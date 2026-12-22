@@ -8799,3 +8799,28 @@ as they were.
   what the person asked.
 - **Not measured.** The goal check has had no live run; its accuracy is
   unknown.
+
+## D206 — Turned scans, page progress, reworded conflicts, carry on after a stop
+**Decision:** Four additions; none acts, sends or resolves anything by itself.
+
+- **Turned pages.** The reading model turns a tall line anticlockwise to read
+  it, and was 0.98 or more sure of test pages the right way up against 0.62 to
+  0.68 upside down. So tall lines and low certainty say how a page lies, and it
+  is turned and read again. Made test pages, clean and noisy, turned 90, 180
+  and 270 degrees read the same as upright (own run, 22 Dec 2026, not kept as
+  evidence). The model's own flip of single lines is off: it hid turned pages.
+  A turned page takes up to two readings. Real scans are not measured.
+- **Progress and Stop.** The page says "Reading page 3 of 10 on this PC". Stop
+  waits for the page being read, then nothing of the file is kept.
+- **Reworded conflicts.** The rule-based check (D204) needs the same words, so
+  "refund window" and "refund period" passed. A button in the Company Brain
+  sends up to 30 pairs with different amounts in one unit to Jev, which says
+  whether both can be true; 0.8 or surer is told. Never sensitive, expired or
+  unreviewed facts, and only when the person presses it. On nine made pairs
+  (own run) Jev was right on all it was asked; one pair was told wrongly by the
+  older rule ("trial", "trial extension").
+- **Carry on.** After a Do it for me run ends early, the plan offers to go on
+  from the next step. Orbyn cannot know if the step it stopped in happened, so
+  it asks the person to look and choose. The choice only opens the usual
+  approval for the steps from there (rule 2). Offered for that same plan until
+  it is edited, and only in this session: plans do not outlive the app.

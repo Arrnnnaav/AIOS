@@ -274,6 +274,7 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .alts { display: grid; gap: 6px; margin: 10px 0; }
 
 #toast { position: fixed; left: 16px; right: 16px; bottom: 120px; padding: 10px 14px; border-radius: 12px; background: #2a1517; border: 1px solid rgba(255,107,107,.4); color: #ffd6d6; font-size: 13px; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; z-index: 20; }
+.readstrip { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; padding: 8px 12px 8px 16px; border-radius: 12px; background: #13261d; border: 1px solid rgba(95,212,154,.4); color: #d4ffe8; font-size: 13px; max-width: calc(100vw - 32px); z-index: 21; }
 #toast.ok { background: #13261d; border-color: rgba(95,212,154,.4); color: #d4ffe8; }
 #toast.show { opacity: 1; transform: none; }
 /* The look: a small desktop. Dotted ground, glossy controls, and the orb as a
@@ -1005,13 +1006,36 @@ function workStage() {
 
 // A chosen file's text: plain text here, PDF and Word read by Orbyn on this computer.
 const FILE_KINDS = ".txt,.md,.csv,.json,.py,.js,.ts,.yaml,.yml,.html,.css,.log,.pdf,.docx,.png,.jpg,.jpeg";
+// Scanned pages take seconds each: say which one, and let the person stop.
+// It sits in the open window, if any: nothing behind that can be pressed.
+function readingStrip(reading) {
+  const strip = el("div", "readstrip"), label = el("span", "", "Reading the pages\u2026"), stop = el("button", "secondary", "Stop");
+  strip.setAttribute("role", "status"); strip.append(label, stop);
+  let over = false;
+  stop.onclick = () => { stop.disabled = true; label.textContent = "Stopping after this page\u2026"; api("reading", { reading, stop: true }).catch(() => {}); };
+  const look = async () => {
+    if (over) return;
+    try {
+      const r = await api("reading", { reading });
+      if (!over && r.pages) {
+        if (!strip.isConnected) ($("sheet").open ? $("sheet") : document.body).append(strip);
+        if (!stop.disabled) label.textContent = r.pages > 1 ? `Reading page ${r.page} of ${r.pages} on this PC` : "Reading the picture on this PC";
+      }
+    } catch { /* the file's own answer says what went wrong */ }
+    if (!over) setTimeout(look, 700);
+  };
+  setTimeout(look, 700);
+  return () => { over = true; strip.remove(); };
+}
 async function fileText(file) { return (await fileRead(file)).material; }
 async function fileRead(file) {
   let material, signs = [];
   if (/\.(pdf|docx|png|jpe?g)$/i.test(file.name)) {
     if (file.size > 8 * 1024 * 1024) throw new Error("Choose a file under 8 MB.");
     const url = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => fail(new Error("That file could not be read.")); r.readAsDataURL(file); });
-    ({ material, signs } = await api("file_text", { name: file.name, data: url.slice(url.indexOf(",") + 1) }));
+    const reading = Math.random().toString(36).slice(2), done = readingStrip(reading);
+    try { ({ material, signs } = await api("file_text", { name: file.name, data: url.slice(url.indexOf(",") + 1), reading })); }
+    finally { done(); }
   } else {
     if (file.size > 400 * 1024) throw new Error("Choose a text file under 400 KB.");
     material = await file.text();
@@ -1897,6 +1921,13 @@ function renderPlan() {
   };
   root.append(go, doit, second); if (S.teamwork) root.append(hand);
   if (S.runs && S.runs[0] && S.runs[0].ended.startsWith("interrupted")) root.append(el("div", "note", "Orbyn\u2019s last run was " + S.runs[0].ended + "."));
+  if (S.resume) {
+    const box = el("div", "note", `The last run stopped before the end. Look at the app: did step ${S.resume} already happen?`), row = el("div", "sheetrow");
+    const from = (n, words) => { const b = el("button", "secondary", words); b.disabled = !!S.busy; b.title = "You see and approve the steps again first"; b.onclick = () => openTeach(n, true); row.append(b); };
+    from(S.resume, `No: go on from step ${S.resume}`);
+    if (S.resume < S.plan.steps.length) from(S.resume + 1, `Yes: go on from step ${S.resume + 1}`);
+    box.append(row); root.append(box);
+  }
   root.append(el("div", "note", "Each edit makes a new revision. Guide me points at real controls; Do it for me clicks and types after you approve the plan."));
 }
 
@@ -2387,10 +2418,10 @@ function companyBrainCard() {
       warn.append(b); card.append(warn);
     }
   }).catch(() => {});
-  api("know_conflicts").then((r) => {
-    for (const c of (r.conflicts || [])) {
+  const showConflicts = (rows, words) => {
+    for (const c of rows) {
       const warn = el("div", "note"); warn.style.textAlign = "left";
-      warn.append(el("b", "", "Conflict — keep one, retire the other: "));
+      warn.append(el("b", "", words));
       for (const side of [c.a, c.b]) {
         warn.append(document.createTextNode(" #" + side.fid + " " + side.text + " "));
         const b = el("button", "secondary", "Retire this"); b.style.margin = "0 10px 0 2px";
@@ -2399,7 +2430,17 @@ function companyBrainCard() {
       }
       card.append(warn);
     }
-  }).catch(() => {});
+  };
+  api("know_conflicts").then((r) => showConflicts(r.conflicts || [], "Conflict — keep one, retire the other: ")).catch(() => {});
+  const rwB = el("button", "secondary", "Find reworded conflicts"); rwB.style.marginTop = "8px"; rwB.disabled = !!S.busy;
+  rwB.title = "Sends pairs of facts with different amounts to Jev (never private ones) and asks if both can be true, such as a refund window and a refund period";
+  rwB.onclick = async () => {
+    rwB.disabled = true; const r = await act("know_reworded", {}); rwB.disabled = false;
+    if (!r) return;
+    showConflicts(r.conflicts, "May conflict, in other words — keep one, retire the other: ");
+    if (!r.conflicts.length) toast(r.asked ? `No conflict found in ${r.asked} pair(s)` : "No facts to compare", true);
+  };
+  card.append(rwB);
   return card;
 }
 

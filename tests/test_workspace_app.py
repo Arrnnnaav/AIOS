@@ -3308,3 +3308,32 @@ def test_a_yes_never_reaches_back_to_an_older_message(served):
     app.ws.suggestion = "research"  # an offer with no chat message behind it
     app.handle("say", {"text": "yes"})
     assert asked == []
+
+
+def test_a_scan_being_read_says_its_page_and_can_be_stopped(served, monkeypatch):
+    import base64
+    import time
+
+    from ghostcursor.workspace import documents
+
+    def slow(name, data, *, progress, cancelled):
+        progress(2, 5)
+        until = time.monotonic() + 8
+        while not cancelled() and time.monotonic() < until:
+            time.sleep(0.01)
+        raise ValueError("Stopped reading." if cancelled() else "never stopped")
+
+    monkeypatch.setattr(documents, "text_of", slow)
+    app, port = served
+    got = []
+    body = {"name": "a.pdf", "data": base64.b64encode(b"x").decode(), "reading": "r1"}
+    reader = threading.Thread(target=lambda: got.append(call(port, "/api/file_text", body)))
+    reader.start()
+    until = time.monotonic() + 5
+    while (seen := json.loads(call(port, "/api/reading", {"reading": "r1"})[1])) != {"page": 2, "pages": 5}:
+        assert time.monotonic() < until, seen
+    call(port, "/api/reading", {"reading": "another", "stop": True})
+    assert reader.is_alive()
+    call(port, "/api/reading", {"reading": "r1", "stop": True})
+    reader.join(5)
+    assert got[0][0] == 400 and b"Stopped reading" in got[0][1] and app.readings == {}

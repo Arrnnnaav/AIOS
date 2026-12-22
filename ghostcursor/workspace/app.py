@@ -353,6 +353,10 @@ class App:
         )
         self.routines = self._load_routines()
         self._undo_plan = None
+        #: (plan, next step) after a Do it for me run that did not reach its end.
+        self._resume: tuple | None = None
+        #: Files being read now: id -> ([page, pages], stop).
+        self.readings: dict[str, tuple[list[int], threading.Event]] = {}
         self._recover_run()
         self.companion_idle = settings.companion_idle()  # the island reads it live
         self.dismissed_suggestions: set[str] = set()  # this session only
@@ -939,6 +943,8 @@ class App:
             last[job["routine"]] = job["answer"]
         return {
             "offered_file": self.offered_file[0] if self.offered_file else "",
+            # Only while that very plan is the current one: an edit moves steps.
+            "resume": self._resume[1] if self._resume and ws.plan is self._resume[0] else 0,
             "topic": ws.topic,
             "goal": ws.goal,
             "turns": [{"speaker": t.speaker, "text": t.text} for t in ws.turns[-200:]],
@@ -1908,6 +1914,19 @@ class App:
                     for a, b in ws.knowledge.conflicts(ws.kb_scope)
                 ]
             }
+        if action == "know_reworded":  # the person asks; reviewed, open facts go to Jev
+            if ws.knowledge is None:
+                raise ValueError("no Company Brain")
+            pairs, asked = self.run(
+                "Comparing facts", lambda: ws.reworded_conflicts(cancelled=self.stop.is_set)
+            )
+            return {
+                "asked": asked,
+                "conflicts": [
+                    {"a": {"fid": a.fid, "text": a.text}, "b": {"fid": b.fid, "text": b.text}}
+                    for a, b in pairs
+                ],
+            }
         if action == "stats":
             # Local counts only, so it never waits for (or blocks) the worker;
             # its own connection, as the worker's belongs to the worker thread.
@@ -2044,7 +2063,22 @@ class App:
             except (binascii.Error, ValueError):
                 raise ValueError("that file could not be read") from None
             name = str(body.get("name", ""))
-            return {"material": documents.text_of(name, data), "signs": documents.signs(name, data)}
+            stop, pages = threading.Event(), [0, 0]
+            rid = str(body.get("reading") or secrets.token_hex(8))[:40]
+            self.readings[rid] = (pages, stop)
+            try:
+                text = documents.text_of(
+                    name, data, cancelled=stop.is_set,
+                    progress=lambda page, of: pages.__setitem__(slice(None), (page, of)),
+                )  # fmt: skip
+            finally:
+                self.readings.pop(rid, None)
+            return {"material": text, "signs": documents.signs(name, data)}
+        if action == "reading":  # how far a scan is, and the page's Stop for it
+            pages, stop = self.readings.get(str(body.get("reading")), ((0, 0), None))
+            if stop is not None and body.get("stop") is True:
+                stop.set()
+            return {"page": pages[0], "pages": pages[1]}
         if action == "tools_list":  # the Work tab's More tools
             from ghostcursor.workspace import decide, worksheets
 
@@ -2611,12 +2645,23 @@ class App:
                 checked=checked,
             )
         except BaseException:
+            if act:
+                self._can_resume(step, outcome)
             self._recover_run()  # the step it broke on may have happened
             raise
+        if act:
+            self._can_resume(step, outcome)
         self._clear_acting()  # first: a run that ended is never "interrupted"
         self._offer_skill_repair(step, plan, used)
         self._remember_run(step, plan, apps, outcome, code, act, checked="".join(checked))
         return self.ws.record_teach(step, outcome, code, "".join(checked))
+
+    def _can_resume(self, start: int, outcome) -> None:
+        """Where a run that ended early could go on. Only offered: the person
+        picks the step, and approves the steps from there as for any run."""
+
+        plan, after = self.ws.plan, start + len(outcome)
+        self._resume = (plan, after) if plan is not None and after <= len(plan.steps) else None
 
     def _acting_path(self):
         return self.ws.root / f"{self.ws.topic}.acting.json"
