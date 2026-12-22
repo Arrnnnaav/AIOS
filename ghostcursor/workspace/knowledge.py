@@ -1033,7 +1033,7 @@ class Knowledge:
             and (include_sensitive or e.sensitivity != "sensitive")
         ]  # fmt: skip
         return {
-            "version": 1, "scope": scope, "facts": facts, "edges": edges,
+            "version": 1, "scope": _s(scope), "facts": facts, "edges": edges,
             "redacted": tally,
         }  # fmt: skip
 
@@ -1054,7 +1054,7 @@ class Knowledge:
             f"{n} {c.lower()}" for c, n in sorted(data["redacted"].items())
         )
         lines = [
-            f"# Company Brain export: {scope}",
+            f"# Company Brain export: {data['scope']}",
             "",
             f"_{len(data['facts'])} fact(s), {len(data['edges'])} relation(s); "
             f"sensitive {sens}._",

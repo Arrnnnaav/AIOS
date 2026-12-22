@@ -3394,3 +3394,20 @@ was ignored; a turned reading with few lines could replace a full one. Open:
 - `maybe_reworded` compares all pairs and does not hear Stop (thousands of facts).
 - A poor upside-down scan may yield fewer than 3 lines and never be turned:
   check on real scans.
+
+## Review of d1669e3 (D207, 2026-12-23) — one BLOCKING, fixed
+
+Blocking: private words left in a published agent's app, guide and never-touch
+lists; such an agent is now withheld. Also fixed: a step whose control went
+away blocked before it settled; "nothing to do" steps never block; Watch me
+with two overlapping chosen windows; the scope name in exports; questions
+about a stopped job's result. Open:
+
+- A click with no risky word ("OK" in a payment dialog) is made again when Jev
+  is sure it had no effect.
+- Watch me: the app's own new dialog, opened since the last look, can record
+  the control beneath it.
+- Dictation refuses an ordinary field whose name says "console" or "terminal".
+- Tool servers: a Job Object would also end a child whose parent has exited.
+- Joining or syncing a case takes the newer of two same-named papers and a
+  teammate's removals without saying which papers changed.

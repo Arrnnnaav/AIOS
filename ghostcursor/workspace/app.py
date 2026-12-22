@@ -1232,7 +1232,7 @@ class App:
                 row = next(
                     (item for item in self.background_jobs if item["id"] == jid), None
                 )
-                if row is None or row["state"] != "finished" or not row["answer"]:
+                if row is None or row["state"] not in ("finished", "stopped") or not row["answer"]:
                     raise ValueError("no such finished result")
                 if self.job_path is None:
                     raise ValueError("job inbox is unavailable")
@@ -1764,7 +1764,8 @@ class App:
             if ws.knowledge is None:
                 raise ValueError("no Company Brain")
             md = ws.knowledge.export_markdown(ws.kb_scope)
-            out = _fresh(self.downloads, f"{ws.kb_scope}.company-brain", ".md")
+            private = redact.scrub(ws.kb_scope.replace("-", " "), terms=settings.private_terms())[1]
+            out = _fresh(self.downloads, f"{'my' if private else ws.kb_scope}.company-brain", ".md")
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(md, encoding="utf-8", newline="\n")
             return {"path": str(out)}
@@ -2206,7 +2207,7 @@ class App:
                 row = next(
                     (item for item in self.background_jobs if item["id"] == jid), None
                 )
-                if row is None or row["state"] != "finished" or not row["answer"]:
+                if row is None or row["state"] not in ("finished", "stopped") or not row["answer"]:
                     raise ValueError("no such finished result")
                 material = row["answer"]  # ws.ask picks the matching passages
             answer = self.run(

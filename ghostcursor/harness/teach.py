@@ -594,7 +594,8 @@ class ModelTeachSession:
         step, chosen = self.plan.steps[self.step] if self.plan else None, self._chosen
         if (
             self.act is not None and self._acted_at is not None and chosen is not None
-            and (getattr(step, "action", "click") not in ("click", "none") or needs_confirm(step, chosen))
+            and getattr(step, "action", "click") != "none"
+            and (getattr(step, "action", "click") != "click" or needs_confirm(step, chosen))
         ):  # fmt: skip
             # Already done once. Again could pay or send twice, double the text
             # or repeat a shortcut, and an earlier yes was for one time.
@@ -996,7 +997,11 @@ class ModelTeachSession:
                 self._advance()
                 return self.tick(frame)
             current = resolve(self._chosen, frame)
-            if current is None:
+            if current is None and self.act is not None and self._acted_at is not None:
+                # Done, and the control went away (often because it worked) or
+                # this look missed it: never do it again, let it settle first.
+                self._target = None
+            elif current is None:
                 self._reask("the control moved or went away")
             else:
                 self._target = current

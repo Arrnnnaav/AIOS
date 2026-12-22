@@ -113,8 +113,9 @@ def watch(
             bound = {b.label: b.hwnd for b in frame.windows} if frame else {}
             # Outside the bound windows is ignored, and so is a click on another
             # window lying over one of them (Orbyn's own page, a chat).
-            if under and bound.get(under[0].window) in windows_at(x, y):
-                control = under[0]
+            on_top = windows_at(x, y) if under else ()
+            control = next((c for c in under if bound.get(c.window) in on_top), None)
+            if control is not None:
                 key = (control.window, control.runtime_id)
                 if key != last_key:  # a double click is one step
                     steps.append(step_for(control))

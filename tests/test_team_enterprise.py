@@ -619,12 +619,24 @@ def test_private_words_never_leave_in_a_team_bundle(owner, tmp_path, monkeypatch
     steps = TeachPlan((PlanStep("Open the Orion folder", ExpectedChange.CHOSEN_STATE_CHANGES, "type", "for Orion"),))
     task_skills.save_skill("weekly report", steps, dest_dir=tmp_path / "os")
     task_skills.save_skill("orion report", steps, dest_dir=tmp_path / "os")
+    from ghostcursor.workspace import agents
+
+    root = tmp_path / "agents"
+    base = dict(description="For Orion", goal_template="Bill Orion", apps=(), skills=(), deny=("delete",), max_steps=5)
+    for change in (
+        {"name": "weekly-invoice"}, {"name": "orion-invoice"}, {"name": "by-deny", "deny": ("Orion account",)},
+        {"name": "by-app", "apps": ("orion.exe",)}, {"name": "by-guide", "skills": ("orion-steps",)},
+    ):  # fmt: skip
+        monkeypatch.setattr(agents, "test_agent", lambda spec: [])
+        agents.save(root, agents.AgentSpec(**{**base, **change}))
     brain = _brain(tmp_path, "b", "Orion pays in 30 days")
-    counts = team.publish(brain, scope="default", skills_dir=tmp_path / "os", key_lookup=owner.store.get)
+    counts = team.publish(brain, scope="default", skills_dir=tmp_path / "os", agents_root=root, key_lookup=owner.store.get)
+    assert counts["agents"] == 1
     text = (owner.folder / "orbyn" / "team.json").read_text(encoding="utf-8")
     assert "orion" not in text.casefold() and "pays in 30 days" in text
-    assert counts["skills"] == 1 and 1 in [v for k, v in counts.items() if "withheld" in k]
+    assert counts["skills"] == 1 and 5 in [v for k, v in counts.items() if "withheld" in k]
     assert "Orion" not in brain.export_markdown("default")
+    assert "Orion" not in brain.export_markdown("Orion")  # nor in the title
     assert "Orion" in str(brain.export_scope("default", private_words=False))  # used on this PC only
 
 

@@ -122,3 +122,10 @@ def test_a_click_on_a_window_lying_over_the_app_is_not_a_step():
     assert plan is None
     plan, _ = _run([None, (20, 20), None], frame, over={999, frame.windows[0].hwnd})  # the app's own menu
     assert len(plan.steps) == 1
+
+
+def test_with_two_chosen_windows_the_one_on_top_is_recorded():
+    here = dict(rect=(10, 10, 60, 30))
+    frame = _frame([_c(1, "Behind", "Button", **here)], [_c(2, "Front", "Button", **here)])
+    plan, _ = _run([None, (20, 20), None], frame, over={frame.windows[1].hwnd})
+    assert [s.instruction for s in plan.steps] == ['Click "Front" (Button)']

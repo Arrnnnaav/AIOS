@@ -8831,14 +8831,16 @@ as they were.
 change a rule:
 
 - **Done once.** After Act performed a risky step, typed or pressed keys and
-  the result was not seen, or the control went away, it blocks and asks the
-  person to look. Before, a click could be looked for and made again, under
+  Jev is sure it had no effect, it blocks and asks the person to look. A
+  control that goes away after a step is no reason to do it again: the step
+  settles first. Before, a click could be looked for and made again, under
   the yes given with the plan (D199): a second payment or message. Only a
   plain click that is not risky is still tried again. The cost is that some
   runs now stop where a second try would have worked.
 - **Private words** (the person's and the organisation's) are hidden in Brain
   exports and team bundles too. A name cannot be masked, so a skill or agent
-  whose name holds one is not published, and the owner is told how many.
+  with one in its name, or in an agent's app, guide or never-touch list, is not
+  published, and the owner is told how many.
 - **Watch me** counts a click only if the chosen window, or one it owns, is
   really on top at that point.
 - **Consoles.** Dictation uses the same terminal check as Act.

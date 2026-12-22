@@ -1780,11 +1780,12 @@ def test_a_risky_click_or_typing_that_was_done_is_never_done_twice(step, name, a
         if not done:
             session.tick(frame, confirm=True)
     assert len(done) == 1
-    if gone:  # the control goes away before the step settles, then comes back
-        session.tick(_frame([_c(2, "Other", kind)], frame_id=2))
-    else:
-        clock.now = ACT_SETTLE_S
-        session.tick(_frame([_c(1, name, kind, state="selected=0")], frame_id=2))
+    after = [_c(2, "Other", kind)] if gone else [_c(1, name, kind, state="selected=0")]
+    early = session.tick(_frame(after, frame_id=2))
+    assert early.phase is Phase.SHOWING and len(done) == 1  # it may still be working
+    assert not gone or early.target is None  # no pointer at a control that is not there
+    clock.now = ACT_SETTLE_S
+    session.tick(_frame(after, frame_id=2))
     if again:
         assert session.phase is Phase.CHOOSING
     else:

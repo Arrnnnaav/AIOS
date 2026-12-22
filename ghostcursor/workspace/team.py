@@ -215,7 +215,8 @@ def publish(
         {**d, "description": hide(d["description"]), "goal_template": hide(d["goal_template"])}
         for d in (s.as_dict() for s in (agents.list_specs(agents_root) if agents_root else []))
     ]
-    kept = [d for d in specs if not told(str(d.get("name", "")))]
+    # Its lists are matched exactly (a masked "never touch" would guard nothing).
+    kept = [d for d in specs if not any(map(told, [d["name"], *d["apps"], *d["skills"], *d["deny"]]))]
     withheld, specs = withheld + len(specs) - len(kept), kept
     bundle = build_bundle(
         knowledge,
@@ -236,8 +237,8 @@ def publish(
         "agents": len(specs),
     }
     audit.record("team_publish", **counts)
-    # Not published because its name holds a private word: said, so it can be renamed.
-    return {**counts, "withheld for a private word in the name": withheld} if withheld else counts
+    # Not published because a name in it holds a private word: said, so it can be changed.
+    return {**counts, "withheld for a private word in a name or list": withheld} if withheld else counts
 
 
 def _seen_path(knowledge) -> Path:
