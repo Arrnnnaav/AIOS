@@ -86,6 +86,39 @@ def test_conflicts_are_surfaced_not_resolved(kn):
     assert len(kn.list(scope="acme", status="reviewed")) == 2
 
 
+@pytest.mark.parametrize(
+    "a, b, disagree",
+    [
+        ("Refund window is 30 days", "Our official refund window for every order is 14 days", True),
+        ("The late fee is $25", "The late fee is $40.", True),
+        ("VAT is 20%", "VAT is 17.5 %", True),
+        ("The deposit is 1,500 dollars", "The deposit is 1500 dollars", False),
+        ("Refund window is 30 days", "The refund window is 30 days for all", False),
+        ("Annual leave is 25 days", "Sick leave is 10 days", False),
+        ("Refund window for Gold is 30 days", "Refund window for Silver is 14 days", False),
+        ("Q3 travel budget is $500", "Q4 travel budget is $900", False),
+        ("Invoice 1042 is due in 30 days", "Invoice 1043 is due in 14 days", False),
+        ("Rent is $900", "Rent is due in 5 days", False),
+    ],
+)
+def test_two_amounts_for_the_same_thing_are_a_conflict(kn, a, b, disagree):
+    for text in (a, b):
+        kn.review(kn.add_candidate(text, source="s", scope="acme").fid)
+    assert bool(kn.conflicts("acme")) is disagree
+
+
+def test_an_approved_fact_comes_before_a_reviewed_one_that_matches_as_well(kn):
+    chat = kn.add_candidate("Refund window is 30 days", source="chat", scope="acme")
+    rule = kn.add_candidate("Our official refund window for every customer order is 14 days", source="policy", scope="acme")
+    stray = kn.add_candidate("Refund letters use the blue template", source="policy", scope="acme")
+    kn.review(chat.fid)
+    kn.approve(rule.fid)
+    kn.approve(stray.fid)
+    # Approved wins between two answers, but not over a better match.
+    assert [f.fid for f in kn.recall("refund window days", "acme")] == [rule.fid, chat.fid, stray.fid]
+    assert [f.fid for f in kn.recall("refund window days", "acme", k=1)] == [rule.fid]
+
+
 def test_supersede_invalidates_but_keeps_history_and_provenance(kn):
     old = kn.add_candidate(
         "Prod region is us-west-1.", source="runbook-v1", scope="acme"

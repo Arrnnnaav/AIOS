@@ -64,9 +64,18 @@ def test_recall_shares_only_reviewed_non_sensitive_facts_of_this_scope_scrubbed(
     settings.set_private_terms(["Priya Nair"])
     text, failed = ask(stores, "recall", {"query": "refunds"})
     assert not failed
-    assert text == "- Refunds over 500 need [NAME_1], mail [EMAIL_1] (source: handbook)"
+    assert text == "- Refunds over 500 need [NAME_1], mail [EMAIL_1] (source: handbook; approved)"
     assert events() == [("agents", None)]
     assert "refund" not in audit.default_path().read_text().casefold()  # never the question
+
+
+def test_an_agent_is_told_when_two_facts_disagree(stores):
+    settings.set_agent_access(True)
+    k = stores["knowledge"]
+    for text in ("Trial period is 30 days", "Trial period is 14 days"):
+        k.review(k.add_candidate(text, source="chat", scope="default").fid)
+    text, _ = ask(stores, "recall", {"query": "trial period"})
+    assert text.count("reviewed; DISPUTED") == 2
 
 
 def test_replies_are_scrubbed_even_with_the_persons_hiding_off(stores, monkeypatch):

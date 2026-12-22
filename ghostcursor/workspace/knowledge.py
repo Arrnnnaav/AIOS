@@ -26,6 +26,7 @@ import sqlite3
 import threading
 import time
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 # Fact and source-document text is sealed to this Windows account (DPAPI),
@@ -178,10 +179,51 @@ def _words(text: str) -> set[str]:
 _NEG = re.compile(r"\b(no|not|never|cannot|can't|don't|isn't|aren't)\b", re.I)
 
 
-def _disagree(a: str, b: str) -> bool:
-    """Two fact texts look like they disagree: strong word overlap but exactly
-    one negates. A heuristic surfaced for the owner, never an auto-resolution."""
+#: An amount: a currency before the number, or a unit after it. A bare number
+#: (an invoice, a year, a floor) names a thing, so it stays one of the words.
+_AMOUNT = re.compile(
+    r"(?:(?P<money>[$£€₹]|\b(?:usd|gbp|eur|inr|rs)\b\.?)\s?)(?P<sum>\d[\d,]*(?:\.\d+)?)"
+    r"|(?<![\w.])(?P<number>\d[\d,]*(?:\.\d+)?)\s?-?(?P<unit>%|(?:percent|minute|hour|day|week|month|year"
+    r"|dollar|pound|euro|rupee|usd|gbp|eur|inr|people|user|mb|gb|km|mile|kg)s?\b)",
+    re.I,
+)
+_SAME_UNIT = {
+    "percent": "%", "dollar": "$", "usd": "$", "pound": "£", "gbp": "£",
+    "euro": "€", "eur": "€", "rupee": "₹", "inr": "₹", "r": "₹",
+}  # fmt: skip
+_SMALL_WORDS = frozenset("an and are as at be by for from in is it of on our the to was we with within".split())
 
+
+@lru_cache(maxsize=4096)  # every pair of facts is compared
+def _amounts(text: str) -> tuple[dict[str, set[float]], set[str]]:
+    """The amounts in ``text`` by unit, and the words left without them."""
+
+    found: dict[str, set[float]] = {}
+    for m in _AMOUNT.finditer(text):
+        unit = (m["money"] or m["unit"]).casefold().rstrip(".").rstrip("s")
+        number = float((m["sum"] or m["number"]).replace(",", ""))
+        found.setdefault(_SAME_UNIT.get(unit, unit), set()).add(number)
+    return found, _words(_AMOUNT.sub(" ", text)) - _SMALL_WORDS
+
+
+def _amounts_differ(a: str, b: str) -> bool:
+    """One text says all the other does about the same thing, with another
+    amount in the same unit: "30 days" and "14 days" for a refund window."""
+
+    (mine, about), (theirs, topic) = _amounts(a), _amounts(b)
+    small, large = sorted((about, topic), key=len)
+    if not small or not (small <= large if len(small) > 1 else small == large):
+        return False
+    return any(mine[unit].isdisjoint(theirs[unit]) for unit in mine.keys() & theirs.keys())
+
+
+def _disagree(a: str, b: str) -> bool:
+    """Two fact texts look like they disagree: they give different amounts for
+    the same thing, or strong word overlap but exactly one negates. A
+    heuristic surfaced for the owner, never an auto-resolution."""
+
+    if _amounts_differ(a, b):
+        return True
     wa, wb = _words(a), _words(b)
     overlap = len(wa & wb) / max(1, min(len(wa), len(wb)))
     return overlap >= 0.6 and bool(_NEG.search(a)) != bool(_NEG.search(b))
@@ -710,7 +752,9 @@ class Knowledge:
         since: float | None = None,
     ) -> list[Fact]:
         """Usable facts for ``scope`` matching ``query``, ranked by BM25
-        relevance (FTS5, Porter-stemmed), best first. Candidates and retired
+        relevance (FTS5, Porter-stemmed), best first; an approved fact counts
+        double, so it leads a merely reviewed one that matches about as well,
+        never a clearly better match. Candidates and retired
         facts are never returned; stale (past validity) facts are excluded.
 
         ``since`` (system time) keeps only facts Orbyn learned at or after it --
@@ -728,7 +772,8 @@ class Knowledge:
         now = self.clock()
         rows = self._db.execute(
             "SELECT f.* FROM facts f JOIN facts_fts x ON x.rowid = f.fid "
-            "WHERE f.scope = ? AND facts_fts MATCH ? ORDER BY bm25(facts_fts)",
+            "WHERE f.scope = ? AND facts_fts MATCH ? ORDER BY bm25(facts_fts) "
+            "* (CASE f.status WHEN 'approved' THEN 2.0 ELSE 1.0 END)",
             (scope, match),
         )
         out = []
@@ -748,8 +793,8 @@ class Knowledge:
 
     def conflicts_among(self, facts: list[Fact]) -> list[tuple[Fact, Fact]]:
         """Pairs within ``facts`` that look like they disagree: strong word
-        overlap but one negates (no/not/never) and the other does not. The
-        retrieval path passes just the surfaced facts (cheap); ``conflicts``
+        overlap but one negates (no/not/never) and the other does not, or
+        another amount for the same thing. The retrieval path passes just the surfaced facts (cheap); ``conflicts``
         passes a whole scope. Surfaced for an owner, never auto-resolved."""
 
         out = []

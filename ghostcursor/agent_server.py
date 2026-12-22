@@ -38,7 +38,8 @@ TOOLS = [
     {
         "name": "recall",
         "description": "Search the Company Brain on this computer: reviewed facts "
-        "about how this person or company works, each with its source. Read-only.",
+        "about how this person or company works, each with its source, whether it is "
+        "approved or only reviewed, and whether another fact disputes it. Read-only.",
         "inputSchema": {
             "type": "object",
             "properties": {"query": {"type": "string", "maxLength": MAX_QUERY}},
@@ -156,7 +157,12 @@ def call(name: str, args, scope: str, *, knowledge=None, skills_dir=None, inbox=
 
             knowledge = Knowledge()
         facts = knowledge.recall(query, scope, k=8)  # never a sensitive fact
-        return "\n".join(f"- {f.text} (source: {f.source})" for f in facts) or (
+        disputed = {f.fid for pair in knowledge.conflicts_among(facts) for f in pair}
+        return "\n".join(
+            f"- {f.text} (source: {f.source}; {f.status}"
+            f"{'; DISPUTED: another fact here disagrees, ask the person' if f.fid in disputed else ''})"
+            for f in facts
+        ) or (
             "Nothing in the Company Brain matches."
         )
     from ghostcursor.workspace import task_skills
