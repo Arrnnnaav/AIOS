@@ -803,7 +803,7 @@ def test_a_teammates_change_shows_by_itself_but_not_over_typing(made, tmp_path):
             page.get_by_role("button", name="All cases").wait_for()
             ben.add(cid, "from-ben.txt", "Hello")
             ben.sync(cid)
-            page.get_by_text("from-ben.txt").wait_for(timeout=15000)
+            page.get_by_text("from-ben.txt", exact=True).wait_for(timeout=15000)
             page.locator("summary", has_text="Rules, date").click()
             box = page.locator("#tab-cases textarea").last
             box.fill("half a thought")
