@@ -300,6 +300,18 @@ def merge(mine: dict, theirs: dict) -> dict:
     return out
 
 
+def papers_changed(before: dict, after: dict) -> str:
+    """Which papers a teammate added, replaced or took away, in words."""
+
+    old, new = ({d["name"].casefold(): d for d in c["docs"]} for c in (before, after))
+    rows = (
+        ("added", [new[k]["name"] for k in new if k not in old]),
+        ("replaced", [new[k]["name"] for k in new if k in old and new[k]["text"] != old[k]["text"]]),
+        ("took away", [old[k]["name"] for k in old if k not in new]),
+    )
+    return "; ".join(f"{what} {', '.join(names)}" for what, names in rows if names)
+
+
 # --- the folder -----------------------------------------------------------------
 
 

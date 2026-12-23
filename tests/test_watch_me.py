@@ -39,6 +39,7 @@ def _run(presses, frame, *, stop_at=None, over=None):
         done=lambda: polls["n"] >= len(script),
         stop=lambda: stop_at is not None and polls["n"] >= stop_at,
         windows_at=lambda x, y: over or {b.hwnd for b in frame.windows},
+        just_opened=lambda frame, label: False,
         say=said.append, button=button, cursor=cursor, clock=lambda: 0.0, sleep=sleep,
     )
     return plan, said

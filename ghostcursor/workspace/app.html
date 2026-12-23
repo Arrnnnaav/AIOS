@@ -1020,7 +1020,7 @@ function readingStrip(reading) {
       const r = await api("reading", { reading });
       if (!over && r.pages) {
         if (!strip.isConnected) ($("sheet").open ? $("sheet") : document.body).append(strip);
-        if (!stop.disabled) label.textContent = r.pages > 1 ? `Reading page ${r.page} of ${r.pages} on this PC` : "Reading the picture on this PC";
+        if (!stop.disabled) label.textContent = !r.page ? "Waiting for another file to be read" : r.pages > 1 ? `Reading page ${r.page} of ${r.pages} on this PC` : "Reading the picture on this PC";
       }
     } catch { /* the file's own answer says what went wrong */ }
     if (!over) setTimeout(look, 700);
@@ -1314,6 +1314,7 @@ function renderCase(root) {
   }, false, !c.rounds);
   if (S.teamwork || c.share) button(c.share ? "Shared" : "Share\u2026", () => openShare(c));
   root.append(bar);
+  if (c.share && c.share.news) root.append(el("p", "note", "Teammates\u2019 last change to the papers: " + c.share.news + "."));
   if (c.share && c.share.problem) root.append(el("p", "note", "Sharing: " + c.share.problem + ". Your own copy is safe; changes go out when it works again."));
   if (c.unshared) root.append(el("p", "note", "Sharing was stopped. This is your own copy now."));
   if (caseAnswer) { const box = el("div", "mem"); box.style.whiteSpace = "pre-wrap"; box.append(document.createTextNode(caseAnswer)); root.append(box); }

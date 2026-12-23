@@ -612,7 +612,7 @@ def test_windows_reads_what_the_model_could_not(monkeypatch):
         raise MemoryError
 
     monkeypatch.setattr(documents, "_read_with_model", broken)
-    assert documents.read_pictures(pages) == ["w", "w", "w"] and seen == [2, 3]
+    assert documents.read_pictures(pages) == ["w", "w", "w"] and seen == [1] * 5  # page by page, so Stop is heard
 
 
 def test_two_columns_are_read_one_after_the_other_and_a_table_is_not():

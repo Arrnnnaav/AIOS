@@ -705,7 +705,7 @@ def run_model_teach(
             win32gui.DestroyWindow(banner)
         raise
     reported = timed = 0
-    was_minimized = was_acting = False
+    was_minimized = was_acting = checking = False
     shown = None
     shown_target = None
     apps_by_label = {b.label: b.identity.executable for b in bindings}
@@ -781,6 +781,11 @@ def run_model_teach(
                     say("Looking again without that control.")
             frame = observer.latest()  # one frame per tick, for Teach and the sketch
             display = session.tick(frame, confirm=done)
+            if banner and display.phase is Phase.CHECKING and not checking:
+                checking = True
+                import win32gui
+
+                win32gui.SetWindowText(banner, "  Orbyn is done and checking the result - ESC stops")
             shown_target = display.target
             for number, why in session.completed[reported:]:
                 say(f"[done] step {number}: {why}")

@@ -203,8 +203,8 @@ def read_pictures(
     """The text in each picture, read on this computer: by the reading model,
     or by Windows where that is not installed, fails or runs out of time.
     PROGRESS hears each page's number before it is read; CANCELLED is asked
-    then and at the end, so a stop waits for one page (where Windows reads,
-    for all it was given: up to a minute)."""
+    then and at the end, so a stop waits for one page. Page 0: another file
+    is being read first."""
 
     def next_page(n: int) -> None:
         if cancelled():
@@ -213,7 +213,9 @@ def read_pictures(
 
     upright = [_upright(data) for data in pictures[:MAX_SCANS]]
     texts: list[str] = []
-    with _reader_lock:  # one at a time: it takes four cores and much memory
+    while not _reader_lock.acquire(timeout=0.2):  # one at a time: it takes four cores and much memory
+        next_page(0)
+    try:
         model, began = _model(), clock()
         for picture in upright if model is not None else ():
             if clock() - began > MODEL_BUDGET_S:
@@ -223,9 +225,11 @@ def read_pictures(
                 texts.append(_read_with_model(model, picture))
             except Exception:  # out of memory, a damaged model
                 break
-    if len(texts) < len(upright):
+    finally:
+        _reader_lock.release()
+    for picture in upright[len(texts) :]:
         next_page(len(texts) + 1)
-        texts += _read_with_windows(upright[len(texts):])
+        texts += _read_with_windows([picture])
     if cancelled():
         raise ValueError("Stopped reading.")
     return texts

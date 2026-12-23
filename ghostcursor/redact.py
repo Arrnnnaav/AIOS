@@ -131,6 +131,21 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 #: ``re``: without them a Hindi or Thai word falls to pieces.
 MARKS = "\u0300-\u036f\u064b-\u065f\u0900-\u0963\u0970-\u0dff\u0e31-\u0e4e"
 
+#: Chinese, Japanese and Thai put no space between words.
+_UNSPACED = re.compile(r"[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff]{2,}")
+
+
+def split_unspaced(words) -> set[str]:
+    """Words for comparing and finding: a run in a script without spaces
+    becomes its pairs of characters, so part of it can be found."""
+
+    out = set()
+    for word in words:
+        runs = _UNSPACED.findall(word)
+        out |= {run[i : i + 2] for run in runs for i in range(len(run) - 1)} or {word}
+    return out
+
+
 #: Only dates as 2027-03-31 (and the hour after one): no phone number, and often
 #: the point of the sentence. With any other digit or a "+" it may be a phone.
 _DATES = re.compile(r"(?:(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])[ ()-]*)+(?:(?<= )\d{1,2})?")

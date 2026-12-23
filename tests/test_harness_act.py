@@ -285,9 +285,9 @@ def test_act_audit_writes_a_screen_text_free_line(tmp_path, monkeypatch):
     assert "goal" not in line and "name" not in json.dumps(line)
 
 
-def test_step_verification_relooks_on_a_confident_no(monkeypatch):
-    """In Act, a settle with no observed change asks Jev; a confident 'no'
-    re-looks instead of counting the step done."""
+def test_step_verification_stops_on_a_confident_no(monkeypatch):
+    """In Act, a settle with no observed change asks Jev; on a confident 'no'
+    the person looks: no click is ever made twice (D209)."""
     from ghostcursor.providers.schemas import Choice
 
     session, done, clock = _session(
@@ -302,9 +302,8 @@ def test_step_verification_relooks_on_a_confident_no(monkeypatch):
     assert done == [("click", "Insert")]
     clock.now = ACT_SETTLE_S
     out = session.tick(frame(fid=2))  # settle, no change: Jev says no
-    assert (
-        out.phase is Phase.CHOOSING and session.completed == []
-    )  # re-looked, not done
+    assert out.phase is Phase.BLOCKED and session.completed == [] and len(done) == 1
+    assert "may not have taken effect" in out.message
 
 
 def test_step_verification_lets_the_step_stand_when_jev_is_unsure(monkeypatch):
@@ -1760,16 +1759,16 @@ def test_a_step_timing_is_shown_and_audited():
 
 
 @pytest.mark.parametrize(
-    "step, name, again",
+    "step, name",
     [
-        (PlanStep('Click "Pay"', E.CHOSEN_STATE_CHANGES), "Pay", False),
-        (PlanStep("Click the blue button", E.CHOSEN_STATE_CHANGES), "Send now", False),
-        (PlanStep("Fill it in", E.CHOSEN_STATE_CHANGES, "type", "hi"), "Title", False),
-        (PlanStep("Click Insert", E.CHOSEN_STATE_CHANGES), "Insert", True),
+        (PlanStep('Click "Pay"', E.CHOSEN_STATE_CHANGES), "Pay"),
+        (PlanStep("Click the blue button", E.CHOSEN_STATE_CHANGES), "Send now"),
+        (PlanStep("Fill it in", E.CHOSEN_STATE_CHANGES, "type", "hi"), "Title"),
+        (PlanStep("Click Insert", E.CHOSEN_STATE_CHANGES), "Insert"),  # no risky word: "OK" in a payment window (D209)
     ],
 )
 @pytest.mark.parametrize("gone", [False, True])
-def test_a_risky_click_or_typing_that_was_done_is_never_done_twice(step, name, again, gone):
+def test_nothing_that_was_done_is_ever_done_twice(step, name, gone):
     from ghostcursor.providers.schemas import Choice
 
     session, done, clock = _session([step], [_choice("c1")] * 3)
@@ -1786,12 +1785,9 @@ def test_a_risky_click_or_typing_that_was_done_is_never_done_twice(step, name, a
     assert not gone or early.target is None  # no pointer at a control that is not there
     clock.now = ACT_SETTLE_S
     session.tick(_frame(after, frame_id=2))
-    if again:
-        assert session.phase is Phase.CHOOSING
-    else:
-        assert session.phase is Phase.BLOCKED and "check it before" in session.message
-        session.tick(_frame([_c(1, name, kind, state="selected=0")], frame_id=3), confirm=True)
-        assert len(done) == 1
+    assert session.phase is Phase.BLOCKED and "check it before" in session.message
+    session.tick(_frame([_c(1, name, kind, state="selected=0")], frame_id=3), confirm=True)
+    assert len(done) == 1
 
 
 def test_a_step_with_nothing_to_do_is_not_asked_about():

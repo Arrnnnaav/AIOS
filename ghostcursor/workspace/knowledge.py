@@ -173,7 +173,7 @@ def _secret_free(text: str) -> str:
 def _words(text: str) -> set[str]:
     import re
 
-    return set(re.findall(rf"(?:[^\W_]|[{redact.MARKS}]){{2,}}", text.casefold()))
+    return redact.split_unspaced(re.findall(rf"(?:[^\W_]|[{redact.MARKS}]){{2,}}", text.casefold()))
 
 
 _NEG = re.compile(r"\b(no|not|never|cannot|can't|don't|isn't|aren't)\b", re.I)
@@ -844,7 +844,7 @@ class Knowledge:
                     out.append((a, b))
         return out
 
-    def maybe_reworded(self, scope: str, *, limit: int = 30) -> list[tuple[Fact, Fact]]:
+    def maybe_reworded(self, scope: str, *, limit: int = 30, cancelled=lambda: False) -> list[tuple[Fact, Fact]]:
         """Pairs that give different amounts in one unit and share a word, but
         not enough for ``conflicts`` to be sure they are about one thing
         ("refund window", "refund period"). For a model to judge, so never a
@@ -856,6 +856,8 @@ class Knowledge:
             if f.status in USABLE and f.sensitivity != "sensitive" and not f.stale(now)
         ]  # fmt: skip
         for i, a in enumerate(facts):
+            if cancelled():
+                return []
             mine, about = _amounts(a.text)
             for b in facts[i + 1 :] if mine else ():
                 theirs, topic = _amounts(b.text)

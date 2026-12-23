@@ -8892,3 +8892,31 @@ long lines in text to PDF; quotes inside a tool server's command; the job inbox
 over 1 MB; uninstall removes this install's "Start with Windows" shortcut; and,
 found on the way, turning "Start with Windows" on, which always failed in the
 app (no COM on the page's request threads).
+
+## D209 — No step is made twice; the open small issues closed
+**Decision:** Fix every open follow-up of the last reviews that code alone can
+fix and that shows in use.
+
+- **Never twice.** After Act did a step, no reason to look again makes it do
+  that step again, whatever the control is called: "OK" in a payment window
+  names no risk. This replaces D207's exception for plain clicks. When Jev is
+  sure a step had no effect, the run stops, the person looks, and "go on from
+  step N" is offered (D206). The cost: a click an app ignored now needs them.
+- **Asks first:** "Turn camera on", "Present", "Turn notifications off". The
+  person does it: "Turn firewall off" and the like (D195), in any word order.
+- **Paste:** the approval says so when a step pastes and nothing before it in
+  this plan copied anything.
+- **Watch me** leaves out, and says so, a click in a window the app opened since
+  it was last read; it could be taken for the control beneath.
+- **Shared cases** name the papers a teammate added, replaced or took away.
+- **Tool servers** run in a Windows job that ends with them, with every child.
+- **Scans:** a file that waits says so and can be stopped; where Windows reads,
+  it is page by page (about a second more for each).
+- Also: part of a Chinese, Japanese or Thai note is found; Stop in "Find
+  reworded conflicts"; research prefers the responsible office's own page for
+  fees, rules and law (asked of the model, not measured); the banner says when
+  Orbyn only checks the result.
+
+Left open, with the reason, in FOLLOWUPS: what needs real use to tune (the 12 px
+mouse limit, slow key hooks, ESC pressed by accident), and app signing and an
+update that installs itself, which need a certificate.

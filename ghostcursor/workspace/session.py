@@ -602,12 +602,12 @@ class Workspace:
         def ids(pair):
             return pair[0].fid, pair[1].fid
 
-        pairs = self.knowledge.maybe_reworded(self.kb_scope)
+        pairs = self.knowledge.maybe_reworded(self.kb_scope, cancelled=cancelled)
         found, asked = [], 0
         for start in range(0, len(pairs), 10):
             batch = pairs[start : start + 10]
             if start:  # a fact may be made private or retired between requests
-                now = {ids(p) for p in self.knowledge.maybe_reworded(self.kb_scope)}
+                now = {ids(p) for p in self.knowledge.maybe_reworded(self.kb_scope, cancelled=cancelled)}
                 batch = [p for p in batch if ids(p) in now]
             if not batch:
                 continue

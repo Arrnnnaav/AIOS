@@ -72,13 +72,15 @@ HIGH_RISK = re.compile(
     r"book(?:s|ed|ing)?|transfer\w*|subscrib\w*|donat\w*|deposit\w*|withdraw\w*|"
     r"sign[- ]?up|register\w*|registration|create (?:an? |new )?account|"
     r"api[- ]?keys?|access tokens?|merg(?:e|es|ed|ing)|archiv\w*|block(?:s|ed|ing)?|"
-    r"disabl\w*|turn(?:s|ed|ing)? off|schedul\w*|call|proceed\w*|continue anyway|"
+    r"disabl\w*|turn(?:s|ed|ing)? (?:\S+ ){0,3}?off|schedul\w*|call|proceed\w*|continue anyway|"
     r"run anyway|unsafe|captcha|"
     # Others see or hear the person at once (12 Dec review): meetings,
     # broadcasts and recordings.
     r"(?:re)?join(?:s|ed|ing)?|meet now|go live|present now|unmut\w*|"
     r"start (?:the |a |an )?(?:video )?(?:meeting|call|broadcast|stream|recording)|"
     r"turn on (?:the |your |my )?(?:camera|video|mic\w*)|"
+    r"turn (?:the |your |my )?(?:camera|video|mic\w*) on|"
+    r"(?<!\w )present(?! \w)|"  # the button by that name, not the word in a sentence
     r"record (?:the )?(?:meeting|call)|start recording)\b",
     re.IGNORECASE,
 )
@@ -96,6 +98,8 @@ HAND_OFF = re.compile(
     r"\bverify (?:that )?(?:you are|you['\u2019]re) (?:a )?human\b|"
     r"\b(?:disabl\w*|turn(?:s|ed|ing)? off|switch(?:es|ed|ing)? off)\s+(?:\S+\s+){0,3}?"
     r"(?:firewall|antivirus|defender|smartscreen|real-time protection|virus protection)\b|"
+    r"\b(?:turn|switch)(?:s|es|ed|ing)?\s+(?:\S+\s+){0,3}?"
+    r"(?:firewall|antivirus|defender|smartscreen|protection)\s+(?:\S+\s+)?off\b|"
     r"\breal-time protection\b|\btamper protection\b)",
     re.IGNORECASE,
 )
@@ -253,6 +257,17 @@ def pre_approved(plan) -> dict[int, str]:
         if HIGH_RISK.search(quoted[0]) or HIGH_RISK.search(instruction):
             out[n] = _norm(quoted[0])
     return out
+
+
+def _pastes_unknown(plan, number: int) -> bool:
+    """Step NUMBER pastes whatever the clipboard holds and nothing before it
+    in this plan put it there (a plan carried on after its copy step)."""
+
+    actions = [getattr(s, "action", "click") for s in plan.steps[:number]]
+    return actions[-1] == "paste" and not any(
+        a == "copy" or a == "keys" and re.search(r"(?i)ctrl\s*\+\s*[cx]\b", s.text)
+        for a, s in zip(actions[:-1], plan.steps)
+    )
 
 
 def _named_once(instruction: str, frame: ObservationFrame, ids) -> str | None:
@@ -601,10 +616,10 @@ class ModelTeachSession:
         if (
             self.act is not None and self._acted_at is not None and chosen is not None
             and getattr(step, "action", "click") != "none"
-            and (getattr(step, "action", "click") != "click" or needs_confirm(step, chosen))
-        ):  # fmt: skip
+        ):
             # Already done once. Again could pay or send twice, double the text
-            # or repeat a shortcut, and an earlier yes was for one time.
+            # or repeat a shortcut, and an earlier yes was for one time. Any
+            # click counts: "OK" in a payment window names no risk.
             self._block(
                 f"step {self.step + 1} may not have taken effect; "
                 "check it before running Orbyn again"
@@ -792,6 +807,7 @@ class ModelTeachSession:
                     f"{n}. "
                     + ("[RISKY: approving the plan also approves this click] " if n - 1 in ahead else "")
                     + f"{s.describe() if hasattr(s, 'describe') else s.instruction}"
+                    + (" [no step before it copies anything: look at your clipboard first]" if _pastes_unknown(self.plan, n) else "")
                     for n, s in enumerate(self.plan.steps, start=1)
                 )
                 return Display(self.phase, f"Approve to let Orbyn do: {steps}")

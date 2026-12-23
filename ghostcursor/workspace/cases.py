@@ -387,6 +387,7 @@ class Cases:
                 except ValueError:
                     raise ValueError("your own copy of this case cannot be read, so it was left alone") from None
                 case = sharing.merge(mine, theirs)  # too many papers: said, never replaced
+                share["news"] = sharing.papers_changed(mine, case)
             else:
                 if len(list(self.root.glob("*.sealed"))) >= MAX_CASES:
                     raise ValueError(f"at most {MAX_CASES} cases; delete one you no longer need") from None
@@ -420,7 +421,8 @@ class Cases:
                 case = sharing.merge(before, theirs)
             except ValueError as exc:
                 return self._trouble(cid, str(exc))
-            case["share"] = {**share, "problem": ""}
+            news = sharing.papers_changed(before, case) or share.get("news", "")
+            case["share"] = {**share, "problem": "", **({"news": news} if news else {})}
             if case != before:
                 self._save(case)
         try:

@@ -64,7 +64,7 @@ def test_a_look_from_after_the_click_is_judged():
     session, _, clock, asked, frame = _no_change_seen()
     clock.now = 10.0 + ACT_SETTLE_S + 0.3
     shown = session.tick(dataclasses.replace(frame, at=12.2, began=10.1))
-    assert asked and shown.phase is Phase.CHOOSING
+    assert asked and shown.phase is Phase.BLOCKED
 
 
 def test_only_a_step_refused_before_any_input_is_not_done(monkeypatch):

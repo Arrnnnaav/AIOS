@@ -75,6 +75,17 @@ def _windows_at(x: int, y: int) -> set[int]:
     return {win32gui.GetAncestor(hwnd, 2), win32gui.GetAncestor(hwnd, 3)} if hwnd else set()
 
 
+def _just_opened(frame, label: str) -> bool:
+    """The app has another window open than when it was last read, so what was
+    read does not show what the person clicked in it."""
+
+    from ghostcursor.harness.uia_reader import window_facts
+
+    bound = next(b for b in frame.windows if b.label == label)
+    then = next((count for name, _, count in frame.facts if name == label), None)
+    return window_facts(bound.hwnd, bound.identity.pid, bound.identity.executable)[1] != then
+
+
 def watch(
     observer,
     deadline: float,
@@ -85,6 +96,7 @@ def watch(
     button=_button_down,
     cursor=_cursor,
     windows_at=_windows_at,
+    just_opened=_just_opened,
     clock=time.monotonic,
     sleep=time.sleep,
 ) -> TeachPlan | None:
@@ -115,6 +127,13 @@ def watch(
             # window lying over one of them (Orbyn's own page, a chat).
             on_top = windows_at(x, y) if under else ()
             control = next((c for c in under if bound.get(c.window) in on_top), None)
+            if (
+                control is not None
+                and set(on_top) - set(bound.values())  # a dialog or menu of the app
+                and just_opened(frame, control.window)
+            ):
+                say("That window had only just opened, so this click was not noted; add the step yourself.")
+                control = None
             if control is not None:
                 key = (control.window, control.runtime_id)
                 if key != last_key:  # a double click is one step

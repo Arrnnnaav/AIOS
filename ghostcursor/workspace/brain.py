@@ -55,7 +55,7 @@ _STOP = set(
 
 def _words(text: str) -> set[str]:
     found = re.findall(rf"(?:[^\W_]|['{redact.MARKS}]){{2,}}", text.lower())
-    return {w for w in found if w not in _STOP}
+    return redact.split_unspaced(w for w in found if w not in _STOP)
 
 
 @dataclass(frozen=True)

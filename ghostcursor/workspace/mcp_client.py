@@ -140,6 +140,26 @@ def _environment() -> dict:
     return {k: v for k, v in os.environ.items() if k.upper() in _KEEP_ENV}
 
 
+def _job_for(proc):
+    """A Windows job that ends everything in it when closed: also a child
+    whose own parent has gone, which taskkill /T no longer finds."""
+
+    handle = getattr(proc, "_handle", None)
+    if handle is None:  # a test's stand-in
+        return None
+    try:
+        import win32job
+
+        job = win32job.CreateJobObject(None, "")
+        limits = win32job.QueryInformationJobObject(job, win32job.JobObjectExtendedLimitInformation)
+        limits["BasicLimitInformation"]["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        win32job.SetInformationJobObject(job, win32job.JobObjectExtendedLimitInformation, limits)
+        win32job.AssignProcessToJobObject(job, int(handle))
+        return job
+    except Exception:  # noqa: BLE001 - taskkill below still ends the tree
+        return None
+
+
 class _Server:
     """One running stdio server, spoken to one JSON-RPC line at a time."""
 
@@ -180,6 +200,7 @@ class _Server:
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env=_environment(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), cwd=str(workdir),
         )
+        self.job = _job_for(self.proc)
         self.lines: queue.Queue = queue.Queue()
         threading.Thread(target=self._read, daemon=True, name="mcp-read").start()
         self.next_id = 0
@@ -198,6 +219,12 @@ class _Server:
             except (OSError, subprocess.SubprocessError):
                 pass
             self.proc.kill()
+        self._end_job()
+
+    def _end_job(self) -> None:
+        if self.job is not None:
+            self.job.Close()
+            self.job = None
 
     def _read(self) -> None:
         for raw in self.proc.stdout:
@@ -268,6 +295,7 @@ class _Server:
                 self.proc.wait(2)
             except subprocess.TimeoutExpired:
                 pass  # ponytail: a server that ignores kill is left to Windows
+        self._end_job()  # what it started and left behind
 
 
 def _with_server(name: str, job, *, spawn=subprocess.Popen, cancelled=lambda: False):

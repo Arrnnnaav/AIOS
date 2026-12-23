@@ -3365,7 +3365,7 @@ root-relative path (\\x.cmd) is refused; a .cmd/.bat server refuses
 
 - A PATH entry equal to the current folder still finds a planted program
   (the person's own PATH, as any shell); optionally drop it.
-- HIGH_RISK: "Turn camera on" (split verb) and a bare "Present" do not ask.
+- RESOLVED 2026-12-23 (D209): "Turn camera on" and a bare "Present" ask.
 
 ## Review of 294421e (D205, 2026-12-22) — no BLOCKING
 
@@ -3375,7 +3375,7 @@ that broke in its first step; an edited undo plan lost its goal; a window
 closed during the goal check made a finished run "a window changed"; a screen
 too big for one request; loop tests for ESC and the time limit. Open:
 
-- The acting banner still says a key or the mouse stops Orbyn while only the
+- RESOLVED 2026-12-23 (D209): the acting banner still says a key or the mouse stops Orbyn while only the
   goal check runs (nothing acts then; ESC, Stop and the limit end it).
 
 ## Review of 15d8bf8 (D206, 2026-12-22) — no BLOCKING
@@ -3386,12 +3386,12 @@ me; a fact made private between two requests could still go out; a failed
 later request lost the conflicts found; repeated rows; Stop on the last page
 was ignored; a turned reading with few lines could replace a full one. Open:
 
-- Carrying on from a paste step pastes whatever is on the clipboard now. The
+- RESOLVED 2026-12-23 (D209): carrying on from a paste step pastes whatever is on the clipboard now. The
   approval says "pastes what is on your clipboard"; warn when no copy step
   comes before it.
-- Where Windows reads scans, all pages are one call: one page number is shown.
-- A second file waiting for the reader shows no strip and no Stop.
-- `maybe_reworded` compares all pairs and does not hear Stop (thousands of facts).
+- RESOLVED 2026-12-23 (D209): where Windows reads scans, all pages are one call: one page number is shown.
+- RESOLVED 2026-12-23 (D209): a second file waiting for the reader shows no strip and no Stop.
+- RESOLVED 2026-12-23 (D209): `maybe_reworded` compares all pairs and does not hear Stop (thousands of facts).
 - A poor upside-down scan may yield fewer than 3 lines and never be turned:
   check on real scans.
 
@@ -3403,13 +3403,13 @@ away blocked before it settled; "nothing to do" steps never block; Watch me
 with two overlapping chosen windows; the scope name in exports; questions
 about a stopped job's result. Open:
 
-- A click with no risky word ("OK" in a payment dialog) is made again when Jev
+- RESOLVED 2026-12-23 (D209): a click with no risky word ("OK" in a payment dialog) is made again when Jev
   is sure it had no effect.
-- Watch me: the app's own new dialog, opened since the last look, can record
+- RESOLVED 2026-12-23 (D209): Watch me: the app's own new dialog, opened since the last look, can record
   the control beneath it.
-- Dictation refuses an ordinary field whose name says "console" or "terminal".
-- Tool servers: a Job Object would also end a child whose parent has exited.
-- Joining or syncing a case takes the newer of two same-named papers and a
+- Kept on purpose (safe side): dictation refuses an ordinary field whose name says "console" or "terminal".
+- RESOLVED 2026-12-23 (D209): tool servers: a Job Object would also end a child whose parent has exited.
+- RESOLVED 2026-12-23 (D209): joining or syncing a case takes the newer of two same-named papers and a
   teammate's removals without saying which papers changed.
 
 ## From D208 (23 Dec)
@@ -3417,8 +3417,8 @@ about a stopped job's result. Open:
 - An agent installed by a team bundle from before D208 counts as the person's
   own: it is neither replaced nor removed until they delete it.
 - A read that began just after a click may be too early for a slow app; Jev may
-  then say "no" and a plain, not risky click is made again. Ask for a margin.
+  then say "no" and the run stops for the person to look (never again a second
+  click, D209). Ask for a margin if real runs stop too often.
 - After a step refused before any input, the crash note still says it may have
   happened (safe side).
-- Words are not split in Chinese, Japanese or Thai: such a note is found only
-  by the same run of characters.
+- RESOLVED 2026-12-23 (D209): words are not split in Chinese, Japanese or Thai.
