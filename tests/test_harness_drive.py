@@ -344,7 +344,7 @@ def _observer_with_reads(monkeypatch, reads):
     monkeypatch.setattr(teach_live, "is_minimized", lambda hwnd: False)
     monkeypatch.setattr(teach_live, "WindowObservation", lambda *a: a)
     monkeypatch.setattr(
-        teach_live, "build_frame", lambda fid, at, obs, unnamed=False: ("frame", fid)
+        teach_live, "build_frame", lambda fid, at, obs, unnamed=False, began=None: ("frame", fid)
     )
     binding = SimpleNamespace(
         label="w1", hwnd=1, identity=SimpleNamespace(pid=2, executable="x.exe")

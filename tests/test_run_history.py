@@ -263,7 +263,7 @@ def test_undo_takes_the_run_that_broke_in_its_first_step(tmp_path):
         app._remember_run(1, plan, ["excel.exe"], [(1, "you confirmed"), (2, "you confirmed")], 0, act=True)
         app._remember_run(1, plan, ["word.exe"], [], 2, act=True, tried=[1])
         assert app.runs()[0]["tried"] is True and "tried" not in app.runs()[1]
-        app.ws._plan_for = lambda need: needs.append(need) or plan
+        app.ws._plan_for = lambda need, **_k: needs.append(need) or plan
         app.handle("undo_plan", {})
         assert "word.exe" in needs[0] and "may have done one more" in needs[0]
     finally:

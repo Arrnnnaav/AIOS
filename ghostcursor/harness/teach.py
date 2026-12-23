@@ -315,6 +315,12 @@ UNSEEN = "acted (no change seen)"
 _TYPED = frozenset({"type", "paste", "paste_text"})
 
 
+def _seen_from(frame: ObservationFrame) -> float:
+    """When the reading of this frame started; what it shows is no newer."""
+
+    return frame.at if frame.began is None else frame.began
+
+
 def typed_into(chosen: Candidate, after: ObservationFrame) -> bool:
     """True when the chosen field's value length changed: the typed text
     landed. Needs the same field (runtime id) read both times; a partial
@@ -738,7 +744,7 @@ class ModelTeachSession:
                 # partly read window shows nothing about the result.
                 since = self.clock() - self._ended_at
                 if since < ACT_SETTLE_S or (
-                    (frame.at <= self._ended_at or frame.incomplete or frame.minimized)
+                    (_seen_from(frame) <= self._ended_at or frame.incomplete or frame.minimized)
                     and since < CHECK_WAIT_S
                 ):
                     return Display(self.phase, self.message)
@@ -954,9 +960,16 @@ class ModelTeachSession:
                 and getattr(step, "action", "click") in _TYPED
                 and typed_into(self._chosen, frame)
             )
+            # Two seconds later the newest look may still be from before the
+            # step (one read takes up to 2.5 s): it shows nothing about it.
+            fresh = self._acted_at is None or not (
+                _seen_from(frame) < self._acted_at or frame.incomplete
+            )
+            if settled and not fresh and self.clock() - self._acted_at < CHECK_WAIT_S:
+                settled = False
             settle_why = "nothing to do" if getattr(step, "action", "click") == "none" else UNSEEN
             if (
-                settled and not observed and not typed and not confirm and self.act is not None
+                settled and fresh and not observed and not typed and not confirm and self.act is not None
                 and getattr(step, "action", "click") != "none"  # nothing to have taken effect
             ):  # fmt: skip
                 # Step-verification (D179): no deterministic change was seen, so

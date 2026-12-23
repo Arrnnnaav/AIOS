@@ -13,6 +13,8 @@ param(
     [string]$InstallDir,
     [string]$StartMenuLnk,
     [string]$DesktopLnk,
+    # "Start with Windows" (Settings) makes this one; uninstalling removes it.
+    [string]$StartupLnk,
     # Explorer's "Ask Orbyn about this file" verb (HKCU, or HKLM with -AllUsers).
     [string]$VerbKey = 'Software\Classes\*\shell\Orbyn.AskFile'
 )
@@ -34,6 +36,8 @@ if (-not $SourceDir) { $SourceDir = Join-Path $PSScriptRoot '..\dist\Orbyn' }
 if (-not $InstallDir) { $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Orbyn' }
 if (-not $StartMenuLnk) { $StartMenuLnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Orbyn.lnk' }
 if (-not $DesktopLnk) { $DesktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Orbyn.lnk' }
+
+if (-not $StartupLnk) { $StartupLnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\Orbyn.lnk' }
 
 $InstallDir = [IO.Path]::GetFullPath($InstallDir)
 if ([IO.Path]::GetFileName($InstallDir) -ne 'Orbyn') { throw 'Install directory must end in Orbyn.' }
@@ -95,6 +99,11 @@ try {
 
     if ($Uninstall) {
         Remove-Item -LiteralPath $StartMenuLnk, $DesktopLnk -Force -ErrorAction SilentlyContinue
+        # Only if it starts this install, never another copy of Orbyn.
+        if (Test-Path -LiteralPath $StartupLnk) {
+            $starts = (New-Object -ComObject WScript.Shell).CreateShortcut($StartupLnk).TargetPath
+            if ($starts -eq (Join-Path $InstallDir 'Orbyn.exe')) { Remove-Item -LiteralPath $StartupLnk -Force }
+        }
         Remove-AskVerb
         if (Test-Path -LiteralPath $InstallDir) { Remove-Item -LiteralPath $InstallDir -Recurse -Force }
         Write-Host 'Orbyn uninstalled; local workspace data was kept.'

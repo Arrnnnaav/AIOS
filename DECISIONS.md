@@ -8855,3 +8855,37 @@ requests (from their documentation, not tried with a key); Stop for a scan
 while Orbyn is busy; Undo after a run that broke in its first step; steps with
 nothing to do; `python -m ghostcursor.workspace.app`; http sources in a
 handoff; the Today card; the number of a team bundle after the folder moved.
+
+## D208 — Enter approves only from the page; code review of 23 Dec fixed
+**Decision:** Fix all 24 findings of a second whole-tree code review. The ones
+that change a rule:
+
+- **Enter** approves (or marks a step done) only when no other button, link or
+  field has the focus. Before, Enter on Stop approved the next step.
+- **A look from before the click proves nothing.** Act asks Jev whether a step
+  worked only with a frame whose reading began after the step and is complete
+  (`ObservationFrame.began`). If none arrives in 6 s the step stands as "no
+  change seen"; it is never made again on an old look.
+- **Undo** offers only steps that may have happened. Whether anything was
+  pressed or typed is counted where input is made (`act.inputs_sent`), not
+  guessed from the refusal.
+- **Private words** are hidden in handoffs and the exported brief, and a
+  private Brain name is "my" in every export. What a step types is never
+  masked, since the mask would be typed into a real app: such a handoff is
+  refused, such a team skill is withheld and counted.
+- **Speech models** are fetched only if the organisation's provider list allows
+  `huggingface` (Whisper) or `github` (the wake word).
+- **Dates** (2027-03-31) are no phone numbers. Office's stand-in names ("User",
+  "Admin") are no private words.
+- **Team:** what the owner takes out of the bundle leaves the staff PCs too
+  (only what a bundle installed); a reworded or renumbered rule arrives.
+- **Brain:** a fact with another number or a "not" is never a duplicate; notes
+  in any script are kept for good; erasing leaves "remembering off" as it was.
+- **Stop** ends asking, ideas, plans and research at once.
+
+Also fixed: orders per date in the supply sheet; "twenty twenty seven" and
+repeated digits in dictation; web subtitles without hours, with names or a BOM;
+long lines in text to PDF; quotes inside a tool server's command; the job inbox
+over 1 MB; uninstall removes this install's "Start with Windows" shortcut; and,
+found on the way, turning "Start with Windows" on, which always failed in the
+app (no COM on the page's request threads).

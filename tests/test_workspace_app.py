@@ -2935,7 +2935,9 @@ def test_start_with_windows_is_a_startup_shortcut_on_and_off(tmp_path, monkeypat
     exe.parent.mkdir()
     exe.write_bytes(b"")
     assert not appmod.autostart_on()
-    appmod.set_autostart(True, exe=exe)
+    page = threading.Thread(target=appmod.set_autostart, args=(True,), kwargs={"exe": exe})
+    page.start()  # as the page asks for it: on a thread of its own
+    page.join(20)
     assert appmod.autostart_on() and appmod._startup_link().name == "Orbyn.lnk"
     appmod.set_autostart(False)
     assert not appmod.autostart_on()

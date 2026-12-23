@@ -38,6 +38,24 @@ def _clean(text: object, limit: int) -> str:
     return scrub(sanitize(text, limit))
 
 
+def _hide(text: object, limit: int) -> str:
+    """As it goes out: the private words hidden too."""
+
+    from ghostcursor import redact, settings
+
+    return redact.scrub(_clean(text, limit), (), terms=settings.private_terms())[0]
+
+
+def _typed(n: int, text: str) -> str:
+    """What a step types goes out as it is or not at all: a teammate's Orbyn
+    would type "[NAME_1]" into a real app."""
+
+    plain = sanitize(text, MAX_ACTION_TEXT)
+    if _hide(plain, MAX_ACTION_TEXT) != plain:
+        raise ValueError(f"step {n} types something private; change that step before handing off")
+    return plain
+
+
 def _text(value: object, limit: int) -> str:
     """A received field: a string, or the handoff is refused."""
 
@@ -60,7 +78,7 @@ def export(ws, sender: str) -> str:
         {
             int(n)
             for t in ws.turns
-            if t.speaker == "assistant" and t.text.startswith("[teach r")
+            if t.speaker == "assistant" and t.text.startswith(f"[teach r{ws.proposal.revision}]")
             for n in _DONE.findall(t.text)
         }
     )
@@ -71,20 +89,20 @@ def export(ws, sender: str) -> str:
         "kind": KIND,
         "version": VERSION,
         "from": _clean(sender, 60) or "a teammate",
-        "goal": _clean(ws.goal, 300),
+        "goal": _hide(ws.goal, 300),
         "revision": ws.proposal.revision if ws.proposal else 1,
         "done": [n for n in done if 1 <= n <= len(ws.plan.steps)],
         "plan": [
             {
-                "instruction": _clean(s.instruction, MAX_INSTRUCTION_CHARS),
+                "instruction": _hide(s.instruction, MAX_INSTRUCTION_CHARS),
                 "expected_change": s.expected_change.value,
                 "action": s.action,
-                "text": _clean(s.text, MAX_ACTION_TEXT),
+                "text": _typed(n, s.text),
             }
-            for s in ws.plan.steps
+            for n, s in enumerate(ws.plan.steps, start=1)
         ],
         "sources": [
-            {"url": _clean(url, 500), "title": _clean(title, 200)}
+            {"url": _hide(url, 500), "title": _hide(title, 200)}
             for url, title in [
                 s for s in sources.items() if s[0].startswith("https://")
             ][:MAX_SOURCES]  # parse takes no other kind

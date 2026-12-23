@@ -106,7 +106,7 @@ def convert_media(src, to: str, *, dest_dir=None) -> Path:
 
 #: One cue timestamp, either SRT ("," ms) or VTT ("." ms).
 _CUE = re.compile(
-    r"(\d{2}:\d{2}:\d{2})[.,](\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2})[.,](\d{3})"
+    r"\s*((?:\d{2,}:)?\d{2}:\d{2})[.,](\d{3})\s*-->\s*((?:\d{2,}:)?\d{2}:\d{2})[.,](\d{3})"
 )
 
 
@@ -115,20 +115,22 @@ def _parse_cues(text: str) -> list[tuple[str, str, str]]:
     Pure Python -- no dependency. A WEBVTT header and SRT index lines are
     dropped; blocks without a valid timestamp line are skipped."""
 
-    text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    text = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n").strip()
     text = re.sub(r"\AWEBVTT[^\n]*\n(?:[^\n]*\n)*?\n", "", text)  # drop VTT header
     cues = []
     for block in re.split(r"\n[ \t]*\n", text):
         lines = [ln for ln in block.strip().splitlines() if ln.strip()]
-        if lines and lines[0].strip().isdigit():  # SRT index line
+        if len(lines) > 1 and not _CUE.match(lines[0]):  # an SRT number, a VTT name
             lines = lines[1:]
         if not lines:
             continue
         m = _CUE.match(lines[0])
         if not m:
             continue
-        start = f"{m.group(1)},{m.group(2)}"
-        end = f"{m.group(3)},{m.group(4)}"
+        start, end = (
+            f"{t if t.count(':') == 2 else '00:' + t},{ms}"  # VTT may leave the hours out
+            for t, ms in (m.group(1, 2), m.group(3, 4))
+        )
         cues.append((start, end, "\n".join(lines[1:]).strip()))
     return cues
 
@@ -181,15 +183,29 @@ def text_to_pdf(src, *, dest_dir=None) -> Path:
 
     try:
         from reportlab.lib.pagesizes import letter
+        from reportlab.lib.utils import simpleSplit
+        from reportlab.pdfbase.pdfmetrics import stringWidth
         from reportlab.pdfgen import canvas
     except ImportError as exc:
         raise RuntimeError("reportlab is not installed; pip install reportlab") from exc
     src = Path(src)
     out = _dest(src, "pdf", Path(dest_dir) if dest_dir else None)
     pdf = canvas.Canvas(str(out), pagesize=letter)
+    width = letter[0] - 80
+
+    def fit(line: str):
+        for part in simpleSplit(line, "Helvetica", 12, width) or [""]:
+            while stringWidth(part, "Helvetica", 12) > width:  # one very long word
+                n = next(k for k in range(len(part), 0, -1) if k == 1 or stringWidth(part[:k], "Helvetica", 12) <= width)
+                yield part[:n]
+                part = part[n:]
+            yield part
+
     y = 750
-    for line in src.read_text(encoding="utf-8", errors="replace").splitlines():
-        pdf.drawString(40, y, line[:120])
+    text = src.read_text(encoding="utf-8", errors="replace")
+    for line in (part for whole in text.splitlines() for part in fit(whole)):
+        pdf.setFont("Helvetica", 12)  # a new page forgets it
+        pdf.drawString(40, y, line)
         y -= 14
         if y < 40:
             pdf.showPage()

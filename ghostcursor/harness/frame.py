@@ -127,6 +127,8 @@ class ObservationFrame:
     facts: tuple[tuple[str, str, int], ...] = ()
     #: (label, window rectangle); local only, for redacted pictures (D179).
     window_rects: tuple[tuple[str, Rect], ...] = ()
+    #: When reading started (``at`` is when it ended): what it shows can be this old.
+    began: float | None = None
 
     def get(self, cid: str) -> Candidate | None:
         return next((c for c in self.candidates if c.cid == cid), None)
@@ -197,6 +199,7 @@ def build_frame(
     observations: Sequence[WindowObservation],
     *,
     unnamed: bool = False,
+    began: float | None = None,
 ) -> ObservationFrame:
     """Filter, deduplicate, order and cap the candidates of every bound window.
     ``unnamed`` keeps controls with no accessible name (icon-only buttons):
@@ -260,6 +263,7 @@ def build_frame(
         tuple(o.binding.label for o in observations if o.minimized),
         tuple((o.binding.label, o.title, o.owned_windows) for o in observations),
         tuple((o.binding.label, o.window_rect) for o in observations),
+        began=began,
     )
 
 

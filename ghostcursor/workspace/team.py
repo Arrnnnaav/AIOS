@@ -28,6 +28,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -202,6 +203,13 @@ def publish(
             withheld += 1
             continue
         plan = task_skills.load_skill(name, dest_dir=skills_dir)
+        if any(
+            hide(part) != part
+            for s in plan.steps
+            for part in (s.text, *re.findall(r'"([^"]+)"', s.instruction))
+        ):  # typed or matched exactly: "[NAME_1]" would go into a real app
+            withheld += 1
+            continue
         skills[name] = [
             {
                 "instruction": hide(s.instruction),
@@ -238,7 +246,7 @@ def publish(
     }
     audit.record("team_publish", **counts)
     # Not published because a name in it holds a private word: said, so it can be changed.
-    return {**counts, "withheld for a private word in a name or list": withheld} if withheld else counts
+    return {**counts, "withheld for a private word in a name, list or typed text": withheld} if withheld else counts
 
 
 def _seen_path(knowledge) -> Path:
@@ -317,7 +325,7 @@ def sync(knowledge, *, skills_dir=None, agents_root=None) -> dict:
         if isinstance(t, str) and t.strip()
     ]
     kept = set()
-    for _action, fid in knowledge.ingest(wanted, source="team: owner", scope=TEAM_SCOPE):
+    for _action, fid in knowledge.ingest(wanted, source="team: owner", scope=TEAM_SCOPE, exact=True):
         fact = knowledge.get(fid) if fid else None
         if fact is None or fact.status == "superseded":
             continue
@@ -345,9 +353,12 @@ def sync(knowledge, *, skills_dir=None, agents_root=None) -> dict:
             continue
     # The verified bundle's skills, by name: only these count as the team's
     # (their ratings go to the owner's playbook report).
+    for gone in task_skills.team_skill_names(dest_dir=skills_dir) - set(installed):
+        task_skills.delete_skill(gone, dest_dir=skills_dir)  # the owner withdrew it
     task_skills.set_team_skills(installed, dest_dir=skills_dir)
     count = 0
     if agents_root is not None:
+        here = []
         for value in bundle["agents"]:
             try:
                 spec = agents.parse_agent(json.dumps(value))
@@ -361,9 +372,15 @@ def sync(knowledge, *, skills_dir=None, agents_root=None) -> dict:
                     }
                 )
                 agents.save(agents_root, spec)
+                here.append(spec.name)
                 count += 1
             except (ProviderError, ValueError, TypeError):
                 continue
+        # Only what an earlier bundle installed: "team-" is no reserved name
+        # for agents, so one the person made is never removed.
+        for gone in agents.team_names(agents_root) - set(here):
+            agents.delete(agents_root, gone)
+        agents.set_team_names(agents_root, here)
     seen_path.parent.mkdir(parents=True, exist_ok=True)
     seen_path.write_text(str(bundle["sequence"]), encoding="utf-8")
     _store_sequence(pinned, bundle["sequence"])

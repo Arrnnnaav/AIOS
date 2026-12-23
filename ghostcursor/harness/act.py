@@ -103,9 +103,24 @@ class _INPUT(ctypes.Structure):
     _fields_ = [("type", wintypes.DWORD), ("u", _UNION)]
 
 
+#: How many times this process pressed or typed anything: tells a step that
+#: was refused before any input from one that may have changed something.
+_sent = 0
+
+
+def inputs_sent() -> int:
+    return _sent
+
+
+def _count_input() -> None:
+    global _sent
+    _sent += 1
+
+
 def _send(events: list[_INPUT]) -> None:
     if not events:
         return
+    _count_input()  # first: a partial send counts too
     array = (_INPUT * len(events))(*events)
     sent = _user32.SendInput(len(events), array, ctypes.sizeof(_INPUT))
     if sent != len(events):
@@ -615,6 +630,7 @@ def press_without_mouse(
                     state["stop"] = "held"
                     return
                 state["started"] = True
+                _count_input()
             press()
         except Exception as exc:
             state["error"] = exc

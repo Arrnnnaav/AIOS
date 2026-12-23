@@ -290,6 +290,27 @@ def delete(root: Path, name: str) -> None:
     (_dir(root) / f"{name}.md").unlink(missing_ok=True)  # its notes go with it
 
 
+def _team_path(root: Path) -> Path:
+    return _dir(root) / ".team-agents.json"  # no agent name starts with a dot
+
+
+def set_team_names(root: Path, names) -> None:
+    """The agents the last verified team bundle installed (team.sync only)."""
+
+    from ghostcursor.workspace import write_atomic
+
+    _dir(root).mkdir(parents=True, exist_ok=True)
+    write_atomic(_team_path(root), json.dumps(sorted(set(names))))
+
+
+def team_names(root: Path) -> set[str]:
+    try:
+        names = json.loads(_team_path(root).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {n for n in names if isinstance(n, str) and _NAME.fullmatch(n)} if isinstance(names, list) else set()
+
+
 # --- the agent's own notes (HeyClicky "Clickys" keep an AGENTS.md) ------------
 # A persistent named agent remembers between runs through dated notes in
 # <root>/agents/<name>.md. Notes are what the user tells it (scrubbed of

@@ -119,6 +119,15 @@ def own_private_terms(path: Path | None = None) -> tuple[str, ...]:
     return redact.clean_terms(value)
 
 
+#: What Office is given when nobody typed a name: hiding these would blank
+#: everyday words ("Each user must log in").
+_NO_NAME = frozenset(
+    "user users username admin administrator owner guest default office windows "
+    "microsoft home personal private company organization organisation work test "
+    "pc laptop computer desktop none unknown na n/a me hp dell lenovo asus acer".split()
+)
+
+
 def identity_terms() -> tuple[str, ...]:
     """This computer's own names for its person: the Office author name and
     company (shown in comments and document properties). Read here each
@@ -137,7 +146,7 @@ def identity_terms() -> tuple[str, ...]:
                     value = winreg.QueryValueEx(key, name)[0]
                 except OSError:
                     continue
-                if isinstance(value, str):
+                if isinstance(value, str) and not set(value.casefold().split()) <= _NO_NAME:
                     out.append(value)
     except OSError:
         pass

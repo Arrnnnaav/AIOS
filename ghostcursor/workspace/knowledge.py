@@ -173,7 +173,7 @@ def _secret_free(text: str) -> str:
 def _words(text: str) -> set[str]:
     import re
 
-    return set(re.findall(r"[a-z0-9]{2,}", text.casefold()))
+    return set(re.findall(rf"(?:[^\W_]|[{redact.MARKS}]){{2,}}", text.casefold()))
 
 
 _NEG = re.compile(r"\b(no|not|never|cannot|can't|don't|isn't|aren't)\b", re.I)
@@ -215,6 +215,12 @@ def _amounts_differ(a: str, b: str) -> bool:
     if not small or not (small <= large if len(small) > 1 else small == large):
         return False
     return any(mine[unit].isdisjoint(theirs[unit]) for unit in mine.keys() & theirs.keys())
+
+
+def _numbers(text: str) -> list[str]:
+    import re
+
+    return sorted(re.findall(r"\d+(?:[.,]\d+)*", text))
 
 
 def _disagree(a: str, b: str) -> bool:
@@ -468,6 +474,7 @@ class Knowledge:
         scope: str,
         sensitivity: str = "normal",
         episode: str | None = None,
+        exact: bool = False,
     ) -> list[tuple[str, int]]:
         """Connector ingestion (Mem0's two-phase extract-then-reconcile, made
         owner-safe): each text that is not already present is added as a
@@ -475,7 +482,9 @@ class Knowledge:
         scope is skipped (noop). Unlike Mem0, ingestion never updates or
         deletes an existing fact -- that stays the owner's decision (review,
         supersede, retire). Returns (action, fid) per input: 'added' with the
-        new fid, 'duplicate' with the existing fid, or 'skipped' with 0."""
+        new fid, 'duplicate' with the existing fid, or 'skipped' with 0.
+        Another number or a "not" is never a duplicate, however long the rest;
+        ``exact`` (the owner's signed facts) takes only the same text as one."""
 
         existing = [
             f for f in self.list(scope=scope) if f.status != "retired"
@@ -493,12 +502,16 @@ class Knowledge:
             if not norm or not words:
                 results.append(("skipped", 0))
                 continue
-            match = max(
-                existing,
+            match = next((f for f in existing if f.text.casefold() == norm.casefold()), None) if exact else max(
+                (f for f in existing if _numbers(f.text) == _numbers(norm)),
                 key=lambda f: _jaccard(words, _words(f.text)),
                 default=None,
             )
-            if match and _jaccard(words, _words(match.text)) >= self.DUP_THRESHOLD:
+            if match and (
+                exact
+                or _jaccard(words, _words(match.text)) >= self.DUP_THRESHOLD
+                and not _disagree(match.text, norm)
+            ):
                 self.tighten(match.fid, source, sensitivity)
                 results.append(("duplicate", match.fid))
                 continue

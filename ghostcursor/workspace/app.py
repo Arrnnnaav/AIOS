@@ -30,7 +30,7 @@ import tempfile
 import threading
 import time
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -434,7 +434,7 @@ class App:
 
     def _load_background_jobs(self) -> list[dict]:
         try:
-            if self.job_path.stat().st_size > 1024 * 1024:
+            if self.job_path.stat().st_size > 8 * 1024 * 1024:  # 20 full answers, escaped
                 raise ValueError("job inbox too large")
             rows = json.loads(self.job_path.read_text(encoding="utf-8"))
             keys = {"id", "question", "answer", "state", "created", "ended", "routine"}
@@ -686,7 +686,13 @@ class App:
         """Run ``fn`` on the worker; one long job at a time (the page waits)."""
 
         future, row = self._begin_run(label, fn)
-        return self._finish_run(future, row)
+        try:
+            result = self._finish_run(future, row)
+        except CancelledError:
+            raise ValueError("Stopped.") from None
+        if row["state"] == "stopped" and not result and label in ("Planning", "Suggesting ways"):
+            raise ValueError("Stopped.")  # not "the model is not available"
+        return result
 
     def start_research_job(
         self, question: str, *, routine: str = "", kind: str = "research"
@@ -1109,7 +1115,7 @@ class App:
                 + "), using the app's own Undo "
                 "(its button, or the Edit menu's Undo), and nothing else"
             )
-            plan = self.run("Planning", lambda: ws._plan_for(need))
+            plan = self.run("Planning", lambda: ws._plan_for(need, cancelled=self.stop.is_set))
             if plan is None:
                 raise ValueError("No plan: the model is not available.")
             ws._propose(plan)
@@ -1764,8 +1770,7 @@ class App:
             if ws.knowledge is None:
                 raise ValueError("no Company Brain")
             md = ws.knowledge.export_markdown(ws.kb_scope)
-            private = redact.scrub(ws.kb_scope.replace("-", " "), terms=settings.private_terms())[1]
-            out = _fresh(self.downloads, f"{'my' if private else ws.kb_scope}.company-brain", ".md")
+            out = _fresh(self.downloads, f"{_shown_scope(ws.kb_scope)}.company-brain", ".md")
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(md, encoding="utf-8", newline="\n")
             return {"path": str(out)}
@@ -1790,7 +1795,7 @@ class App:
             if action == "training_export":  # the same workflows, to teach a model
                 if not flows:
                     raise ValueError("save a workflow first; each one becomes an example")
-                out = _fresh(self.downloads, f"{ws.kb_scope}.orbyn-training", ".jsonl")
+                out = _fresh(self.downloads, f"{_shown_scope(ws.kb_scope)}.orbyn-training", ".jsonl")
                 lines = [
                     json.dumps(
                         {
@@ -1811,7 +1816,7 @@ class App:
             if action == "evals_export":
                 if not flows:
                     raise ValueError("save a workflow first; each one becomes a test case")
-                out = _fresh(self.downloads, f"{ws.kb_scope}.orbyn-evals", ".jsonl")
+                out = _fresh(self.downloads, f"{_shown_scope(ws.kb_scope)}.orbyn-evals", ".jsonl")
                 out.write_text(
                     "".join(
                         json.dumps(
@@ -1838,7 +1843,7 @@ class App:
                 raise ValueError("nothing to export yet: review a fact or save a workflow")
             lines = [
                 "---",
-                f"name: orbyn-{re.sub(r'[^a-z0-9]+', '-', ws.kb_scope.lower()).strip('-') or 'default'}",
+                f"name: orbyn-{re.sub(r'[^a-z0-9]+', '-', _shown_scope(ws.kb_scope).lower()).strip('-') or 'default'}",
                 "description: How this team works. Reviewed facts and step-by-step "
                 "workflows exported from Orbyn. Use it before answering or acting on "
                 "this team's processes.",
@@ -1856,7 +1861,7 @@ class App:
                 lines += [f"## {name}", "", *[f"{n}. {s}" for n, s in enumerate(steps, 1)], ""]
             if not flows:
                 lines.append("_(no saved workflows yet)_")
-            out = _fresh(self.downloads, f"{ws.kb_scope}.orbyn-skills", ".md")
+            out = _fresh(self.downloads, f"{_shown_scope(ws.kb_scope)}.orbyn-skills", ".md")
             out.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8", newline="\n")
             return {"path": str(out), "facts": len(facts), "workflows": len(flows)}
         if action == "evals_run":  # how well does each model know these workflows?
@@ -1967,13 +1972,13 @@ class App:
                 # that job for the message it was asked on, once.
                 ws._say("user", text)  # the yes shows, so the job has a cause
                 if offered == "research":
-                    answer = self.run("Researching", lambda: ws.research(about))
+                    answer = self.run("Researching", lambda: ws.research(about, cancelled=self.stop.is_set))
                     return {"answer": answer, "did": "research"}
                 # A plan is only drafted here; Guide me / Do it for me and
                 # their approval still come after (rule 2).
-                if offered == "ideate" and self.run("Suggesting ways", ws.ideate):
+                if offered == "ideate" and self.run("Suggesting ways", lambda: ws.ideate(cancelled=self.stop.is_set)):
                     return {"did": "ideate"}
-                if offered == "plan" and self.run("Planning", ws.make_plan) is not None:
+                if offered == "plan" and self.run("Planning", lambda: ws.make_plan(cancelled=self.stop.is_set)) is not None:
                     return {"did": "plan"}
                 raise ValueError("Nothing came back: the model is not available.")
             reply = self.run("Thinking", lambda: ws.discuss(text, cancelled=self.stop.is_set))
@@ -1990,7 +1995,7 @@ class App:
         if action == "research":
             if not text:
                 raise ValueError("ask a question")
-            return {"answer": self.run("Researching", lambda: ws.research(text))}
+            return {"answer": self.run("Researching", lambda: ws.research(text, cancelled=self.stop.is_set))}
         if action == "plan_from_video":  # a tutorial the person plays becomes the plan
             if not _voice_ready():
                 raise ValueError("Follow a video needs voice, which is not part of this build of Orbyn.")
@@ -2009,7 +2014,7 @@ class App:
                 source = str(body.get("name", "pasted steps"))[:120] or "pasted steps"
                 if not material.strip() or len(material) > MAX_FILE_CHARS:
                     raise ValueError("paste the steps, or a web address that starts with https://")
-            plan = self.run("Planning", lambda: ws.plan_from_guide(material, source, note))
+            plan = self.run("Planning", lambda: ws.plan_from_guide(material, source, note, cancelled=self.stop.is_set))
             if plan is None:
                 raise ValueError("No plan: the model is not available.")
             return {"steps": len(plan.steps), "from": source}
@@ -2218,12 +2223,12 @@ class App:
         if action == "evidence":
             return {"text": ws.evidence(_whole(body.get("n")))}
         if action == "ideate":
-            if not self.run("Suggesting ways", ws.ideate):
+            if not self.run("Suggesting ways", lambda: ws.ideate(cancelled=self.stop.is_set)):
                 raise ValueError("No ideas: the model is not available.")
             return {}
         if action == "plan":
             idea = _whole(body.get("idea"))
-            plan = self.run("Planning", lambda: ws.make_plan(idea))
+            plan = self.run("Planning", lambda: ws.make_plan(idea, cancelled=self.stop.is_set))
             if plan is None:
                 raise ValueError("No plan: the model is not available.")
             return {}
@@ -2634,6 +2639,9 @@ class App:
             tried.append(number)
             self._note_acting(step, number, plan, apps)
 
+        def not_done(number: int) -> None:
+            tried.remove(number)  # refused before any input: nothing to undo
+
         try:
             code = run_model_teach(
                 "undo the changes Orbyn just made" if undoing else self.ws.goal,
@@ -2650,6 +2658,7 @@ class App:
                 used=used,
                 skill=self._team_skill() if step == 1 else "",
                 before_act=before_act,
+                not_done=not_done,
                 checked=checked,
             )
         except BaseException:
@@ -3263,14 +3272,20 @@ def set_autostart(on: bool, *, exe: Path | None = None) -> None:
     exe = exe or _packaged_exe()
     if exe is None:
         raise ValueError("Start with Windows needs the installed Orbyn app")
+    import pythoncom
     import win32com.client
 
     link.parent.mkdir(parents=True, exist_ok=True)
-    shortcut = win32com.client.Dispatch("WScript.Shell").CreateShortcut(str(link))
-    shortcut.TargetPath = str(exe)
-    shortcut.WorkingDirectory = str(exe.parent)
-    shortcut.Description = "Orbyn"
-    shortcut.Save()
+    pythoncom.CoInitialize()  # the page's requests run on threads without COM
+    try:
+        shortcut = win32com.client.Dispatch("WScript.Shell").CreateShortcut(str(link))
+        shortcut.TargetPath = str(exe)
+        shortcut.WorkingDirectory = str(exe.parent)
+        shortcut.Description = "Orbyn"
+        shortcut.Save()
+        del shortcut  # released before COM ends
+    finally:
+        pythoncom.CoUninitialize()
 
 
 def _lock_path() -> Path:
@@ -3431,6 +3446,12 @@ def _ensure_ollama() -> None:
     finally:
         if dll_dir is not None:
             dll_dir(sys._MEIPASS)
+
+
+def _shown_scope(scope: str) -> str:
+    """The Brain's name for a file made to be shared; "my" for a private one."""
+
+    return "my" if redact.scrub(scope.replace("-", " "), terms=settings.private_terms())[1] else scope
 
 
 def _guides_all():

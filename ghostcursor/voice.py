@@ -59,7 +59,12 @@ def strip_fillers(text: str) -> str:
 
     text = re.sub(r"(?i)(^|[\s,])(?:um+|uh+|uhm|erm?|hmm+|mm+)\b[,.]?\s*", r"\1", text)
     for _ in range(2):
-        text = re.sub(r"(?i)\b(\w+)[,.]?\s+\1\b(?=[\s,.!?]|$)", r"\1", text)
+        # Not numbers: "555 555 1234" and "five five" are said that way.
+        text = re.sub(
+            r"(?i)\b([^\W\d]+)[,.]?\s+\1\b(?=[\s,.!?]|$)",
+            lambda m: m.group(0) if m.group(1).lower() in _SMALL else m.group(1),
+            text,
+        )
     return re.sub(r"^[,\s]+", "", re.sub(r"[ \t]{2,}", " ", text)).strip()
 
 
@@ -81,6 +86,25 @@ _SMALL.update(
 _SCALES = {"hundred": 100, "thousand": 1000, "million": 1_000_000,
            "billion": 1_000_000_000, "trillion": 1_000_000_000_000}  # fmt: skip
 _BIG = {"million", "billion", "trillion"}
+
+
+def _tens_unit(a: str, b: str) -> bool:
+    return _SMALL[a] >= 20 and 1 <= _SMALL[b] <= 9
+
+
+def _digits_said(tokens: list[str], start: int) -> int:
+    """Length of a run such as "twenty twenty seven" or "five six seven": a
+    year or a string of digits, not a sum. 0 when it is an ordinary number."""
+
+    end = start
+    words = [t.lower().strip(",.!?") for t in tokens]
+    while end < len(words) and words[end] in _SMALL:
+        end += 1
+    run = words[start:end]
+    odd = any(not _tens_unit(a, b) for a, b in zip(run, run[1:])) or any(
+        _tens_unit(a, b) and _tens_unit(b, c) for a, b, c in zip(run, run[1:], run[2:])
+    )
+    return len(run) if odd else 0
 
 
 def _parse_number(tokens: list[str], start: int):
@@ -119,6 +143,8 @@ def _parse_number(tokens: list[str], start: int):
             current = 1
             seen = True
         elif w in _SMALL:
+            if i > start and clean(i - 1) in _SMALL and not _tens_unit(clean(i - 1), w):
+                break
             current += _SMALL[w]
             seen = True
         elif w in _SCALES and seen:
@@ -157,6 +183,9 @@ def apply_numbers(text: str) -> str:
     tokens = text.split(" ")
     i = 0
     while i < len(tokens):
+        if said := _digits_said(tokens, i):
+            i += said  # left as it was said
+            continue
         parsed = _parse_number(tokens, i)
         if not parsed:
             i += 1

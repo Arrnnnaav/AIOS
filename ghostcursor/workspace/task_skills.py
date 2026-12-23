@@ -90,7 +90,7 @@ def list_skills(*, dest_dir: Path | None = None) -> list[str]:
     directory = _dir(dest_dir)
     if not directory.exists():
         return []
-    return sorted(p.stem for p in directory.glob("*.json"))
+    return sorted(p.stem for p in directory.glob("*.json") if p.name != _TEAM_MANIFEST)
 
 
 def delete_skill(name: str, *, dest_dir: Path | None = None) -> bool:

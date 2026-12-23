@@ -3411,3 +3411,13 @@ about a stopped job's result. Open:
 - Tool servers: a Job Object would also end a child whose parent has exited.
 - Joining or syncing a case takes the newer of two same-named papers and a
   teammate's removals without saying which papers changed.
+
+## From D208 (23 Dec)
+
+- An agent installed by a team bundle from before D208 is not in the new list
+  of team agents, so its withdrawal is not noticed until a newer bundle has
+  installed it once more.
+- A handoff masks a private word inside a quoted control name; the receiver's
+  Orbyn then cannot find that control and asks.
+- Words are not split in Chinese, Japanese or Thai: such a note is found only
+  by the same run of characters.

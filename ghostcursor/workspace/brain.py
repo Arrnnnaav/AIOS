@@ -54,7 +54,8 @@ _STOP = set(
 
 
 def _words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9']{2,}", text.lower()) if w not in _STOP}
+    found = re.findall(rf"(?:[^\W_]|['{redact.MARKS}]){{2,}}", text.lower())
+    return {w for w in found if w not in _STOP}
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,8 @@ class PersonalMemory:
 def _supported(text: str, user_turn: str) -> bool:
     """Most of the memory's content words are in the user's own turn."""
 
+    if text.split() == user_turn.split():
+        return bool(text.strip())  # the person's own note, in any script
     words = _words(text)
     return bool(words) and len(words & _words(user_turn)) / len(words) >= MIN_SUPPORT
 
@@ -361,5 +364,6 @@ class Brain:
     def erase_all(self) -> None:
         with self._db:
             self._db.execute("DELETE FROM memories")
-            self._db.execute("DELETE FROM meta")
+            # Remembering switched off stays off.
+            self._db.execute("DELETE FROM meta WHERE key != 'paused'")
         self._db.execute("VACUUM")

@@ -103,7 +103,7 @@ def keywords_text(sp) -> str:
 def _download(url: str, dest):
     from ghostcursor import policy
 
-    if policy.max_egress() == policy.LOCAL:  # offline: nothing is fetched
+    if not policy.allows("github"):  # offline, or not on the organisation's list
         raise RuntimeError("everything stays on this computer: copy the wake-word model in by hand")
     import urllib.request
 

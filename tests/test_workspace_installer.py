@@ -31,12 +31,14 @@ def test_installer_stages_updates_rolls_back_and_recovers(tmp_path):
     links.mkdir()
     start = links / "start.lnk"
     desktop = links / "desktop.lnk"
+    startup = links / "startup.lnk"
 
     def run(*extra):
         return subprocess.run(
             ["pwsh", "-NoProfile", "-File", str(script),
              "-SourceDir", str(source), "-InstallDir", str(install),
              "-StartMenuLnk", str(start), "-DesktopLnk", str(desktop),
+             "-StartupLnk", str(startup),
              "-VerbKey", VERB, *extra],
             capture_output=True, text=True, timeout=30,
         )
@@ -95,7 +97,20 @@ def test_installer_stages_updates_rolls_back_and_recovers(tmp_path):
     personal = tmp_path / "GhostCursor" / "kb.sqlite"
     personal.parent.mkdir()
     personal.write_text("personal data", encoding="utf-8")
+    def starts(target):  # "Start with Windows", as Settings makes it
+        subprocess.run(
+            ["pwsh", "-NoProfile", "-Command",
+             f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{startup}'); "
+             f"$s.TargetPath = '{target}'; $s.Save()"],
+            check=True, timeout=30,
+        )  # fmt: skip
+
+    starts(tmp_path / "Other" / "Orbyn.exe")
     assert run("-Uninstall").returncode == 0
+    assert startup.exists()  # it starts another copy of Orbyn
+    starts(install / "Orbyn.exe")
+    assert run("-Uninstall").returncode == 0
+    assert not startup.exists()
     assert not install.exists() and not start.exists() and not desktop.exists()
     assert _verb_command() is None
     import winreg

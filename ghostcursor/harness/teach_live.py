@@ -95,7 +95,7 @@ class Observer(threading.Thread):
         try:
             frame_id = misses = 0
             while not self._halt.is_set():
-                observations, missed = [], None
+                observations, missed, began = [], None, time.monotonic()
                 for binding in self.bindings:
                     wake_web_page(binding.hwnd)
                     rect, controls, timed_out = read_window(binding.hwnd)
@@ -130,7 +130,7 @@ class Observer(threading.Thread):
                     continue
                 frame_id += 1
                 frame = build_frame(
-                    frame_id, time.monotonic(), observations, unnamed=self.unnamed
+                    frame_id, time.monotonic(), observations, unnamed=self.unnamed, began=began
                 )
                 with self._lock:
                     self._latest = frame
@@ -570,6 +570,7 @@ def run_model_teach(
     used: list | None = None,
     skill: str = "",
     before_act=lambda step: None,
+    not_done=lambda step: None,
     checked: list | None = None,
 ) -> int:
     """``sketch`` (prototype) draws each step as a hand-drawn circle with an
@@ -645,6 +646,7 @@ def run_model_teach(
 
             def live(step, target, took_over=None):
                 before_act(session.step + 1)
+                sent = act_mod.inputs_sent()
                 try:
                     return _live_perform(
                         step,
@@ -655,6 +657,10 @@ def run_model_teach(
                         press,
                         took_over,
                     )
+                except BaseException:
+                    if act_mod.inputs_sent() == sent:  # refused before any input
+                        not_done(session.step + 1)
+                    raise
                 finally:
                     observer.poke()  # see the step's change now, not in 0.4 s
 

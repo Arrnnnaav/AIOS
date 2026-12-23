@@ -87,8 +87,9 @@ def _model(name: str):
 
     from ghostcursor import policy
 
-    # Offline: use only weights already on this computer; never download.
-    local = policy.max_egress() == policy.LOCAL
+    # Offline, or a provider list without it: only weights already on this
+    # computer; never download.
+    local = not policy.allows("huggingface")
     return WhisperModel(name, device="cpu", compute_type="int8", local_files_only=local)
 
 

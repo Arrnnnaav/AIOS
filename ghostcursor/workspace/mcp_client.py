@@ -24,7 +24,6 @@ import json
 import os
 import queue
 import re
-import shlex
 import subprocess
 import tempfile
 import threading
@@ -61,11 +60,34 @@ def servers() -> list[dict]:
     ][:MAX_SERVERS] if isinstance(data, list) else []
 
 
+def _split(command: str) -> list[str]:
+    """A command line cut up by Windows' own rules (--root="C:\\My Docs" is
+    one argument), so it means what it means in a terminal."""
+
+    if not command:  # Windows would answer with this program's own path
+        return []
+    import ctypes
+
+    count = ctypes.c_int()
+    split = ctypes.windll.shell32.CommandLineToArgvW
+    split.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int)]
+    split.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    found = split(command, ctypes.byref(count))
+    if not found:
+        raise ValueError("that command cannot be read")
+    try:
+        return [found[i] for i in range(count.value)]
+    finally:
+        free = ctypes.windll.kernel32.LocalFree
+        free.argtypes = [ctypes.c_void_p]
+        free(found)
+
+
 def add_server(name: str, command: str) -> None:
     name = " ".join(str(name).split())
     if not _NAME.fullmatch(name):
         raise ValueError("give the tool server a short name (letters, digits, spaces)")
-    args = [a.strip('"') for a in shlex.split(str(command), posix=False)]
+    args = _split(str(command).strip())
     if not args:
         raise ValueError("give the command that starts the tool server")
     kept = [s for s in servers() if s["name"] != name]

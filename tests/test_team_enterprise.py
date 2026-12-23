@@ -616,7 +616,11 @@ def test_private_words_never_leave_in_a_team_bundle(owner, tmp_path, monkeypatch
     from ghostcursor import settings
 
     monkeypatch.setattr(settings, "private_terms", lambda *a: ("Orion",))
-    steps = TeachPlan((PlanStep("Open the Orion folder", ExpectedChange.CHOSEN_STATE_CHANGES, "type", "for Orion"),))
+    steps = TeachPlan((PlanStep("Open the Orion folder", ExpectedChange.CHOSEN_STATE_CHANGES, "type", "for the client"),))
+    typed = TeachPlan((PlanStep("Fill it in", ExpectedChange.CHOSEN_STATE_CHANGES, "type", "for Orion"),))
+    quoted = TeachPlan((PlanStep('Click "Orion" (Tab)', ExpectedChange.CHOSEN_STATE_CHANGES),))
+    for name, plan in (("types it", typed), ("names it", quoted)):  # a mask would be typed or looked for
+        task_skills.save_skill(name, plan, dest_dir=tmp_path / "os")
     task_skills.save_skill("weekly report", steps, dest_dir=tmp_path / "os")
     task_skills.save_skill("orion report", steps, dest_dir=tmp_path / "os")
     from ghostcursor.workspace import agents
@@ -634,7 +638,7 @@ def test_private_words_never_leave_in_a_team_bundle(owner, tmp_path, monkeypatch
     assert counts["agents"] == 1
     text = (owner.folder / "orbyn" / "team.json").read_text(encoding="utf-8")
     assert "orion" not in text.casefold() and "pays in 30 days" in text
-    assert counts["skills"] == 1 and 5 in [v for k, v in counts.items() if "withheld" in k]
+    assert counts["skills"] == 1 and 7 in [v for k, v in counts.items() if "withheld" in k]
     assert "Orion" not in brain.export_markdown("default")
     assert "Orion" not in brain.export_markdown("Orion")  # nor in the title
     assert "Orion" in str(brain.export_scope("default", private_words=False))  # used on this PC only

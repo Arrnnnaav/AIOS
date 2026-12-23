@@ -140,7 +140,7 @@ def us_content(fields: dict, text: str) -> str:
 def supply(fields: dict, text: str, *, today: datetime.date | None = None) -> str:
     today = today or datetime.date.today()
     buffer = number(fields.get("buffer"), "Safety weeks", high=104)
-    items: dict[str, list[tuple]] = {}
+    items: dict[tuple, list[tuple]] = {}  # one need: this item by this date
     for n, row in enumerate(
         read_rows(text, ("item", "supplier", "lead weeks", "needed by", "price")), 2
     ):
@@ -151,7 +151,7 @@ def supply(fields: dict, text: str, *, today: datetime.date | None = None) -> st
         weeks = number(row["lead weeks"], f"Row {n} lead weeks", high=1000)
         price = number(row["price"], f"Row {n} price")
         order_by = needed - datetime.timedelta(days=round(7 * (weeks + buffer)))
-        items.setdefault(row["item"].lower(), []).append(
+        items.setdefault((row["item"].lower(), needed), []).append(
             (order_by, price, row["supplier"], row["item"], needed)
         )
     rows, late, single = [], 0, []
@@ -165,7 +165,7 @@ def supply(fields: dict, text: str, *, today: datetime.date | None = None) -> st
         )
         left = (best[0] - today).days
         late += left < 0
-        if len({q[2].lower() for q in quotes}) == 1:
+        if len({q[2].lower() for q in quotes}) == 1 and best[3] not in single:
             single.append(best[3])
         state = (
             f"LATE by {-left} days"

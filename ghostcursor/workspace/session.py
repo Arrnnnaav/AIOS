@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from ghostcursor import redact, telemetry
+from ghostcursor import redact, settings, telemetry
 from ghostcursor.brief import append_turn, brief_path, load_brief
 from ghostcursor.providers.envelope import (
     Envelope,
@@ -897,7 +897,7 @@ class Workspace:
             return "no such research answer"
         return evidence_view(self.research_graphs[n - 1 if n else -1])
 
-    def ideate(self) -> tuple[Idea, ...]:
+    def ideate(self, *, cancelled=lambda: False) -> tuple[Idea, ...]:
         """IDEATE: a few approaches, each with its assumptions and unknowns,
         before anything is planned. Recorded in the brief; () if unavailable."""
 
@@ -906,7 +906,8 @@ class Workspace:
         )
         try:
             ideas = self.gateway.complete(
-                envelope, IDEATE_SYSTEM, IDEAS_SCHEMA, parse_ideas, purpose="ideation"
+                envelope, IDEATE_SYSTEM, IDEAS_SCHEMA, parse_ideas, purpose="ideation",
+                cancelled=cancelled,
             )
         except ProviderError:
             return ()
@@ -918,7 +919,7 @@ class Workspace:
         )
         return ideas
 
-    def make_plan(self, idea: int = 0) -> TeachPlan | None:
+    def make_plan(self, idea: int = 0, *, cancelled=lambda: False) -> TeachPlan | None:
         """PLAN: a proposal from the brief and memories; the user reads it.
         ``idea`` (1-based) plans the approach the user picked; its text is
         model output, so it travels as data, never as the goal."""
@@ -948,7 +949,7 @@ class Workspace:
             context["past_runs"] = [Tainted.of("run_lesson", lessons.as_text(r)) for r in past]
         envelope = Envelope(task="teach", trusted=trusted, tainted=context)
         try:
-            plan = self.gateway.plan(envelope)
+            plan = self.gateway.plan(envelope, cancelled=cancelled)
         except ProviderError:
             return None
         self._propose(plan)
@@ -1181,7 +1182,7 @@ class Workspace:
         "point at each one on their screen"
     )
 
-    def plan_from_guide(self, material: str, source: str, note: str = ""):
+    def plan_from_guide(self, material: str, source: str, note: str = "", *, cancelled=lambda: False):
         """A how-to (a help page, a manual section, pasted steps) becomes the
         plan, to be shown with Guide me or done with Do it for me after the
         usual approval. NOTE is the person's own words about what they want."""
@@ -1189,14 +1190,14 @@ class Workspace:
         if not str(material).strip():
             raise ValueError("that page has no text to follow")
         need = self.GUIDE_NEED + (f". The person wants: {note.strip()[:300]}" if note.strip() else "")
-        plan = self._plan_for(need, outline=str(material))
+        plan = self._plan_for(need, outline=str(material), cancelled=cancelled)
         if plan is None:
             return None
         self._say("user", f"Guide me through the how-to from {source}" + (f": {note.strip()[:300]}" if note.strip() else ""))
         self._propose(plan)
         return plan
 
-    def _plan_for(self, need: str, outline: str = ""):
+    def _plan_for(self, need: str, outline: str = "", *, cancelled=lambda: False):
         """A TeachPlan toward an arbitrary need (not the session goal), with any
         matching app skill as guidance. None if no model answers. Shared by the
         one-step router and the skill drafter. NEED is trusted: the user's own
@@ -1217,7 +1218,7 @@ class Workspace:
             )[1]
         try:
             return self.gateway.plan(
-                Envelope(task="teach", trusted=trusted, tainted=tainted)
+                Envelope(task="teach", trusted=trusted, tainted=tainted), cancelled=cancelled
             )
         except ProviderError:
             return None
@@ -1380,7 +1381,8 @@ class Workspace:
             if names:
                 saved.append(f"- **{label}:** {', '.join(names)}")
         lines += ["", "## Saved", *(saved or ["_(nothing saved yet)_"])]
-        return "\n".join(lines) + "\n"
+        # The whole file, names and todos too: it is made to be shared.
+        return redact.scrub("\n".join(lines), terms=settings.private_terms())[0] + "\n"
 
     def related(self, query: str) -> str:
         """Backlinks view (D186, Reflect/Mem): for a query, the owner's facts
