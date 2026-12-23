@@ -8872,13 +8872,16 @@ that change a rule:
 - **Private words** are hidden in handoffs and the exported brief, and a
   private Brain name is "my" in every export. What a step types is never
   masked, since the mask would be typed into a real app: such a handoff is
-  refused, such a team skill is withheld and counted.
+  refused, such a team skill is withheld and counted. The same for a quoted
+  control name.
 - **Speech models** are fetched only if the organisation's provider list allows
   `huggingface` (Whisper) or `github` (the wake word).
-- **Dates** (2027-03-31) are no phone numbers. Office's stand-in names ("User",
+- **Dates** (2027-03-31) are no phone numbers, so they now reach the model,
+  except after "born", "birth" or "DOB". Office's stand-in names ("User",
   "Admin") are no private words.
 - **Team:** what the owner takes out of the bundle leaves the staff PCs too
-  (only what a bundle installed); a reworded or renumbered rule arrives.
+  (only what a bundle installed; the person's notes stay); a team agent never
+  replaces one the person made under that name; a reworded or renumbered rule arrives.
 - **Brain:** a fact with another number or a "not" is never a duplicate; notes
   in any script are kept for good; erasing leaves "remembering off" as it was.
 - **Stop** ends asking, ideas, plans and research at once.

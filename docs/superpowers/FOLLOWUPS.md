@@ -3414,10 +3414,11 @@ about a stopped job's result. Open:
 
 ## From D208 (23 Dec)
 
-- An agent installed by a team bundle from before D208 is not in the new list
-  of team agents, so its withdrawal is not noticed until a newer bundle has
-  installed it once more.
-- A handoff masks a private word inside a quoted control name; the receiver's
-  Orbyn then cannot find that control and asks.
+- An agent installed by a team bundle from before D208 counts as the person's
+  own: it is neither replaced nor removed until they delete it.
+- A read that began just after a click may be too early for a slow app; Jev may
+  then say "no" and a plain, not risky click is made again. Ask for a margin.
+- After a step refused before any input, the crash note still says it may have
+  happened (safe side).
 - Words are not split in Chinese, Japanese or Thai: such a note is found only
   by the same run of characters.

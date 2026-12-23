@@ -123,6 +123,13 @@ def test_input_is_counted_where_it_is_made(monkeypatch):
     assert act.inputs_sent() == before + 2
 
 
+def test_the_page_keeps_the_enter_guard():
+    """Seen in a browser below; here so that the everyday lane notices too."""
+
+    page = appmod.Path(appmod.__file__).with_name("app.html").read_text(encoding="utf-8")
+    assert 'e.key === "Enter" && !own && ' in page and page.count('api("signal")') <= 2
+
+
 @pytest.mark.interactive
 def test_enter_on_stop_never_approves(served, monkeypatch):  # noqa: F811
     playwright = pytest.importorskip("playwright.sync_api")
@@ -165,9 +172,10 @@ def test_private_words_stay_out_of_a_handoff(private, tmp_path):
     ws.make_plan()
     ws._propose(TeachPlan((PlanStep("Open the Orion folder", E.CHOSEN_STATE_CHANGES, "type", "March"),)))
     assert "orion" not in handoff.export(ws, "Asha").casefold()
-    for typed in ("for Orion", "to bob@acme.com"):  # a mask would be typed for real
-        ws._propose(TeachPlan((PlanStep("Fill it in", E.CHOSEN_STATE_CHANGES, "type", typed),)))
-        with pytest.raises(ValueError, match="step 1 types something private"):
+    for said, typed in (("Fill it in", "for Orion"), ("Fill it in", "to bob@acme.com"), ("Click \u201cOrion\u201d", "")):
+        # a mask would be typed, or looked for
+        ws._propose(TeachPlan((PlanStep(said, E.CHOSEN_STATE_CHANGES, "type" if typed else "click", typed),)))
+        with pytest.raises(ValueError, match="step 1 types or names something private"):
             handoff.export(ws, "Asha")
 
 
@@ -228,7 +236,9 @@ def test_dates_are_no_phone_numbers():
     hidden = redact.scrub(text)[0]
     assert all(d in hidden for d in ("2027-03-31,", "2026-12-24 2027-01-02")) and "9999" not in hidden
     assert "[PHONE_1]" in redact.scrub("+91 98765 43210")[0]
-    assert "[PHONE_1]" in redact.scrub("ring 2027-93-31 00")[0]  # no date
+    assert redact.scrub("at 2027-03-31 14:30")[0] == "at 2027-03-31 14:30"
+    for hide in ("ring 2027-93-31 00", "+82 10-2012-11-20", "+49 30 2012-10-12", "0171 2012-10-12", "Born on 1985-03-12", "DOB: 1985-03-12", "2027-03-31 0171"):
+        assert "[PHONE_1]" in redact.scrub(hide)[0], hide
 
 
 # --- team and Brain ----------------------------------------------------------
@@ -262,13 +272,18 @@ def test_what_the_owner_withdraws_leaves_the_team(owner, tmp_path):  # noqa: F81
         team.sync(staff, skills_dir=theirs, agents_root=at_staff)
         return task_skills.list_skills(dest_dir=theirs), [s.name for s in agents.list_specs(at_staff)]
 
+    agents.save(at_owner, dataclasses.replace(spec, name="mine"))  # sent as "team-mine" too
+    agents.save(at_staff, dataclasses.replace(spec, name="team-mine", description="My own"))
     skills, specs = round_trip()
+    assert agents.load(at_staff, "team-mine").description == "My own"  # theirs, not replaced
+    agents.add_note(at_staff, "team-biller", "Ask before the 5th")
+    agents.delete(at_owner, "mine")
     assert len(skills) == 3 and len(specs) == 2 and not any(s.startswith(".") for s in skills)
     task_skills.delete_skill("drop", dest_dir=mine)
     agents.delete(at_owner, "biller")
     skills, specs = round_trip()
     assert len(skills) == 2 and "own" in skills and not any("drop" in s for s in skills)
-    assert specs == ["team-mine"]
+    assert specs == ["team-mine"] and "Ask before the 5th" in str(agents.notes(at_staff, "team-biller"))
 
 
 def test_a_rule_the_owner_rewords_arrives_and_the_old_one_goes(owner, tmp_path):  # noqa: F811

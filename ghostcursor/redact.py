@@ -131,8 +131,10 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 #: ``re``: without them a Hindi or Thai word falls to pieces.
 MARKS = "\u0300-\u036f\u064b-\u065f\u0900-\u0963\u0970-\u0dff\u0e31-\u0e4e"
 
-#: A date as 2027-03-31: no phone number, and often the point of the sentence.
-_DATE = re.compile(r"(?<!\d)((?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))(?!\d)")
+#: Only dates as 2027-03-31 (and the hour after one): no phone number, and often
+#: the point of the sentence. With any other digit or a "+" it may be a phone.
+_DATES = re.compile(r"(?:(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])[ ()-]*)+(?:(?<= )\d{1,2})?")
+_BIRTH = re.compile(r"(?i)\b(?:born|birth\w*|dob|d\.o\.b)\b")
 
 
 #: The patterns that need a secret-like word, and a cheap test for one: text
@@ -255,12 +257,11 @@ def scrub(
         original = m if isinstance(m, str) else m.group(0)
         if category == "CARD" and not _luhn_ok(original):
             return original  # not a real card: leave it
-        if category == "PHONE" and not isinstance(m, str) and _DATE.search(original):
-            # The dates stay; what is around them is looked at by itself.
-            return "".join(
-                part if n % 2 else m.re.sub(lambda x: _sub("PHONE", x), part)
-                for n, part in enumerate(_DATE.split(original))
-            )
+        if (
+            category == "PHONE" and not isinstance(m, str) and _DATES.fullmatch(original)
+            and not _BIRTH.search(m.string[max(0, m.start() - 24) : m.start()])
+        ):  # fmt: skip
+            return original
         if original in seen:
             return seen[original]
         counts[category] = counts.get(category, 0) + 1

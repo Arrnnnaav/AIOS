@@ -283,11 +283,12 @@ def list_specs(root: Path) -> list[AgentSpec]:
     return out
 
 
-def delete(root: Path, name: str) -> None:
+def delete(root: Path, name: str, *, notes: bool = True) -> None:
     if not _NAME.fullmatch(name or ""):
         raise ValueError(f"not an agent name: {name!r}")
     (_dir(root) / f"{name}.json").unlink(missing_ok=True)
-    (_dir(root) / f"{name}.md").unlink(missing_ok=True)  # its notes go with it
+    if notes:
+        (_dir(root) / f"{name}.md").unlink(missing_ok=True)  # its notes go with it
 
 
 def _team_path(root: Path) -> Path:

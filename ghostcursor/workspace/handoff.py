@@ -46,13 +46,15 @@ def _hide(text: object, limit: int) -> str:
     return redact.scrub(_clean(text, limit), (), terms=settings.private_terms())[0]
 
 
-def _typed(n: int, text: str) -> str:
-    """What a step types goes out as it is or not at all: a teammate's Orbyn
-    would type "[NAME_1]" into a real app."""
+def _typed(n: int, step) -> str:
+    """What a step types, and the control it names, go out as they are or not
+    at all: a teammate's Orbyn would type or look for "[NAME_1]"."""
 
-    plain = sanitize(text, MAX_ACTION_TEXT)
-    if _hide(plain, MAX_ACTION_TEXT) != plain:
-        raise ValueError(f"step {n} types something private; change that step before handing off")
+    from ghostcursor.harness.teach import _QUOTED
+
+    plain = sanitize(step.text, MAX_ACTION_TEXT)
+    if any(_hide(t, MAX_ACTION_TEXT) != t for t in (plain, *_QUOTED.findall(sanitize(step.instruction, MAX_INSTRUCTION_CHARS)))):
+        raise ValueError(f"step {n} types or names something private; change that step before handing off")
     return plain
 
 
@@ -88,6 +90,7 @@ def export(ws, sender: str) -> str:
     value = {
         "kind": KIND,
         "version": VERSION,
+        # Not hidden: the person types their own name here to be known by it.
         "from": _clean(sender, 60) or "a teammate",
         "goal": _hide(ws.goal, 300),
         "revision": ws.proposal.revision if ws.proposal else 1,
@@ -97,7 +100,7 @@ def export(ws, sender: str) -> str:
                 "instruction": _hide(s.instruction, MAX_INSTRUCTION_CHARS),
                 "expected_change": s.expected_change.value,
                 "action": s.action,
-                "text": _typed(n, s.text),
+                "text": _typed(n, s),
             }
             for n, s in enumerate(ws.plan.steps, start=1)
         ],

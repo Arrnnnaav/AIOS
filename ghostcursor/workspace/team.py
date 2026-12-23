@@ -28,7 +28,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 import sys
 import time
 from pathlib import Path
@@ -165,6 +164,7 @@ def publish(
     team folder. Returns counts."""
 
     from ghostcursor import policy
+    from ghostcursor.harness.teach import _QUOTED
     from ghostcursor.workspace import agents, task_skills
 
     if policy.max_egress() < policy.TEXT:  # as handoff.export (D180)
@@ -206,7 +206,7 @@ def publish(
         if any(
             hide(part) != part
             for s in plan.steps
-            for part in (s.text, *re.findall(r'"([^"]+)"', s.instruction))
+            for part in (s.text, *_QUOTED.findall(s.instruction))
         ):  # typed or matched exactly: "[NAME_1]" would go into a real app
             withheld += 1
             continue
@@ -353,12 +353,22 @@ def sync(knowledge, *, skills_dir=None, agents_root=None) -> dict:
             continue
     # The verified bundle's skills, by name: only these count as the team's
     # (their ratings go to the owner's playbook report).
-    for gone in task_skills.team_skill_names(dest_dir=skills_dir) - set(installed):
+    # One that is still sent but could not be read here stays as it was.
+    before, sent = task_skills.team_skill_names(dest_dir=skills_dir), {SKILL_PREFIX + str(n) for n in bundle["skills"]}
+    for gone in before - set(installed) - sent:
         task_skills.delete_skill(gone, dest_dir=skills_dir)  # the owner withdrew it
-    task_skills.set_team_skills(installed, dest_dir=skills_dir)
+    task_skills.set_team_skills(set(installed) | before & sent, dest_dir=skills_dir)
     count = 0
     if agents_root is not None:
-        here = []
+        # Only what a bundle installed is replaced or removed: "team-" is no
+        # reserved name for agents, so the person may have made one.
+        before = agents.team_names(agents_root)
+        own = {s.name: s for s in agents.list_specs(agents_root) if s.name not in before}
+        here = {SKILL_PREFIX + str(v.get("name")) for v in bundle["agents"] if isinstance(v, dict)}
+        for gone in before - here:
+            agents.delete(agents_root, gone, notes=False)  # the notes are the person's
+        # Named before they are written: a sync cut short still knows them.
+        agents.set_team_names(agents_root, here - set(own))
         for value in bundle["agents"]:
             try:
                 spec = agents.parse_agent(json.dumps(value))
@@ -371,16 +381,12 @@ def sync(knowledge, *, skills_dir=None, agents_root=None) -> dict:
                         "deny": tuple(spec.deny),
                     }
                 )
+                if spec.name in own:
+                    continue
                 agents.save(agents_root, spec)
-                here.append(spec.name)
                 count += 1
             except (ProviderError, ValueError, TypeError):
                 continue
-        # Only what an earlier bundle installed: "team-" is no reserved name
-        # for agents, so one the person made is never removed.
-        for gone in agents.team_names(agents_root) - set(here):
-            agents.delete(agents_root, gone)
-        agents.set_team_names(agents_root, here)
     seen_path.parent.mkdir(parents=True, exist_ok=True)
     seen_path.write_text(str(bundle["sequence"]), encoding="utf-8")
     _store_sequence(pinned, bundle["sequence"])

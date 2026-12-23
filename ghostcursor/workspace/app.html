@@ -2743,7 +2743,7 @@ document.addEventListener("keydown", (e) => {
   }
   // On a button or field, Enter is for that one: on Stop it must never approve.
   const on = document.activeElement;
-  const own = on && on.id !== "doneBtn" && on.matches("button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [contenteditable=true]");
+  const own = on && on.id !== "doneBtn" && !(on.id === "input" && S.busy === "Listening") && on.matches("button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [contenteditable=true]");
   if (e.key === "Enter" && !own && !$("ask").open && !$("sheet").open && ["Hearing the video", "Watching", "Guiding", "Acting", "Pointing", "Listening"].includes(S.busy)) { e.preventDefault(); if (!e.repeat) api("signal").catch(() => {}); }
   if (e.key === "Escape") api("stop").catch(() => {});
 });
