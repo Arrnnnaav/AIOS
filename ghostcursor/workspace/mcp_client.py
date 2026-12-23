@@ -141,8 +141,10 @@ def _environment() -> dict:
 
 
 def _job_for(proc):
-    """A Windows job that ends everything in it when closed: also a child
-    whose own parent has gone, which taskkill /T no longer finds."""
+    """A Windows job that ends everything in it when Stop, a time-out or
+    Orbyn's own end closes it: also a child whose own parent has gone, which
+    taskkill /T no longer finds. ponytail: a child started in the instant
+    before the job is set is outside it; a suspended start would close that."""
 
     handle = getattr(proc, "_handle", None)
     if handle is None:  # a test's stand-in
@@ -221,10 +223,18 @@ class _Server:
             self.proc.kill()
         self._end_job()
 
-    def _end_job(self) -> None:
-        if self.job is not None:
-            self.job.Close()
-            self.job = None
+    def _end_job(self, *, kill: bool = True) -> None:
+        if self.job is None:
+            return
+        if not kill:  # it ended well: a page it opened for the person stays
+            import win32job
+
+            kind = win32job.JobObjectExtendedLimitInformation
+            limits = win32job.QueryInformationJobObject(self.job, kind)
+            limits["BasicLimitInformation"]["LimitFlags"] &= ~win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            win32job.SetInformationJobObject(self.job, kind, limits)
+        self.job.Close()
+        self.job = None
 
     def _read(self) -> None:
         for raw in self.proc.stdout:
@@ -295,7 +305,7 @@ class _Server:
                 self.proc.wait(2)
             except subprocess.TimeoutExpired:
                 pass  # ponytail: a server that ignores kill is left to Windows
-        self._end_job()  # what it started and left behind
+        self._end_job(kill=False)  # (after a _kill it is gone already)
 
 
 def _with_server(name: str, job, *, spawn=subprocess.Popen, cancelled=lambda: False):

@@ -135,15 +135,12 @@ MARKS = "\u0300-\u036f\u064b-\u065f\u0900-\u0963\u0970-\u0dff\u0e31-\u0e4e"
 _UNSPACED = re.compile(r"[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff]{2,}")
 
 
-def split_unspaced(words) -> set[str]:
-    """Words for comparing and finding: a run in a script without spaces
-    becomes its pairs of characters, so part of it can be found."""
+def pairs(text: str) -> set[str]:
+    """Every two characters next to each other in such a script, so part of a
+    sentence can be found. Only for finding: two facts with other numbers or a
+    "not" share nearly all of them (review of D209)."""
 
-    out = set()
-    for word in words:
-        runs = _UNSPACED.findall(word)
-        out |= {run[i : i + 2] for run in runs for i in range(len(run) - 1)} or {word}
-    return out
+    return {run[i : i + 2] for run in _UNSPACED.findall(text) for i in range(len(run) - 1)}
 
 
 #: Only dates as 2027-03-31 (and the hour after one): no phone number, and often

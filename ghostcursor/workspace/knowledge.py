@@ -173,7 +173,14 @@ def _secret_free(text: str) -> str:
 def _words(text: str) -> set[str]:
     import re
 
-    return redact.split_unspaced(re.findall(rf"(?:[^\W_]|[{redact.MARKS}]){{2,}}", text.casefold()))
+    return set(re.findall(rf"(?:[^\W_]|[{redact.MARKS}]){{2,}}", text.casefold()))
+
+
+def _indexed(text: str) -> str:
+    """What the search index holds: the text, and its pairs of characters
+    where the script has no spaces."""
+
+    return " ".join([text, *sorted(redact.pairs(text))])
 
 
 _NEG = re.compile(r"\b(no|not|never|cannot|can't|don't|isn't|aren't)\b", re.I)
@@ -307,7 +314,7 @@ def _fts_query(query: str) -> str | None:
     so the caller returns nothing rather than matching everything. Only alnum
     tokens are kept, so FTS operators and quotes cannot be injected."""
 
-    terms = _words(query)
+    terms = _words(query) | redact.pairs(query)
     return " OR ".join(sorted(terms)) if terms else None
 
 
@@ -380,7 +387,7 @@ class Knowledge:
             self._db.executemany(
                 "INSERT INTO temp.facts_fts(rowid, text) VALUES (?,?)",
                 [
-                    (fid, _unseal(text))
+                    (fid, _indexed(_unseal(text)))
                     for fid, text in self._db.execute("SELECT fid, text FROM facts")
                 ],
             )
@@ -424,7 +431,7 @@ class Knowledge:
             )  # fmt: skip
             self._db.execute(
                 "INSERT INTO temp.facts_fts(rowid, text) VALUES (?,?)",
-                (cur.lastrowid, text),
+                (cur.lastrowid, _indexed(text)),
             )
         return self.get(cur.lastrowid)
 

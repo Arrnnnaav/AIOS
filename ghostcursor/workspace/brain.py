@@ -55,7 +55,11 @@ _STOP = set(
 
 def _words(text: str) -> set[str]:
     found = re.findall(rf"(?:[^\W_]|['{redact.MARKS}]){{2,}}", text.lower())
-    return redact.split_unspaced(w for w in found if w not in _STOP)
+    return {w for w in found if w not in _STOP}
+
+
+def _found_by(text: str) -> set[str]:
+    return _words(text) | redact.pairs(text)
 
 
 @dataclass(frozen=True)
@@ -77,6 +81,8 @@ def _supported(text: str, user_turn: str) -> bool:
 
     if text.split() == user_turn.split():
         return bool(text.strip())  # the person's own note, in any script
+    if not set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", user_turn)):
+        return False  # another date or amount than the person gave
     words = _words(text)
     return bool(words) and len(words & _words(user_turn)) / len(words) >= MIN_SUPPORT
 
@@ -293,17 +299,17 @@ class Brain:
         return [self._row(r) for r in self._db.execute(sql + " ORDER BY mid")]
 
     def search(self, query: str) -> list[PersonalMemory]:
-        want = _words(query)
-        return [m for m in self.list() if want & _words(m.text)]
+        want = _found_by(query)
+        return [m for m in self.list() if want & _found_by(m.text)]
 
     def relevant(self, goal: str, k: int = 5) -> list[PersonalMemory]:
         """Active memories for a request, best overlap first; minimized to k."""
 
-        want = _words(goal)
+        want = _found_by(goal)
         # Stored before a refusal rule existed (a card or ID number): it stays
         # in the panel to forget, but is never handed to the model.
         scored = [
-            (len(want & _words(m.text)), m)
+            (len(want & _found_by(m.text)), m)
             for m in self.list()
             if not _unsafe(m.text) and m.text != LOCKED
         ]

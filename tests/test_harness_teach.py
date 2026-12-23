@@ -567,14 +567,15 @@ def test_the_observer_wakes_each_window_before_reading_it(monkeypatch):
     from ghostcursor.harness import teach_live
 
     order = []
-    binding = SimpleNamespace(hwnd=7, label="w1")
+    binding = SimpleNamespace(hwnd=7, label="w1", identity=SimpleNamespace(pid=1, executable="x.exe"))
+    monkeypatch.setattr(teach_live, "window_facts", lambda h, *a: (order.append(("count", h)), ("", 1))[1])
     monkeypatch.setattr(teach_live, "wake_web_page", lambda h: order.append(("wake", h)))
     monkeypatch.setattr(
         teach_live, "read_window", lambda h: (order.append(("read", h)), (None, (), False))[1]
     )
     monkeypatch.setattr(teach_live, "still_bound", lambda b: False)  # end after one read
     teach_live.Observer((binding,)).run()
-    assert order == [("wake", 7), ("read", 7)]
+    assert order == [("wake", 7), ("count", 7), ("read", 7)]  # a dialog opening meanwhile is not counted
 
 
 def _asking(controls, choices, monkeypatch, **kw):

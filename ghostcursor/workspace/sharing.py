@@ -309,7 +309,11 @@ def papers_changed(before: dict, after: dict) -> str:
         ("replaced", [new[k]["name"] for k in new if k in old and new[k]["text"] != old[k]["text"]]),
         ("took away", [old[k]["name"] for k in old if k not in new]),
     )
-    return "; ".join(f"{what} {', '.join(names)}" for what, names in rows if names)
+    return "; ".join(
+        f"{what} {', '.join(n[:80] for n in names[:5])}" + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+        for what, names in rows
+        if names
+    )
 
 
 # --- the folder -----------------------------------------------------------------

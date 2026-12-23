@@ -227,9 +227,19 @@ def read_pictures(
                 break
     finally:
         _reader_lock.release()
+    began = time.monotonic()
     for picture in upright[len(texts) :]:
         next_page(len(texts) + 1)
-        texts += _read_with_windows([picture])
+        try:
+            if time.monotonic() - began > MODEL_BUDGET_S:
+                raise ValueError("reading these pages takes too long")
+            texts += _read_with_windows([picture])
+        except ValueError:
+            if not any(texts):
+                raise
+            # The pages read so far stay; the others say that they are missing.
+            texts += ["(This page could not be read.)"] * (len(upright) - len(texts))
+            break
     if cancelled():
         raise ValueError("Stopped reading.")
     return texts

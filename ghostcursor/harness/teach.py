@@ -72,14 +72,15 @@ HIGH_RISK = re.compile(
     r"book(?:s|ed|ing)?|transfer\w*|subscrib\w*|donat\w*|deposit\w*|withdraw\w*|"
     r"sign[- ]?up|register\w*|registration|create (?:an? |new )?account|"
     r"api[- ]?keys?|access tokens?|merg(?:e|es|ed|ing)|archiv\w*|block(?:s|ed|ing)?|"
-    r"disabl\w*|turn(?:s|ed|ing)? (?:\S+ ){0,3}?off|schedul\w*|call|proceed\w*|continue anyway|"
+    r"disabl\w*|(?:turn|switch)(?:s|es|ed|ing)? (?:\S+ ){0,3}?off|schedul\w*|call|proceed\w*|continue anyway|"
     r"run anyway|unsafe|captcha|"
     # Others see or hear the person at once (12 Dec review): meetings,
     # broadcasts and recordings.
     r"(?:re)?join(?:s|ed|ing)?|meet now|go live|present now|unmut\w*|"
     r"start (?:the |a |an )?(?:video )?(?:meeting|call|broadcast|stream|recording)|"
-    r"turn on (?:the |your |my )?(?:camera|video|mic\w*)|"
-    r"turn (?:the |your |my )?(?:camera|video|mic\w*) on|"
+    r"(?:turn|switch) on (?:the |your |my )?(?:camera|video|mic\w*)|"
+    r"(?:turn|switch) (?:the |your |my )?(?:camera|video|mic\w*) on|"
+    r"present (?:in teams|to (?:the |this )?(?:meeting|everyone|audience))|start presenting|"
     r"(?<!\w )present(?! \w)|"  # the button by that name, not the word in a sentence
     r"record (?:the )?(?:meeting|call)|start recording)\b",
     re.IGNORECASE,
@@ -990,7 +991,7 @@ class ModelTeachSession:
             ):  # fmt: skip
                 # Step-verification (D179): no deterministic change was seen, so
                 # ask Jev whether the step actually happened. A confident "no"
-                # re-looks instead of counting a false completion; anything else
+                # stops the run for the person to look (D209); anything else
                 # (yes, unsure, Jev down) lets the settle stand (fail-open).
                 if getattr(self.gateway, "judge", None) is not None:
                     # On the worker like every model call: the UI loop polls

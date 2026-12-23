@@ -8899,7 +8899,8 @@ fix and that shows in use.
 
 - **Never twice.** After Act did a step, no reason to look again makes it do
   that step again, whatever the control is called: "OK" in a payment window
-  names no risk. This replaces D207's exception for plain clicks. When Jev is
+  names no risk. (Planned Act; the goal drive without a plan, `drive.py`, picks
+  its next click anew each time.) This replaces D207's exception for plain clicks. When Jev is
   sure a step had no effect, the run stops, the person looks, and "go on from
   step N" is offered (D206). The cost: a click an app ignored now needs them.
 - **Asks first:** "Turn camera on", "Present", "Turn notifications off". The
@@ -8909,10 +8910,15 @@ fix and that shows in use.
 - **Watch me** leaves out, and says so, a click in a window the app opened since
   it was last read; it could be taken for the control beneath.
 - **Shared cases** name the papers a teammate added, replaced or took away.
-- **Tool servers** run in a Windows job that ends with them, with every child.
+- **Tool servers** run in a Windows job: Stop, a time-out or Orbyn's own end
+  also ends a child whose parent has gone. After a good end nothing is closed:
+  a page the tool opened for the person stays.
 - **Scans:** a file that waits says so and can be stopped; where Windows reads,
   it is page by page (about a second more for each).
-- Also: part of a Chinese, Japanese or Thai note is found; Stop in "Find
+- **Memory:** a statement with another number than the person's own words is not
+  kept as said by them.
+- Also: part of a Chinese, Japanese or Thai note is found (never used to call
+  two facts the same); Stop in "Find
   reworded conflicts"; research prefers the responsible office's own page for
   fees, rules and law (asked of the model, not measured); the banner says when
   Orbyn only checks the result.

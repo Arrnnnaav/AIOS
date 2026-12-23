@@ -3422,3 +3422,16 @@ about a stopped job's result. Open:
 - After a step refused before any input, the crash note still says it may have
   happened (safe side).
 - RESOLVED 2026-12-23 (D209): words are not split in Chinese, Japanese or Thai.
+
+## Review of 4156abb (D209, 2026-12-23) — no BLOCKING
+
+Fixed in the follow-up: pairs of characters made two facts one; a dialog that
+opened during a read was counted; a tool's good end closed what it had opened;
+one bad page lost the others. Open:
+
+- `drive_until` (goal drive, browser drive) may choose the same control again
+  after acting on it; often right there ("Next"), so not refused.
+- Watch me: a click in a new window the app does not own is left out without a
+  word, and any change in the app's window count refuses a click in a dialog.
+- A tool's child started in the instant before the job is set is outside it.
+- "Teammates' last change" has no date and stays until the next change.

@@ -20,7 +20,7 @@ from tests.test_harness_act import _c, _choice, _frame, _nothing_held, _session 
 from tests.test_watch_me import Observer
 
 
-@pytest.mark.parametrize("name", ["Turn camera on", "Turn your microphone on", "Present", "▶ Present", "Turn notifications off", "Turn off"])
+@pytest.mark.parametrize("name", ["Turn camera on", "Turn your microphone on", "Present", "▶ Present", "Turn notifications off", "Turn off", "Switch camera on", "Switch notifications off", "Present in Teams", "Start presenting"])
 def test_these_ask_first(name):
     assert HIGH_RISK.search(name)
 
@@ -85,12 +85,45 @@ def test_just_opened_compares_with_the_last_look(monkeypatch):
 
 
 def test_part_of_an_unspaced_sentence_is_found(tmp_path):
-    assert redact.split_unspaced(["report"]) == {"report"}
+    assert not redact.pairs("report 12")
     brain = Brain(tmp_path / "b.sqlite")
     for note, part in (("请每周五发送销售报告", "销售报告"), ("ส่งรายงานทุกวันศุกร์", "รายงาน")):
         brain.remember("fact", note, origin="user_stated", confidence=1.0, user_turn=note)
         assert [m.text for m in brain.search(part)] == [note]
     assert not brain.search("天气")
+    k = Knowledge(tmp_path / "k.sqlite")
+    k.approve(k.add_candidate("请每周五发送销售报告给经理", source="owner", scope="default").fid)
+    assert len(k.recall("销售报告", "default")) == 1 and not k.recall("天气", "default")
+    k = Knowledge(tmp_path / "k.sqlite")  # built again at open
+    assert len(k.recall("销售报告", "default")) == 1
+
+
+def test_finding_by_parts_never_makes_two_facts_one(tmp_path):
+    k = Knowledge(tmp_path / "k.sqlite")
+    said = ["使用Excel导出销售报告", "使用Word导出销售报告", "退款超过五百元需要经理批准之后才能付款给客户", "退款超过五百元不需要经理批准之后才能付款给客户"]
+    assert [did for did, _ in k.ingest(said, source="x", scope="default")] == ["added"] * 4
+    brain = Brain(tmp_path / "b.sqlite")
+    keep = dict(origin="user_stated", confidence=1.0)
+    for note in ("我每天使用Excel写报告", "我每天使用Word写报告"):
+        brain.remember("fact", note, user_turn=note, **keep)
+    assert len(brain.list()) == 2
+    for heard, said in (("会议在9月8日举行", "会议在5月3日举行"), ("The meeting is on 9 May", "The meeting is on 5 May")):
+        assert brain.remember("fact", heard, user_turn=said, **keep).scope == "session"
+
+
+def test_a_page_windows_cannot_read_keeps_the_others(monkeypatch):
+    monkeypatch.setattr(documents, "_upright", lambda d: d)
+    monkeypatch.setattr(documents, "_model", lambda: None)
+
+    def read(pages):
+        if pages == [b"bad"]:
+            raise ValueError("Windows could not read that scan")
+        return ["text"]
+
+    monkeypatch.setattr(documents, "_read_with_windows", read)
+    assert documents.read_pictures([b"a", b"bad", b"c"]) == ["text"] + ["(This page could not be read.)"] * 2
+    with pytest.raises(ValueError, match="could not read"):
+        documents.read_pictures([b"bad"])
 
 
 def test_stop_ends_the_search_for_reworded_conflicts(tmp_path):
@@ -126,11 +159,12 @@ def test_the_papers_a_teammate_changed_are_named():
     assert sharing.papers_changed(before, before) == ""
 
 
-def test_a_tools_child_ends_even_when_its_parent_has_gone(tmp_path):
+@pytest.mark.parametrize("stopped", [True, False])
+def test_a_tools_child_ends_with_stop_even_when_its_parent_has_gone(tmp_path, stopped):
     beat = tmp_path / "beat.txt"
     child = tmp_path / "child.py"
     child.write_text(
-        "import time\nend = time.time() + 20\n"  # so a failed test leaves nothing running
+        "import time\nend = time.time() + 6\n"  # so a failed test leaves nothing running
         f"while time.time() < end: open({str(beat)!r}, 'w').write(str(time.time())); time.sleep(0.05)\n",
         encoding="utf-8",
     )
@@ -146,11 +180,12 @@ def test_a_tools_child_ends_even_when_its_parent_has_gone(tmp_path):
     while not beat.exists() and time.monotonic() < end:
         time.sleep(0.05)
     assert beat.exists()
-    server.close()
+    server._kill() if stopped else server.close()
     time.sleep(0.4)
     last = beat.read_text()
     time.sleep(0.4)
-    assert beat.read_text() == last
+    # After a good end, what it opened for the person (a browser) stays.
+    assert (beat.read_text() == last) is stopped
 
 
 def test_no_click_is_ever_made_twice():

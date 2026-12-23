@@ -98,6 +98,11 @@ class Observer(threading.Thread):
                 observations, missed, began = [], None, time.monotonic()
                 for binding in self.bindings:
                     wake_web_page(binding.hwnd)
+                    # Before the controls: a dialog that opens while they are
+                    # read is not among them, so it must not be counted.
+                    title, owned = window_facts(
+                        binding.hwnd, binding.identity.pid, binding.identity.executable
+                    )
                     rect, controls, timed_out = read_window(binding.hwnd)
                     if not still_bound(binding):  # every window, every round
                         self.lost = binding.label
@@ -105,9 +110,6 @@ class Observer(threading.Thread):
                     if rect is None:
                         missed = missed or binding.label
                         continue
-                    title, owned = window_facts(
-                        binding.hwnd, binding.identity.pid, binding.identity.executable
-                    )
                     observations.append(
                         WindowObservation(
                             binding,
