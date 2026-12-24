@@ -8981,3 +8981,12 @@ Stop leaves a model request that has not answered yet; the abandoned request
 ends by its own timeout. The overlay's sizes follow the main screen's real
 scale (it always read 1.0 once the process was DPI aware) and it covers the
 desktop again when a screen comes, goes or changes size.
+
+**Found by running it (25 Dec 2026).** NVIDIA answered 404 for the set model,
+so chat and planning had no model on this PC; the default is now
+nemotron-3.5-super-vl-120b-a12b, and the plan prompt names the allowed
+`expected_change` words (valid plans for six goals: 3 of 6 before, 6 of 6
+after). On real Word, dictation typed into a blank page and refused a protected
+one. A live Teach run pointed without acting and a live Act run did both steps
+of a two-step plan on a test window; the plan was approved by the test script,
+not by a person. Two independent reviews (D210, D211): no BLOCKING.

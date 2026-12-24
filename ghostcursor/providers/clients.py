@@ -90,8 +90,9 @@ SYSTEM_TWO = {
     "nvidia": ProviderConfig(
         "nvidia",
         "https://integrate.api.nvidia.com/v1",
-        # nemotron-3-super-120b was retired (HTTP 410, 26 Nov 2026).
-        "nvidia/nemotron-3-ultra-550b-a55b",
+        # nemotron-3-super-120b was retired (HTTP 410, 26 Nov 2026), and
+        # nemotron-3-ultra-550b answers 404 for the account (25 Dec 2026).
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
         "nvidia",
         45.0,
         (("chat_template_kwargs", {"enable_thinking": False}),),

@@ -29,6 +29,7 @@ from ghostcursor.providers.schemas import (
     ABSTAIN,
     TEACH_PLAN_SCHEMA,
     Choice,
+    ExpectedChange,
     TeachPlan,
     parse_choice,
     parse_teach_plan,
@@ -38,7 +39,9 @@ PLAN_SYSTEM_PROMPT = (
     "You plan step-by-step guidance for a person using desktop applications. "
     "Return only a JSON object matching the schema you are given. Each step is one "
     "action the person performs, phrased as a short instruction, with the observable "
-    "change it should cause, and the action that performs it on one observed "
+    "change it should cause (expected_change: exactly one of these words, never a "
+    "sentence: " + ", ".join(change.value for change in ExpectedChange) + "), "
+    "and the action that performs it on one observed "
     "control: click, type (text = exactly what to type), paste, paste_text "
     "(text = known text to carry into this control, e.g. copied from another "
     "app; the clipboard is restored after), copy (puts the "

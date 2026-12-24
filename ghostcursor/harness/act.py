@@ -463,6 +463,22 @@ def _focused_runtime_id() -> tuple[int, ...]:
         return ()
 
 
+def _editable_at_cursor() -> bool:
+    """True only when the text at the cursor says it can be edited. Not
+    Value.IsReadOnly: Word answers True there for every page (25 Dec)."""
+
+    try:
+        from pywinauto.uia_defines import IUIA
+
+        uia = IUIA()
+        pattern = uia.iuia.GetFocusedElement().GetCurrentPattern(10014)  # TextPattern
+        selection = pattern.QueryInterface(uia.UIA_dll.IUIAutomationTextPattern).GetSelection()
+        # 40015: IsReadOnly; mixed or unsupported is an object, never False
+        return selection.Length > 0 and selection.GetElement(0).GetAttributeValue(40015) is False
+    except Exception:
+        return False
+
+
 def _elevated(pid: int | None = None) -> bool | None:
     """True if the process runs elevated; None if it cannot be asked."""
 
@@ -686,6 +702,7 @@ def perform(
     held=None,
     later=_in_background,
     focused_id=None,
+    editable=None,
     clip_seq=clipboard_sequence,
     press=None,
     took_over=None,
@@ -736,6 +753,8 @@ def perform(
             raise PermissionError(
                 "the cursor moved to another field, so nothing was typed"
             )
+        if target.control_type == "Document" and not (editable or _editable_at_cursor)():
+            raise PermissionError("that page cannot be edited, so nothing was typed")
         send(text_events(step.text))
         return f"typed {len(step.text)} characters"
     if action == "keys":

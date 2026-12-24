@@ -480,3 +480,10 @@ def test_the_overlay_follows_a_screen_change_and_the_real_scale(monkeypatch):
     assert moved == [(-1920, 0, 3840, 1080)] and window._origin == (-1920, 0)
     assert window._hint is None  # it was kept from the old corner
     assert dpi.scale_factor() == dpi.ctypes.windll.user32.GetDpiForSystem() / 96
+
+
+def test_the_plan_prompt_names_every_allowed_change():
+    from ghostcursor.providers import ExpectedChange
+    from ghostcursor.providers.gateway import PLAN_SYSTEM_PROMPT
+
+    assert all(change.value in PLAN_SYSTEM_PROMPT for change in ExpectedChange)

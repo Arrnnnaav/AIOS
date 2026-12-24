@@ -157,7 +157,7 @@ def test_nothing_is_typed_unless_one_safe_field_was_clicked(kwargs, reason):
     assert reason in said and not typed
 
 
-def _perform_focused(text="hi", *, front=APP, focused=FIELD, blocked=None):
+def _perform_focused(text="hi", *, front=APP, focused=FIELD, blocked=None, editable=True):
     from ghostcursor.harness.frame import Candidate
 
     sent = []
@@ -174,6 +174,7 @@ def _perform_focused(text="hi", *, front=APP, focused=FIELD, blocked=None):
         check=lambda x, y, window: blocked,
         focus=lambda: front,
         focused_id=lambda: focused,
+        editable=lambda: editable,
         held=lambda: False,
     )
     return result, sent
@@ -191,6 +192,7 @@ def test_type_focused_types_without_clicking(monkeypatch):
         ({"front": CONSOLE}, PermissionError),  # another window came to the front
         ({"focused": (42, 9)}, PermissionError),  # the caret moved to another field
         ({"focused": ()}, PermissionError),
+        ({"editable": False}, PermissionError),  # a protected page
         ({"blocked": "the screen is locked"}, PermissionError),
         ({"text": "a\nb"}, ValueError),
         ({"text": "a\tb"}, ValueError),
@@ -268,19 +270,13 @@ def test_dictation_reaches_words_page_and_never_a_web_page(monkeypatch):
 
     from ghostcursor.harness import uia_reader
 
-    def focused(cls="_WwG", kind="Document", root=APP, read_only=False, password=False, name="Page 1"):
-        text = NS(GetElement=lambda i: NS(GetAttributeValue=lambda a: read_only), Length=1)
-        element = NS(
-            GetCurrentPattern=lambda p: NS(QueryInterface=lambda i: NS(GetSelection=lambda: text)),
-            CurrentIsPassword=password, CurrentIsOffscreen=False,
-        )  # fmt: skip
+    def focused(cls="_WwG", kind="Document", root=APP, password=False, name="Page 1"):
+        element = NS(CurrentIsPassword=password, CurrentIsOffscreen=False)
         info = NS(
             control_type=kind, name=name, class_name=cls, handle=5, enabled=True, runtime_id=(7, 7),
             rectangle=NS(left=0, top=0, right=500, bottom=400), element=element,
         )  # fmt: skip
-        monkeypatch.setattr(defines, "IUIA", lambda: NS(
-            iuia=NS(GetFocusedElement=lambda: None), UIA_dll=NS(IUIAutomationTextPattern=None)
-        ))
+        monkeypatch.setattr(defines, "IUIA", lambda: NS(iuia=NS(GetFocusedElement=lambda: None)))
         monkeypatch.setattr(element_info, "UIAElementInfo", lambda e: info)
         monkeypatch.setattr(win32gui, "GetAncestor", lambda h, f: root)
         return uia_reader.focused_document(APP)
@@ -289,7 +285,6 @@ def test_dictation_reaches_words_page_and_never_a_web_page(monkeypatch):
     assert focused("Chrome_RenderWidgetHostHWND") is None  # letters are commands there
     assert focused(kind="Pane") is None
     assert focused(root=APP + 1) is None
-    assert focused(read_only=True) is None and focused(read_only=object()) is None  # or not said
 
     def field(page):
         return dictation.field_in(
@@ -310,3 +305,16 @@ def test_dictation_reaches_words_page_and_never_a_web_page(monkeypatch):
             APP, read=lambda h: ((0, 0, 9, 9), (_raw(password=True),), False),
             identify_window=_identity(), document=lambda h: focused(),
         )  # fmt: skip
+
+
+@pytest.mark.parametrize("said, editable", [(False, True), (True, False), (object(), False)])
+def test_a_page_is_typed_into_only_when_its_text_says_it_can_be_edited(monkeypatch, said, editable):
+    from types import SimpleNamespace as NS
+
+    import pywinauto.uia_defines as defines
+
+    text = NS(GetElement=lambda i: NS(GetAttributeValue=lambda a: said), Length=1)
+    pattern = NS(QueryInterface=lambda i: NS(GetSelection=lambda: text))
+    uia = NS(GetFocusedElement=lambda: NS(GetCurrentPattern=lambda p: pattern))
+    monkeypatch.setattr(defines, "IUIA", lambda: NS(iuia=uia, UIA_dll=NS(IUIAutomationTextPattern=None)))
+    assert act._editable_at_cursor() is editable

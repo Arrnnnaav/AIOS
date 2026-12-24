@@ -155,18 +155,6 @@ def read_window(
 _WRITING_CLASSES = ("_wwg", "richedit")
 
 
-def _editable_at_cursor(element) -> bool:
-    """True only when the text at the cursor says it can be edited. Not
-    Value.IsReadOnly: Word answers True there for every page (25 Dec)."""
-
-    from pywinauto.uia_defines import IUIA
-
-    pattern = element.GetCurrentPattern(10014)  # TextPattern
-    selection = pattern.QueryInterface(IUIA().UIA_dll.IUIAutomationTextPattern).GetSelection()
-    # 40015: IsReadOnly; mixed or unsupported is an object, never False
-    return selection.Length > 0 and selection.GetElement(0).GetAttributeValue(40015) is False
-
-
 def focused_document(hwnd: int) -> RawControl | None:
     """The page the cursor is in, when window HWND is a text editor (Word,
     Notepad), else None. For dictation: a frame never lists Documents."""
@@ -181,7 +169,6 @@ def focused_document(hwnd: int) -> RawControl | None:
             info.control_type != "Document"
             or not (info.class_name or "").lower().startswith(_WRITING_CLASSES)
             or win32gui.GetAncestor(info.handle or 0, 2) != hwnd  # GA_ROOT
-            or not _editable_at_cursor(info.element)
         ):
             return None
         rect = _rect(info.rectangle)
