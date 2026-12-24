@@ -171,6 +171,16 @@ def _wnd_proc(hwnd, msg, wparam, lparam):
         win32gui.InvalidateRect(hwnd, None, False)
         return 0
 
+    if msg == win32con.WM_DISPLAYCHANGE:  # a screen came, went or changed size
+        global _origin
+        left, top, width, height = dpi.virtual_screen_rect()
+        _origin = (left, top)
+        win32gui.SetWindowPos(
+            hwnd, 0, left, top, width, height, win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE
+        )
+        win32gui.InvalidateRect(hwnd, None, False)
+        return 0
+
     if msg == win32con.WM_ERASEBKGND:
         return 1  # handled in WM_PAINT; returning 1 here prevents flicker
 

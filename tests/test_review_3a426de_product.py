@@ -405,3 +405,61 @@ def test_a_crews_own_words_never_become_the_goal(ws, monkeypatch):
     ws.work_on("Add page numbers in Word")
     assert ws._run_intent("chat", "model words", fallback="model words") == "ok"
     assert ws.goal == "Add page numbers in Word"
+
+
+# --- what was still open -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name",
+    "Izbriši|Obriši|Pošalji|Plati|Ištrinti|Siųsti|Dzēst|Sūtīt|Kustuta|Saada|Padam|Hantar|Burahin|Futa|Tuma|"
+    "Suprimeix|Skrap|Eyða|Fshij|Göndər|Ezabatu".split("|"),
+)
+def test_more_latin_script_languages_are_asked_about(name):
+    from ghostcursor.harness.teach import HIGH_RISK
+
+    assert HIGH_RISK.search(name)
+
+
+def test_stop_frees_the_person_while_a_model_is_still_answering():
+    import threading
+    import time
+
+    import httpx
+
+    from ghostcursor.providers import clients
+    from ghostcursor.providers.errors import FailureKind, ProviderError
+
+    answer, stop = threading.Event(), threading.Event()
+    threading.Timer(0.2, stop.set).start()
+    began = time.monotonic()
+    with pytest.raises(ProviderError) as caught:
+        clients._stoppable(lambda: answer.wait(20), stop.is_set)
+    answer.set()
+    assert caught.value.kind is FailureKind.CANCELLED and time.monotonic() - began < 5
+    with pytest.raises(httpx.ConnectError):  # its own failure still arrives
+        clients._stoppable(lambda: (_ for _ in ()).throw(httpx.ConnectError("x")), lambda: False)
+
+
+def test_a_chat_that_carried_on_is_found_once(tmp_path):
+    from ghostcursor import brief
+
+    text = "# work\n\n## user \u00b7 2026-12-25T01:00:00+00:00\n\nthe blue invoice\n"
+    for name in ("work", "work-part-1"):
+        (tmp_path / f"{name}.md").write_text(text.replace("# work", f"# {name}"), encoding="utf-8")
+    assert len(brief.search_briefs(tmp_path, "blue invoice")) == 1
+
+
+def test_the_overlay_follows_a_screen_change_and_the_real_scale(monkeypatch):
+    import win32con
+
+    from ghostcursor.overlay import dpi, window
+
+    moved = []
+    monkeypatch.setattr(window.dpi, "virtual_screen_rect", lambda: (-1920, 0, 3840, 1080))
+    monkeypatch.setattr(window.win32gui, "SetWindowPos", lambda *a: moved.append(a[2:6]))
+    monkeypatch.setattr(window.win32gui, "InvalidateRect", lambda *a: None)
+    monkeypatch.setattr(window, "_origin", (0, 0))
+    window._wnd_proc(1, win32con.WM_DISPLAYCHANGE, 0, 0)
+    assert moved == [(-1920, 0, 3840, 1080)] and window._origin == (-1920, 0)
+    assert dpi.scale_factor() == dpi.ctypes.windll.user32.GetDpiForSystem() / 96

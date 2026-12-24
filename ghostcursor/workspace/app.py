@@ -2013,7 +2013,7 @@ class App:
                 material, source = page["material"], page["name"]
             else:
                 material = str(body.get("material", ""))
-                source = str(body.get("name", "pasted steps"))[:120] or "pasted steps"
+                source = "pasted steps"  # fixed words: it becomes part of the goal
                 if not material.strip() or len(material) > MAX_FILE_CHARS:
                     raise ValueError("paste the steps, or a web address that starts with https://")
             plan = self.run("Planning", lambda: ws.plan_from_guide(material, source, note, cancelled=self.stop.is_set))

@@ -244,5 +244,6 @@ with the script named at the bottom; edit the curated table by hand.
 - D208 — Enter approves only from the page; code review of 23 Dec fixed
 - D209 — No step is made twice; the open small issues closed
 - D210 — The findings of the 3a426de review fixed
+- D211 — What D210 left open
 
 _Generated from `DECISIONS.md` headings by `py -3.12 tools/render_decisions_index.py`._

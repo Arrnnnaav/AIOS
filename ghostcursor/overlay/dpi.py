@@ -74,11 +74,15 @@ AWARENESS = _ensure_dpi_awareness()
 
 
 def scale_factor() -> float:
-    """Physical pixels per logical pixel — 1.25 at 125% scaling, 1.0 at 100%.
+    """The main screen's scale — 1.25 at 125% scaling, 1.0 at 100%. For sizes
+    only (line widths, fonts): positions are already physical pixels.
+    ponytail: one scale for every screen; ask per monitor if a mixed-scale
+    desk finds the label hard to read."""
 
-    Diagnostic only: once awareness is declared, everything already reports
-    physical pixels and nothing needs converting.
-    """
+    try:  # the two sizes below are equal once this process is DPI aware
+        return ctypes.windll.user32.GetDpiForSystem() / 96
+    except AttributeError:
+        pass  # pre-Windows 10 1607
     hdc = ctypes.windll.user32.GetDC(0)
     try:
         logical = ctypes.windll.gdi32.GetDeviceCaps(hdc, _HORZRES)

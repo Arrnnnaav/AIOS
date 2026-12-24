@@ -223,6 +223,30 @@ def _retry_wait(response) -> float:
     return wait + random.uniform(0, 0.2)
 
 
+def _stoppable(call, cancelled):
+    """CALL's result, or CANCELLED as soon as the person presses Stop: a model
+    can take a minute to answer, and nothing arrives until it has.
+    ponytail: the abandoned request ends by its own timeout, on its thread."""
+
+    box = {}
+
+    def run():
+        try:
+            box["reply"] = call()
+        except BaseException as exc:  # raised again on the caller's thread
+            box["error"] = exc
+
+    worker = threading.Thread(target=run, name="ModelRequest", daemon=True)
+    worker.start()
+    while worker.is_alive():
+        if cancelled():
+            raise ProviderError(FailureKind.CANCELLED)
+        worker.join(0.05)
+    if "error" in box:
+        raise box["error"]
+    return box["reply"]
+
+
 def _post(
     config: ProviderConfig,
     key: str | None,
@@ -252,8 +276,9 @@ def _post(
             if remaining <= 0.05:
                 raise ProviderError(FailureKind.TIMEOUT, config.name)
             try:
-                response = client.post(
-                    path, json=payload, headers=headers, timeout=remaining
+                response = _stoppable(
+                    lambda: client.post(path, json=payload, headers=headers, timeout=remaining),
+                    cancelled,
                 )
             except httpx.TimeoutException as exc:
                 raise ProviderError(FailureKind.TIMEOUT, config.name) from exc

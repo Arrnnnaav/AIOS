@@ -150,6 +150,29 @@ HIGH_RISK = _Words(re.compile(
     r"izinkan|konfirmasi|undang|balas|kata sandi|"
     r"x[óo][áa]|gửi|thanh toán|mua|đặt hàng|đăng (?:nhập|xuất|ký)|đăng|chia sẻ|thay thế|ghi đè|đóng|thoát|đồng ý|"
     r"chấp nhận|cho phép|xác nhận|chuyển khoản|mời|trả lời|mật khẩu|"
+    # Croatian, Bosnian, Serbian (Latin), Slovene, Lithuanian, Latvian, Estonian
+    r"(?:ob|iz)ri[sš]\w*|izbri[sš]\w*|ukloni\w*|po[sš]alj\w*|po[sš]lji\w*|plati|platit\w*|pla[cč]aj\w*|pla[cć]anj\w*|"
+    r"kupi|kupit\w*|nakup\w*|naru[cč]i\w*|objavi\w*|podijeli\w*|podeli\w*|zamijeni\w*|zamen[ij]\w*|i[sz]prazni\w*|"
+    r"zatvori\w*|zapri|iza[dđ]i|prijav\w*|odjav\w*|prihvati\w*|sprejmi|dopusti\w*|dozvoli\w*|pozovi|odgovori\w*|"
+    r"lozinka|geslo|deinstaliraj|"
+    r"i[sš]trinti|(?:pa)?[sš]alinti|(?:i[sš])?si[uų]sti|(?:ap)?mok[eė]ti|pirkti|u[zž]sakyti|skelbti|bendrinti|pakeisti|"
+    r"u[zž]daryti|(?:pri|at)sijungti|priimti|leisti|patvirtinti|sutinku|slapta[zž]odis|"
+    r"(?:iz)?dz[eē]st|no[nņ]emt|(?:no)?s[uū]t[iī]t|(?:ap)?maks[aā]t|pirkt|pas[uū]t[iī]t|public[eē]t|kop[iī]got|"
+    r"aizst[aā]t|aizv[eē]rt|pieteikties|ielogoties|izrakst[iī]ties|iziet|pie[nņ]emt|at[lļ]aut|apstiprin[aā]t|parole|"
+    r"kustuta\w*|eemalda\w*|saada\w*|telli|tellida|avalda\w*|jaga|asenda\w*|sulge\w*|logi (?:sisse|v[aä]lja)|"
+    r"n[oõ]ustu\w*|luba|kinnita\w*|parool|"
+    # Malay, Filipino, Swahili, Catalan, Afrikaans, Icelandic, Albanian,
+    # Azerbaijani, Basque
+    r"padam\w*|buang|hantar\w*|kongsi|gantikan|log (?:masuk|keluar)|terima|benarkan|sahkan|jemput|kata laluan|"
+    r"burahin|tanggalin|ipadala|magbayar|bilhin|ibahagi|palitan|isara|tanggapin|payagan|kumpirmahin|"
+    r"futa|tuma|lipa|nunua|chapisha|shiriki|badilisha|funga|ingia|ondoka|kubali|ruhusu|thibitisha|nenosiri|"
+    r"suprimeix|esborra\w*|envia\w*|paga|comparteix|substitueix|buida|tanca\w*|surt|inicia (?:la )?sessi[oó]|accepta|"
+    r"permet|contrasenya|"
+    r"skrap|verwyder\w*|stuur|koop|deel|vervang|sluit|aanvaar|laat toe|wagwoord|"
+    r"ey[dð]a|senda|grei[dð]a|kaupa|panta|birta|deila|loka|skr[aá] (?:inn|[uú]t)|sam[tþ]ykkja|leyfa|sta[dð]festa|lykilor[dð]|"
+    r"fshi\w*|d[eë]rgo\w*|paguaj|blej|porosit|publiko|ndaj|mbyll|pranoj?|lejo|konfirmo|fjal[eë]kalim\w*|"
+    r"göndər\w*|ödə\w*|daxil ol|qəbul et\w*|icazə ver\w*|təsdiq\w*|şifrə\w*|"
+    r"ezabatu|bidali|ordaindu|erosi|argitaratu|partekatu|itxi|onartu|"
     # Greek
     r"διαγραφ\w*|αποστολ\w*|πληρωμ\w*|αγορ[άα]\w*|παραγγελ\w*|δημοσ[ίι]ευσ\w*|κοινοπο\w*|αντικατ[άα]στασ\w*|"
     r"κλε[ίι]σιμο|[έε]ξοδος|σ[ύυ]νδεση|αποσ[ύυ]νδεση|αποδοχ\w*|επιβεβα[ίι]ωσ\w*|κωδικ\w*|"
@@ -172,7 +195,7 @@ HIGH_RISK = _Words(re.compile(
     r"السماح|سماح|تأكيد|رفض|تحويل|دعوة|كلمة المرور|تثبيت"
     # A letter from a script none of the lists above is written in (Hebrew,
     # Thai, Tamil...): Orbyn cannot tell what the control does, so it asks.
-    # ponytail: a Latin-script language left out above still reads as harmless.
+    # ponytail: a Latin-script language left out above (Welsh, Uzbek...) still reads as harmless.
     r"|[^\W\d_A-Za-z\u00aa-\u024f\u0370-\u052f\u0600-\u06ff\u0900-\u097f\u1e00-\u1fff"
     r"\u2100-\u214f\u3005-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]",
     re.IGNORECASE,

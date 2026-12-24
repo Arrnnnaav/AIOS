@@ -298,7 +298,7 @@ def search_briefs(root: Path, query: str, *, limit: int = 20) -> list[dict]:
     words = [w.casefold() for w in (query or "").split() if w.strip()]
     if not words:
         return []
-    hits = []
+    hits, seen = [], set()  # a chat that carried on repeats its last turns
     for path in sorted(Path(root).glob("*.md")):
         try:
             turns = load_brief(path).turns
@@ -306,7 +306,9 @@ def search_briefs(root: Path, query: str, *, limit: int = 20) -> list[dict]:
             continue  # a damaged or oversized brief is skipped, never fatal
         for turn in turns:
             low = turn.text.casefold()
-            if all(w in low for w in words):
+            key = (turn.speaker, turn.at, turn.text)
+            if all(w in low for w in words) and key not in seen:
+                seen.add(key)
                 at = low.find(words[0])
                 start = max(0, at - 60)
                 snippet = " ".join(turn.text[start : start + 200].split())

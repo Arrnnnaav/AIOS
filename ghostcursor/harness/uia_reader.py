@@ -150,6 +150,46 @@ def read_window(
     return window_rect, tuple(controls), timed_out
 
 
+#: Word's page and the RichEdit controls (Notepad). A web page or a PDF is a
+#: Document too, but typed letters are commands there ("e" archives in Gmail).
+_WRITING_CLASSES = ("_WwG", "RichEdit")
+
+
+def focused_document(hwnd: int) -> RawControl | None:
+    """The page the cursor is in, when window HWND is a text editor (Word,
+    Notepad), else None. For dictation: a frame never lists Documents."""
+
+    try:
+        import win32gui
+        from pywinauto.uia_defines import IUIA
+        from pywinauto.uia_element_info import UIAElementInfo
+
+        info = UIAElementInfo(IUIA().iuia.GetFocusedElement())
+        if (
+            info.control_type != "Document"
+            or not (info.class_name or "").startswith(_WRITING_CLASSES)
+            or win32gui.GetAncestor(info.handle or 0, 2) != hwnd  # GA_ROOT
+            or info.element.GetCurrentPropertyValue(30046) is True  # Value.IsReadOnly
+        ):
+            return None
+        rect = _rect(info.rectangle)
+        runtime_id = tuple(int(v) for v in (info.runtime_id or ()))
+        if rect is None or not runtime_id:
+            return None
+        return RawControl(
+            runtime_id=runtime_id,
+            name="",
+            control_type="Document",
+            rect=rect,
+            enabled=bool(info.enabled),
+            offscreen=_is_offscreen(info),
+            is_password=_is_password(info),
+            focused=True,
+        )
+    except Exception:
+        return None
+
+
 #: The top-level window class of Chrome, Edge and Electron apps.
 CHROMIUM_CLASS = "Chrome_WidgetWin_1"
 

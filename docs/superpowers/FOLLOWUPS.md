@@ -3462,3 +3462,14 @@ password after an address was already hidden by `Tainted.of`. Open:
 - `plan_from_guide` takes the name the page sends ("pasted steps") into the
   goal; use a fixed phrase if a file's name is ever sent there.
 - `<topic>-part-<n>.md` shows as its own topic in lists and searches.
+
+## After D211 (2026-12-25)
+
+Closed: risky words in more Latin-script languages, dictation into Word, Stop
+during a model request, the overlay's scale, the how-to's source name, a chat
+that carried on found twice. The installer after an interrupted update: read,
+and covered by `test_installer_stages_updates_rolls_back_and_recovers`. Open:
+
+- A Latin-script language still not listed (Welsh, Uzbek...) reads as harmless.
+- One label size for every screen; a second screen at another scale is untested.
+- An all-digit password of up to 5 digits after an address reads as a port.

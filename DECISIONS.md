@@ -8968,3 +8968,15 @@ starting deny list (which is English only); the risky words ask regardless.
 35th showed a redundant rule, removed). One independent tier-1 review: no
 BLOCKING. Hermetic 2,429, interactive 62, hung window 4 passed; overlay 16/16.
 Not run: a live Teach or Act session, or a request to a real provider.
+
+## D211 — What D210 left open
+
+**Decision (25 Dec 2026).** Dictation (D188) may type into the page of a text
+editor: a focused UI Automation Document whose class is Word's (`_WwG`) or
+RichEdit (Notepad), in the window the person clicked, not read-only and not a
+password. A web page or PDF is a Document too and stays refused: letters are
+commands there. About 17 more Latin-script languages ask before a risky button.
+Stop leaves a model request that has not answered yet; the abandoned request
+ends by its own timeout. The overlay's sizes follow the main screen's real
+scale (it always read 1.0 once the process was DPI aware) and it covers the
+desktop again when a screen comes, goes or changes size.

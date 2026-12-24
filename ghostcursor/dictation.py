@@ -94,7 +94,7 @@ def _foreground() -> int:
         return 0
 
 
-def field_in(hwnd: int, *, read=None, identify_window=None):
+def field_in(hwnd: int, *, read=None, identify_window=None, document=None):
     """(binding, field): the one focused text field Orbyn observes in HWND, or
     raise ValueError saying why nothing will be typed."""
 
@@ -102,13 +102,18 @@ def field_in(hwnd: int, *, read=None, identify_window=None):
     from ghostcursor.harness.frame import Candidate
 
     if read is None:
-        from ghostcursor.harness.uia_reader import read_window as read
+        from ghostcursor.harness.uia_reader import focused_document, read_window
+
+        read, document = read_window, document or focused_document
     bound = binding_mod.bind([hwnd], identify_window=identify_window or binding_mod.identify)[0]
     console = "Orbyn never types dictation into a console"  # it would run as a command
     if binding_mod.is_terminal(bound.identity.executable, hwnd):
         raise ValueError(console)
     _, controls, timed_out = read(hwnd)
     focused = [c for c in controls if c.focused]
+    page = document(hwnd) if document and not focused else None
+    if page is not None:  # Word's page or Notepad's: never in a frame
+        focused = [page]
     if any(c.is_password for c in focused):
         raise ValueError("that is a password field")
     fields = [

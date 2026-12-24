@@ -257,3 +257,44 @@ def test_no_command_line_is_ever_typed_into(exe, name):
 
     with pytest.raises(ValueError, match="console"):
         _field([dataclasses.replace(_raw(), name=name or "Text")], exe)(APP)
+
+
+def test_dictation_reaches_words_page_and_never_a_web_page(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    import pywinauto.uia_defines as defines
+    import pywinauto.uia_element_info as element_info
+    import win32gui
+
+    from ghostcursor.harness import uia_reader
+
+    def focused(cls="_WwG", kind="Document", root=APP, read_only=False, password=False):
+        element = NS(
+            GetCurrentPropertyValue=lambda p: read_only, CurrentIsPassword=password, CurrentIsOffscreen=False
+        )
+        info = NS(
+            control_type=kind, class_name=cls, handle=5, enabled=True, runtime_id=(7, 7),
+            rectangle=NS(left=0, top=0, right=500, bottom=400), element=element,
+        )  # fmt: skip
+        monkeypatch.setattr(defines, "IUIA", lambda: NS(iuia=NS(GetFocusedElement=lambda: None)))
+        monkeypatch.setattr(element_info, "UIAElementInfo", lambda e: info)
+        monkeypatch.setattr(win32gui, "GetAncestor", lambda h, f: root)
+        return uia_reader.focused_document(APP)
+
+    assert focused().runtime_id == (7, 7) and focused("RichEditD2DPT") is not None
+    assert focused("Chrome_RenderWidgetHostHWND") is None  # letters are commands there
+    assert focused(kind="Pane") is None
+    assert focused(root=APP + 1) is None
+    assert focused(read_only=True) is None
+
+    def field(page):
+        return dictation.field_in(
+            APP, read=lambda h: ((0, 0, 9, 9), (), False), identify_window=_identity("winword.exe"),
+            document=lambda h: page,
+        )  # fmt: skip
+
+    assert field(focused())[1].runtime_id == (7, 7)
+    with pytest.raises(ValueError, match="password"):
+        field(focused(password=True))
+    with pytest.raises(ValueError, match="no text field"):
+        field(None)
