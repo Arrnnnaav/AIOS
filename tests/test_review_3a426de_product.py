@@ -331,6 +331,7 @@ def test_closing_the_window_can_be_the_last_step():
     acting._acted_at = 1.0
     assert acting.closed_itself()
     first = session("Close the window")
+    first.plan = TeachPlan(first.plan.steps[::-1])  # closing comes first, more follows
     first.step = 0
     assert not first.closed_itself()
 
@@ -343,7 +344,7 @@ def test_a_control_that_moved_after_the_look_stays_grey():
     frame = _frame([_c(1, "Bold", "Button", (10, 50, 60, 90))])
     same = _frame([_c(1, "Bold", "Button", (10, 50, 60, 90))])
     moved = _frame([_c(1, "Bold", "Button", (10, 80, 60, 120))])
-    still = lambda f: {(c.window, c.runtime_id, c.rect) for c in f.candidates}  # noqa: E731
+    still = lambda f: {(c.window, c.runtime_id, c.rect, c.name) for c in f.candidates}  # noqa: E731
     pixel = lambda s: vision.redact(frame, "w1", _red((400, 300)), MINE, s).getpixel((45, 80))  # noqa: E731
     assert pixel(None) == pixel(still(same)) == RED and pixel(still(moved)) == vision.GREY
     shots = lambda later: vision.pictures(frame, grab=lambda rect: _red((400, 300)), owner=MINE, later=later)  # noqa: E731
@@ -372,3 +373,35 @@ def test_replayed_cases_are_hidden_again():
     from ghostcursor.devtools.jev_replay import _scrubbed
 
     assert "@" not in json.dumps(_scrubbed({"a": ["mail ann@one.example"], "n": 1}))
+
+
+# --- the review of this change ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["De\u00adlete", "Rem\u200bove", "Lo\u0308schen", "person_remove", "log_out", "Soumettre"])
+def test_a_risky_name_is_seen_however_it_is_written(name):
+    from ghostcursor.harness.teach import HIGH_RISK
+
+    assert HIGH_RISK.search(name)
+
+
+def test_what_follows_a_card_or_an_address_is_hidden_too():
+    assert "123" not in redact.scrub("4111 1111 1111 1111 123")[0]
+    assert "hunter2" not in Tainted.of("t", "bob@x.com:hunter2").text
+    assert Tainted.of("t", "git at bob@x.com:8080 ok").text.endswith(":8080 ok")
+
+
+def test_a_message_after_the_goal_goes_with_it(ws):
+    ws._say("user", "Add page numbers in Word")
+    ws.work_on("Add page numbers in Word")
+    ws._say("user", "yes")
+    assert "latest_request" not in ws._wanted()
+    ws._say("user", "Now make a chart in Excel")
+    assert ws._wanted()["latest_request"] == "Now make a chart in Excel"
+
+
+def test_a_crews_own_words_never_become_the_goal(ws, monkeypatch):
+    monkeypatch.setattr(ws, "discuss", lambda text: ws.work_on(text) or "ok")
+    ws.work_on("Add page numbers in Word")
+    assert ws._run_intent("chat", "model words", fallback="model words") == "ok"
+    assert ws.goal == "Add page numbers in Word"

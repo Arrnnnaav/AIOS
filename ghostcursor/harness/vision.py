@@ -97,7 +97,7 @@ def redact(
     picture = Image.new("RGB", screen.size, GREY)
     mine = [c for c in frame.candidates if c.window == label]
     for c in mine:
-        if still is not None and (label, c.runtime_id, c.rect) not in still:
+        if still is not None and (label, c.runtime_id, c.rect, c.name) not in still:
             continue
         if shown(c, window, title) and _visible(c.rect, hwnd, owner):
             box = (  # clipped to the window: nothing outside it is copied
@@ -166,7 +166,7 @@ def pictures(
     if taken and later is not None:
         if (after := later(time.monotonic())) is None:
             return {}  # not checked, so nothing is sent: the choice stays text-only
-        still = {(c.window, c.runtime_id, c.rect) for c in after.candidates}
+        still = {(c.window, c.runtime_id, c.rect, c.name) for c in after.candidates}
     for label, screen in taken:
         buffer = io.BytesIO()
         redact(frame, label, screen, owner, still).save(

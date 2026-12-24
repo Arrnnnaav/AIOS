@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from enum import Enum
 
@@ -52,11 +53,25 @@ STALE_WAIT_S = 15.0
 #: The goal check gives up waiting for a complete, fresh look after this.
 CHECK_WAIT_S = 6.0
 
+
+class _Words:
+    """A pattern searched in a name as it reads: without invisible characters
+    ("De\u00adlete"), accents joined to their letters, "_" as a space
+    ("person_remove", an icon font's own name)."""
+
+    def __init__(self, pattern: re.Pattern):
+        self.pattern = pattern
+
+    def search(self, text: str):
+        text = unicodedata.normalize("NFKC", text)
+        text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+        return self.pattern.search(text.replace("_", " "))
+
+
 #: A pointer at one of these needs the user's explicit go-ahead first.
-HIGH_RISK = re.compile(
+HIGH_RISK = _Words(re.compile(
     # Stems, not whole words only: "Payment", "Deletes", "Sending" must match.
-    # Not \\b before it: "person_remove" (an icon font's own name) counts too.
-    r"(?<![^\W_])(delet\w*|remov\w*|send\w*|sent|pay\w*|purchas\w*|buy\w*|"
+    r"\b(delet\w*|remov\w*|send\w*|sent|pay\w*|purchas\w*|buy\w*|"
     r"sign[- ]?in|log[- ]?in|password|uninstall\w*|install\w*|format|erase\w*|"
     r"discard\w*|overwrit\w*|replac\w*|reset\w*|clos(?:e|es|ed|ing)|quit|exit|"
     r"sign[- ]?out|log[- ]?out|"
@@ -93,7 +108,7 @@ HIGH_RISK = re.compile(
     r"|\b(?:l(?:ö|oe)sch\w*|entfern\w*|(?:ab|ver)?send(?:en|et)|(?:ab)?schicken|(?:be)?zahl(?:en|ung\w*)|"
     r"(?:jetzt )?kaufen|bestell\w*|ver(?:ö|oe)ffentlich\w*|teilen|freigeben|ersetz\w*|(?:ü|ue)berschreib\w*|"
     r"leeren|verwerfen|schlie(?:ß|ss)en|beenden|an(?:meld\w*)|abmeld\w*|einloggen|ausloggen|k(?:ü|ue)ndig\w*|"
-    r"zustimm\w*|akzeptier\w*|annehmen|ablehnen|erlauben|zulassen|best(?:ä|ae)tig\w*|(?:ü|ue)berweis\w*|"
+    r"einreich\w*|zustimm\w*|akzeptier\w*|annehmen|ablehnen|erlauben|zulassen|best(?:ä|ae)tig\w*|(?:ü|ue)berweis\w*|"
     r"einladen|antworten|weiterleiten|hochladen|zur(?:ü|ue)cksetzen|buchen|abonnier\w*|passwort|kennwort|"
     r"verwijder\w*|wis(?:sen)?|verzend\w*|verstuur\w*|versturen|betal\w*|betaal\w*|kopen|bestel\w*|publice\w*|"
     r"delen|vervang\w*|overschrijv\w*|leegmaken|sluiten|afsluiten|aanmeld\w*|afmeld\w*|inloggen|uitloggen|"
@@ -104,7 +119,7 @@ HIGH_RISK = re.compile(
     r"tøm\w*|lukk?|afslut\w*|avslutt\w*|log (?:ind|ud)|logg (?:inn|ut|av)|godkend\w*|godkjenn\w*|tillad\w*|tillat\w*|"
     r"bekræft\w*|bekreft\w*|overfør\w*|inviter\w*|afinstall\w*|avinstall\w*|adgangskode|passord|"
     # French, Spanish, Portuguese, Italian, Romanian
-    r"supprim\w*|effac\w*|enlever|retirer|envoy\w*|envoi|achet\w*|command(?:er|ez)|publi(?:er|ez)|partag\w*|"
+    r"paiement\w*|soumettre|supprim\w*|effac\w*|enlever|retirer|envoy\w*|envoi|achet\w*|command(?:er|ez)|publi(?:er|ez)|partag\w*|"
     r"remplac\w*|écras\w*|vider|ferm(?:er|ez)|quitter|(?:se )?(?:dé)?connect(?:er|ez)|(?:dé)?connexion|"
     r"désinstall\w*|accepter|refuser|autoris\w*|valid(?:er|ez)|vir(?:er|ement)|répon\w*|transf[eé]r\w*|"
     r"s['\u2019]abonner|résili\w*|réinitialis\w*|mot de passe|"
@@ -161,13 +176,13 @@ HIGH_RISK = re.compile(
     r"|[^\W\d_A-Za-z\u00aa-\u024f\u0370-\u052f\u0600-\u06ff\u0900-\u097f\u1e00-\u1fff"
     r"\u2100-\u214f\u3005-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]",
     re.IGNORECASE,
-)
+))
 
 #: Steps Orbyn never does for the person, even with approval (D195; Codex
 #: hands these back): choosing a new password, getting past a security
 #: warning, proving to be human, and switching off the PC's protection.
 #: Teach may still point at them: the person is the one who acts there.
-HAND_OFF = re.compile(
+HAND_OFF = _Words(re.compile(
     r"(?:\b(?:change|update|new|reset|choose a new|create a new)\s+(?:your\s+)?"
     r"password\b|\(unsafe\)|\bproceed to\b.*\bunsafe\b|\bnot recommended\b|"
     r"\baccept the risk\b|\bbypass\w*|\bignore (?:the |this )?warnings?\b|"
@@ -182,7 +197,7 @@ HAND_OFF = re.compile(
     r"(?:firewall|antivirus|defender|smartscreen|protection)\s+(?:\S+\s+)?off\b|"
     r"\breal-time protection\b|\btamper protection\b)",
     re.IGNORECASE,
-)
+))
 
 
 def hand_off(step, current) -> str:
@@ -623,6 +638,8 @@ class ModelTeachSession:
             self._time_step()
             self.step += 1
             self.finish()
+            if self.act is not None:  # it may also have crashed
+                self.message = "the window closed at the last step; check the result"
         return did
 
     def finish(self, verdict=None) -> None:
@@ -934,6 +951,7 @@ class ModelTeachSession:
             Phase.SHOWING,
         ):  # its controls are off-screen: wait, never re-ask or act (rule 3)
             self._question = None  # not on show meanwhile: its second starts again
+            self._stale_since = None  # and nor does the wait for a fresh look
             # ponytail: holds for any minimized bound window, even one the step
             # does not use; narrow to the step's window if multi-window needs it.
             apps = ", ".join(

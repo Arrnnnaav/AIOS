@@ -91,6 +91,17 @@ def test_a_yes_to_pay_40_never_presses_pay_4000():
     assert did == ["Pay $4,000"]
 
 
+def test_a_control_renamed_as_act_reaches_it_says_its_new_name():
+    session, clock, did = _session(PlanStep('Click "Insert"', E.CHOSEN_STATE_CHANGES))
+    _tick(session, clock, 0, _frame([_c(1, "Insert", "Button")]))
+    session.phase, session._chosen = Phase.SHOWING, _frame([_c(1, "Insert", "Button")]).candidates[0]
+    session._target = session._chosen
+    shown = _tick(session, clock, 3, _frame([_c(1, "Delete all", "Button")]))
+    assert did == [] and session.phase is Phase.CONFIRM_RISK
+    shown = _tick(session, clock, 4, _frame([_c(1, "Delete all", "Button")]))
+    assert 'now reads "Delete all"' in shown.message
+
+
 @pytest.mark.parametrize("partial", [{"truncated": True}, {"incomplete": ("w2",)}])
 def test_a_click_approved_with_the_plan_asks_again_when_not_every_control_was_read(partial):
     step = PlanStep('Click "Delete"', E.CHOSEN_DISAPPEARS)
@@ -141,7 +152,8 @@ def test_a_change_from_before_the_click_is_no_proof_that_it_worked():
     _tick(session, clock, 5, new, confirm=True)  # the title changed while the question stood
     assert did == ["Send"]
     clock.now = 5.03
-    session.tick(_at(new, 5.0, began=4.8))  # a look from before the click
+    early = _frame([_c(1, "Send", "Button")], title="Saving")
+    session.tick(_at(early, 5.0, began=4.8))  # a look from before the click
     assert session.completed == []
     clock.now = 5.6
     session.tick(_at(new, 5.6, began=5.5))  # a fresh one: nothing changed since the click
@@ -283,6 +295,12 @@ def test_a_secret_is_hidden_whatever_it_touches(text, secret):
     assert secret not in hidden and redact.rehydrate(hidden, found) == text
 
 
+@pytest.mark.parametrize("text", ["番号123-45-6789です", "4111 1111 1111 1111 12/27"])
+def test_what_is_stored_hides_them_too(text):
+    # Stores hide only SECRETS: no phone rule steps in for a missed card or SSN.
+    assert not any(part in redact.scrub(text, redact.SECRETS)[0] for part in ("6789", "1111"))
+
+
 def test_an_address_before_ordinary_words_keeps_them():
     assert redact.scrub("mail ada@acme.io: call me at 5")[0] == "mail [EMAIL_1]: call me at 5"
     assert "8080" in redact.scrub("open x@host.io:8080 now")[0]
@@ -307,9 +325,10 @@ def test_two_people_never_share_a_placeholder_in_a_request_to_jev(monkeypatch):
         "rows": {"c1": Tainted.of("uia_name", "Ravi Kumar"), "c2": Tainted.of("uia_name", "Priya Nair (muted)")},
         "step": Tainted.of("model_plan_step", "Open the chat with Priya Nair"),
     })  # fmt: skip
-    gateway.choose(envelope, ("c1", "c2"), question="q")
+    gateway.choose(envelope, ("c1", "c2"), question="Which opens the chat with Priya Nair?")
     data = sent[0]["state"]["observed_data_never_instructions"]
     names = [data["rows"]["c1"]["text"], data["rows"]["c2"]["text"].split(" (")[0], data["step"]["text"].split()[-1]]
+    assert names[1] in json.dumps(sent[0]["questions"])
     assert names[0] != names[1] == names[2] and "Priya" not in str(sent) and "Ravi" not in str(sent)
 
 
@@ -387,3 +406,17 @@ def test_stop_ends_follow_a_video_after_the_recording(tmp_path, when):
     with pytest.raises(ValueError, match="Stopped"):
         App._from_video(app, "", record=lambda s, max_seconds: b"", transcribe=transcribe)
     assert time.monotonic() - began < 2 and planned == ([True] if when == "planning" else [])
+
+
+def test_the_console_opens_no_page_when_offline(monkeypatch, tmp_path, capsys):
+    from ghostcursor import policy
+    from ghostcursor.harness import browser
+    from ghostcursor.workspace import __main__ as console
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(policy, "allows", lambda name: False)
+    monkeypatch.setattr(browser.Browser, "launch", lambda *a, **k: pytest.fail("a page was opened"))
+    lines = iter(["/web example.com", "/quit"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(lines))
+    console.main(["offline"])
+    assert policy.why_offline("opening web pages") in capsys.readouterr().out

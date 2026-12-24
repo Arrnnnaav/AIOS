@@ -288,9 +288,9 @@ def scrub(
             # Only the named part is the secret; the label before it stays.
             return m.group(0)[: m.start("key") - m.start()] + _sub(category, m.group("key"))
         original = m if isinstance(m, str) else m.group(0)
-        if category == "CARD" and not _luhn_ok(original):
-            card = _card_in(original)  # "4111 1111 1111 1111 12/27": a date or CVC runs on
-            return original.replace(card, _sub(category, card)) if card else original
+        # "4111 1111 1111 1111 123": the CVC or date that runs on is hidden too.
+        if category == "CARD" and not _card_in(original):
+            return original  # not a real card: leave it
         if (
             category == "PHONE" and not isinstance(m, str) and _DATES.fullmatch(original)
             and not _BIRTH.search(m.string[max(0, m.start() - 24) : m.start()])

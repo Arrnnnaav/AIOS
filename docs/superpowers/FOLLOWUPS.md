@@ -3449,3 +3449,16 @@ one bad page lost the others. Open:
 - `docs/evidence/live-act-and-office-2026-12-10.md` had a section added in
   508b6f9, after its first commit; nothing captured was changed. New notes go
   in a new file.
+
+## Review of 8b7727e (D210, 2026-12-25) — no BLOCKING
+
+Fixed in the follow-up: invisible characters and "_" in risky names; a window
+that closed at Act's last step says to check the result; the 15 s wait starts
+again after a minimized window; a relabelled control stays grey in pictures;
+the CVC after a card and a password after an address are hidden; a later
+message goes with the goal. Open:
+
+- An all-digit password of up to 5 digits after an address reads as a port.
+- `plan_from_guide` takes the name the page sends ("pasted steps") into the
+  goal; use a fixed phrase if a file's name is ever sent there.
+- `<topic>-part-<n>.md` shows as its own topic in lists and searches.

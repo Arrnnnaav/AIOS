@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import pytest
 from ghostcursor.harness.drive import CONFIDENCE_FLOOR, drive_until
 from ghostcursor.providers.schemas import ABSTAIN, Choice
 
@@ -444,7 +445,8 @@ def test_drive_live_rechecks_risk_on_the_name_it_would_click():
     assert r.status == "blocked" and "without asking" in r.reason and acted == []
 
 
-def test_browser_drive_rechecks_the_label_the_person_sees_at_click_time(monkeypatch):
+@pytest.mark.parametrize("text, why", [("Delete account", "without asking"), ("I'm not a robot", "only you")])
+def test_browser_drive_rechecks_the_label_the_person_sees_at_click_time(text, why):
     # An aria-label ("Continue") can hide the visible text ("Delete account"),
     # and a page can rename a node after observe: both are re-read before a click.
     from ghostcursor.harness import browser
@@ -456,7 +458,7 @@ def test_browser_drive_rechecks_the_label_the_person_sees_at_click_time(monkeypa
     replies = {
         "Accessibility.getPartialAXTree": {"nodes": [{"name": {"value": "Continue"}}]},
         "DOM.resolveNode": {"object": {"objectId": "o1"}},
-        "Runtime.callFunctionOn": {"result": {"value": "Delete account"}},
+        "Runtime.callFunctionOn": {"result": {"value": text}},
         "Page.getFrameTree": {"frameTree": {"frame": {"id": "f"}}},
         "Page.createIsolatedWorld": {"executionContextId": 5},
     }
@@ -469,7 +471,7 @@ def test_browser_drive_rechecks_the_label_the_person_sees_at_click_time(monkeypa
             return Choice(option_ids[0], {option_ids[0]: 0.95})  # opaque id
 
     r = page.drive("continue", G(), approved=True)
-    assert clicked == [] and r.status == "blocked" and "without asking" in r.reason
+    assert clicked == [] and r.status == "blocked" and why in r.reason
 
 
 def _fake_page(replies, sent=None):

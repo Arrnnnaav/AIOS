@@ -2930,7 +2930,7 @@ class App:
         if len(transcript.split()) < 8:
             raise ValueError("Too little speech was heard: play the video with sound, then try again")
         plan = self.ws.plan_from_guide(transcript, "the video you played", note, cancelled=halt)
-        if halt():
+        if plan is None and halt():  # a plan that came first stays, to read
             raise ValueError("Stopped; no plan was made.")
         if plan is None:
             raise ValueError("No plan: the model is not available.")

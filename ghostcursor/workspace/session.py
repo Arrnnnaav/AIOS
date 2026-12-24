@@ -431,7 +431,8 @@ class Workspace:
         said = self._own_messages()
         latest = " ".join(said[-1].split())[:300] if said else ""
         wanted = {"goal": self.goal}
-        if not self.focus and len(said) > 1 and latest:
+        # Not a "yes", nor the message that is the goal itself.
+        if len(latest.split()) > 2 and not latest.startswith(" ".join(self.goal.split())):
             wanted["latest_request"] = latest
         return wanted
 
@@ -1206,7 +1207,12 @@ class Workspace:
                 "Approve and run with /teach 1 (guide on screen) or /act 1 (Orbyn "
                 "does it, after you approve; ESC stops)."
             )
-        return self.discuss(fallback or arg)  # chat / remember-without-a-brain
+        kept = self.focus
+        try:
+            return self.discuss(fallback or arg)
+        finally:
+            self.focus = kept  # a crew's words are a model's, never the goal
+
 
     #: The goal a how-to becomes, as Orbyn's fixed words: the page itself is
     #: never trusted (it rides OUTLINE, tainted and scrubbed).
