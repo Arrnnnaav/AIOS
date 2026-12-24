@@ -146,6 +146,7 @@ def _paint_ring(hdc, x: int, y: int, radius: int, freshness) -> None:
 
 
 def _wnd_proc(hwnd, msg, wparam, lparam):
+    global _flight, _hint, _origin
     if msg == win32con.WM_PAINT:
         hdc, paint_struct = win32gui.BeginPaint(hwnd)
         # Erase to the colorkey -> the whole overlay is transparent by default.
@@ -160,7 +161,6 @@ def _wnd_proc(hwnd, msg, wparam, lparam):
         return 0
 
     if msg == win32con.WM_TIMER and wparam == _FLY_TIMER:
-        global _flight
         import time
 
         from ghostcursor.overlay.cue import FLY_S
@@ -172,7 +172,7 @@ def _wnd_proc(hwnd, msg, wparam, lparam):
         return 0
 
     if msg == win32con.WM_DISPLAYCHANGE:  # a screen came, went or changed size
-        global _origin
+        _hint = _flight = None  # kept from the old corner; the next tick draws it
         left, top, width, height = dpi.virtual_screen_rect()
         _origin = (left, top)
         win32gui.SetWindowPos(

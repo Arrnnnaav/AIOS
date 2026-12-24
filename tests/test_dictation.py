@@ -268,12 +268,12 @@ def test_dictation_reaches_words_page_and_never_a_web_page(monkeypatch):
 
     from ghostcursor.harness import uia_reader
 
-    def focused(cls="_WwG", kind="Document", root=APP, read_only=False, password=False):
+    def focused(cls="_WwG", kind="Document", root=APP, read_only=False, password=False, name="Page 1"):
         element = NS(
             GetCurrentPropertyValue=lambda p: read_only, CurrentIsPassword=password, CurrentIsOffscreen=False
         )
         info = NS(
-            control_type=kind, class_name=cls, handle=5, enabled=True, runtime_id=(7, 7),
+            control_type=kind, name=name, class_name=cls, handle=5, enabled=True, runtime_id=(7, 7),
             rectangle=NS(left=0, top=0, right=500, bottom=400), element=element,
         )  # fmt: skip
         monkeypatch.setattr(defines, "IUIA", lambda: NS(iuia=NS(GetFocusedElement=lambda: None)))
@@ -281,7 +281,7 @@ def test_dictation_reaches_words_page_and_never_a_web_page(monkeypatch):
         monkeypatch.setattr(win32gui, "GetAncestor", lambda h, f: root)
         return uia_reader.focused_document(APP)
 
-    assert focused().runtime_id == (7, 7) and focused("RichEditD2DPT") is not None
+    assert focused().runtime_id == (7, 7) and focused("RICHEDIT50W") is not None
     assert focused("Chrome_RenderWidgetHostHWND") is None  # letters are commands there
     assert focused(kind="Pane") is None
     assert focused(root=APP + 1) is None
@@ -296,5 +296,13 @@ def test_dictation_reaches_words_page_and_never_a_web_page(monkeypatch):
     assert field(focused())[1].runtime_id == (7, 7)
     with pytest.raises(ValueError, match="password"):
         field(focused(password=True))
+    with pytest.raises(ValueError, match="console"):  # a panel inside an editor
+        field(focused("RichEdit20W", name="Console"))
     with pytest.raises(ValueError, match="no text field"):
         field(None)
+    # A field that has the cursor wins: the page never stands in for a password.
+    with pytest.raises(ValueError, match="password"):
+        dictation.field_in(
+            APP, read=lambda h: ((0, 0, 9, 9), (_raw(password=True),), False),
+            identify_window=_identity(), document=lambda h: focused(),
+        )  # fmt: skip

@@ -437,6 +437,21 @@ def test_stop_frees_the_person_while_a_model_is_still_answering():
         clients._stoppable(lambda: answer.wait(20), stop.is_set)
     answer.set()
     assert caught.value.kind is FailureKind.CANCELLED and time.monotonic() - began < 5
+    answer.clear()
+    slow = httpx.MockTransport(lambda request: answer.wait(20) and httpx.Response(500))
+    config = clients.ProviderConfig("p", "https://p.invalid", "m", None, 30)
+    for call in ("_post", "responses_json_call"):  # both ways a model is asked
+        stop.clear()
+        threading.Timer(0.2, stop.set).start()
+        began = time.monotonic()
+        kw = dict(transport=slow, deadline_s=30, cancelled=stop.is_set)
+        with pytest.raises(ProviderError) as caught:
+            if call == "_post":
+                clients._post(config, "k", "/x", {}, **kw)
+            else:
+                clients.responses_json_call(config, "k", [], {}, **kw)
+        assert caught.value.kind is FailureKind.CANCELLED and time.monotonic() - began < 5
+    answer.set()
     with pytest.raises(httpx.ConnectError):  # its own failure still arrives
         clients._stoppable(lambda: (_ for _ in ()).throw(httpx.ConnectError("x")), lambda: False)
 
@@ -460,6 +475,8 @@ def test_the_overlay_follows_a_screen_change_and_the_real_scale(monkeypatch):
     monkeypatch.setattr(window.win32gui, "SetWindowPos", lambda *a: moved.append(a[2:6]))
     monkeypatch.setattr(window.win32gui, "InvalidateRect", lambda *a: None)
     monkeypatch.setattr(window, "_origin", (0, 0))
+    monkeypatch.setattr(window, "_hint", (5, 5, 24, None))
     window._wnd_proc(1, win32con.WM_DISPLAYCHANGE, 0, 0)
     assert moved == [(-1920, 0, 3840, 1080)] and window._origin == (-1920, 0)
+    assert window._hint is None  # it was kept from the old corner
     assert dpi.scale_factor() == dpi.ctypes.windll.user32.GetDpiForSystem() / 96

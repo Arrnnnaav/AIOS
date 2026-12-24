@@ -409,7 +409,14 @@ def anthropic_json_call(
     return text[start : end + 1], reply
 
 
-def responses_json_call(
+def responses_json_call(*args, cancelled, **kw) -> tuple[str, Reply]:
+    """``_responses_call``, left at once on Stop: its own watchdog closes the
+    stream, but only after the first bytes have arrived."""
+
+    return _stoppable(lambda: _responses_call(*args, cancelled=cancelled, **kw), cancelled)
+
+
+def _responses_call(
     config, key, messages: list[dict], schema: dict, *, transport, deadline_s, cancelled
 ) -> tuple[str, Reply]:
     """One streamed Responses API request asking for a JSON object.

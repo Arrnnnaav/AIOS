@@ -152,7 +152,7 @@ def read_window(
 
 #: Word's page and the RichEdit controls (Notepad). A web page or a PDF is a
 #: Document too, but typed letters are commands there ("e" archives in Gmail).
-_WRITING_CLASSES = ("_WwG", "RichEdit")
+_WRITING_CLASSES = ("_wwg", "richedit")
 
 
 def focused_document(hwnd: int) -> RawControl | None:
@@ -167,7 +167,7 @@ def focused_document(hwnd: int) -> RawControl | None:
         info = UIAElementInfo(IUIA().iuia.GetFocusedElement())
         if (
             info.control_type != "Document"
-            or not (info.class_name or "").startswith(_WRITING_CLASSES)
+            or not (info.class_name or "").lower().startswith(_WRITING_CLASSES)
             or win32gui.GetAncestor(info.handle or 0, 2) != hwnd  # GA_ROOT
             or info.element.GetCurrentPropertyValue(30046) is True  # Value.IsReadOnly
         ):
@@ -178,7 +178,7 @@ def focused_document(hwnd: int) -> RawControl | None:
             return None
         return RawControl(
             runtime_id=runtime_id,
-            name="",
+            name=info.name or "",  # a console panel says so in its name
             control_type="Document",
             rect=rect,
             enabled=bool(info.enabled),
