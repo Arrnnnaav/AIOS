@@ -8963,3 +8963,8 @@ update that installs itself, which need a certificate.
 
 **Kept as designed:** a list of controls an agent or person sets replaces the
 starting deny list (which is English only); the risky words ask regardless.
+
+**Checked (25 Dec 2026):** 34 mutants of the safety guards, 34 killed (D018; a
+35th showed a redundant rule, removed). One independent tier-1 review: no
+BLOCKING. Hermetic 2,429, interactive 62, hung window 4 passed; overlay 16/16.
+Not run: a live Teach or Act session, or a request to a real provider.
