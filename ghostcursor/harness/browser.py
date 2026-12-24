@@ -440,7 +440,7 @@ class Page:
         Clicks only -- text entry stays on the gated type_text path."""
 
         from ghostcursor.harness.drive import drive_until
-        from ghostcursor.providers.envelope import Envelope, Tainted
+        from ghostcursor.providers.envelope import MAX_TAINTED_ITEMS, Envelope, Tainted
 
         DONE = "DONE"
 
@@ -453,6 +453,8 @@ class Page:
                 cid = f"p{number}"
                 handles[cid] = c
                 out.append(_Pick(cid, c.name, c.role))
+                if number >= MAX_TAINTED_ITEMS - 1:
+                    break  # a request carries no more; the page's first ones
             observe.handles = handles
             return out
 

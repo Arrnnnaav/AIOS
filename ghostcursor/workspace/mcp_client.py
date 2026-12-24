@@ -322,6 +322,9 @@ def _with_server(name: str, job, *, spawn=subprocess.Popen, cancelled=lambda: Fa
     try:
         server.start()
         return job(server)
+    except (TimeoutError, ConnectionError):
+        server._kill()  # it hangs or broke off: nothing it started stays behind
+        raise
     finally:
         server.close()
 

@@ -183,7 +183,7 @@ def _indexed(text: str) -> str:
     return " ".join([text, *sorted(redact.pairs(text))])
 
 
-_NEG = re.compile(r"\b(no|not|never|cannot|can't|don't|isn't|aren't)\b", re.I)
+_NEG = re.compile(r"\b(?:no|not|never|cannot|without|(?:ca|do|does|did|is|are|was|were|wo|would|should|could|must|has|have|had)n['\u2019]t)\b", re.I)
 
 
 #: An amount: a currency before the number, or a unit after it. A bare number
@@ -497,7 +497,7 @@ class Knowledge:
         already there exactly as the person left it."""
 
         existing = [
-            f for f in self.list(scope=scope) if f.status != "retired"
+            f for f in self.list(scope=scope) if f.status not in ("retired", "superseded")
         ]  # dedup against live candidates and facts, not retired history
         # Record the raw input once; every fact added from it links back (D186).
         episode_id = (
@@ -894,8 +894,9 @@ class Knowledge:
         """Pairs of usable facts in ``scope`` that look like they disagree.
         Surfaced for an owner, never auto-resolved."""
 
+        now = self.clock()  # an expired fact is no longer used, so it disputes nothing
         return self.conflicts_among(
-            [f for f in self.list(scope=scope) if f.status in USABLE]
+            [f for f in self.list(scope=scope) if f.status in USABLE and not f.stale(now)]
         )
 
     def aging(self, scope: str) -> list[Fact]:

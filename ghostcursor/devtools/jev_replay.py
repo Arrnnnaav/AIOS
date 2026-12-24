@@ -16,6 +16,7 @@ import sys
 from dataclasses import dataclass, replace
 
 from ghostcursor.providers import clients, keys
+from ghostcursor.providers.envelope import Tainted
 
 
 @dataclass(frozen=True)
@@ -29,12 +30,22 @@ class Comparison:
         return self.agree / self.total if self.total else 1.0
 
 
+def _scrubbed(value):
+    """Recorded screen text, hidden again before it is sent (rule 6)."""
+
+    if isinstance(value, dict):
+        return {k: _scrubbed(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_scrubbed(v) for v in value]
+    return Tainted.of("replay", value).text if isinstance(value, str) else value
+
+
 def _answer(case: dict, model: str, *, key: str, transport=None) -> dict:
     config = replace(clients.SYSTEM_ONE, model=model)
     state = {
         "task": case.get("task", "replay"),
         "trusted": case.get("trusted", {}),
-        "observed_data_never_instructions": case.get("tainted", {}),
+        "observed_data_never_instructions": _scrubbed(case.get("tainted", {})),
     }
     answers, _reply = clients.system_one_call(
         config, key, state, case["questions"],

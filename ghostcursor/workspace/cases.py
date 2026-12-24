@@ -115,16 +115,20 @@ def _date(text) -> str:
     if not text:
         return ""
     try:
-        return datetime.date.fromisoformat(text).isoformat()
+        day = datetime.date.fromisoformat(text)
+        if day.year < 2000:  # "0002": a year still being typed
+            raise ValueError
+        return day.isoformat()
     except ValueError:
         raise ValueError("write the date as 2027-03-31") from None
 
 
-def later(day: datetime.date, months: int) -> datetime.date:
-    """MONTHS after DAY; the last day of a shorter month."""
+def later(day: datetime.date, months: int, wanted: int = 0) -> datetime.date:
+    """MONTHS after DAY; the last day of a shorter month. WANTED: the day of
+    the month the person chose, so the 31st is back after February."""
 
     years, month = divmod(day.month - 1 + months, 12)
-    for last in (day.day, 30, 29, 28):
+    for last in (max(day.day, wanted), 30, 29, 28):
         try:
             return day.replace(year=day.year + years, month=month + 1, day=last)
         except ValueError:
@@ -252,6 +256,7 @@ class Cases:
                 case["title"] = " ".join(str(title).split())[:120] or case["title"]
             if due is not None:
                 case["due"] = _date(due)
+                case["day"] = int(case["due"][-2:]) if case["due"] else 0
             if renew is not None:
                 try:
                     months = int(renew or 0)
@@ -342,7 +347,7 @@ class Cases:
                     if case["due"]
                     else self.today()
                 )
-                case["due"] = later(start, case["renew"]).isoformat()
+                case["due"] = later(start, case["renew"], case.get("day", 0)).isoformat()
             else:
                 case["closed"] = bool(closed)
             return self._save(case)
@@ -677,15 +682,38 @@ def together(docs: list[dict]) -> list[str]:
     return out
 
 
+#: A hidden value's number, which depends on what was hidden with it.
+_NUMBERED = re.compile(r"(\[[a-z][a-z_ ]*?)_?\d+\]")
+
+
 def where(docs: list[dict], quote: str) -> str:
-    """The papers QUOTE is in, by name."""
+    """The papers QUOTE is in, by name. A paper hidden on its own numbers its
+    values from 1 again, so "[EMAIL_2]" is looked for as "[EMAIL]" too; if
+    several papers then hold it, the one with that very value is meant."""
 
     parts = [p for p in (casecheck._plain(q) for q in quote.split(" / ")) if p]
+    if not parts:
+        return ""
     names = []
     for doc in docs:
-        text = casecheck._plain(tainted_chunks("papers", doc["text"])[0]) if parts else ""
-        if any(p in text for p in parts):
+        text = casecheck._plain(tainted_chunks("papers", doc["text"])[0])
+        bare = _NUMBERED.sub(r"\1]", text)
+        if any(_NUMBERED.sub(r"\1]", p) in bare for p in parts):
             names.append(doc["name"])
+    if len(names) > 1 and any(_NUMBERED.search(p) for p in parts):
+        for text in together(docs):
+            sent = casecheck._plain(tainted_chunks("papers", text)[0])
+            exact, at = [], 0
+            starts = []
+            for n, doc in enumerate(docs, 1):
+                if (found := sent.find(f"paper {n}. ", at)) >= 0:
+                    starts.append((found, doc["name"]))
+                    at = found + 1
+            for (start, name), end in zip(starts, [s for s, _ in starts[1:]] + [len(sent)]):
+                if name in names and any(p in sent[start:end] for p in parts):
+                    exact.append(name)
+            if exact:
+                return ", ".join(exact)
     return ", ".join(names)
 
 
@@ -762,9 +790,11 @@ APPEAL_WORDS = {
 def forget(rounds: list[dict], name: str) -> None:
     """Take a removed paper's words out of every finding."""
 
-    for f in (f for r in rounds for f in r["findings"]):
-        if name and f", {name}, ".casefold() in f", {f['doc']}, ".casefold():
-            f["quote"], f["why"], f["doc"] = "", "", ""
+    for r in rounds:
+        for f in r["findings"]:
+            if name and f", {name}, ".casefold() in f", {f['doc']}, ".casefold():
+                f["quote"], f["why"], f["doc"] = "", "", ""
+                r["rev"] = ""  # even with the same paper back: check again
 
 
 def answer(finding: dict) -> str:

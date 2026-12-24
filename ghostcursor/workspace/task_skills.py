@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 from pathlib import Path
 
 from ghostcursor.providers import TeachPlan, parse_teach_plan
@@ -32,7 +33,9 @@ def _slug(name: str) -> str:
     """A safe filename stem from a skill name -- lowercase, alnum + dash only,
     so a name can never traverse out of the skills directory."""
 
-    slug = re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")
+    plain = unicodedata.normalize("NFKD", str(name))  # "Müller" and "Möller" stay two
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    slug = re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")
     if not slug:
         raise ValueError("a skill needs a name with letters or digits")
     return slug

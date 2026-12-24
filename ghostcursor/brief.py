@@ -139,8 +139,12 @@ def _append(path: Path, topic: str, block: str) -> Path:
     if not existing:
         block = f"# {topic}\n\n" + block
     if len((existing + block).encode("utf-8")) > MAX_BRIEF_BYTES:
-        # load_brief refuses a larger file, which would lock the topic for good.
-        raise BriefError(f"topic {topic!r} is full; start a new topic to go on")
+        # load_brief refuses a larger file, so a full one is kept beside this
+        # one, byte for byte (a proposal's digest still names it), and the
+        # chat goes on in a file that starts with its newest turns.
+        if len(block.encode("utf-8")) > MAX_BRIEF_BYTES // 2:
+            raise BriefError(f"topic {topic!r} is full; start a new topic to go on")
+        existing_bytes = _keep_full(path, topic, existing_bytes)
     # A brief's exact bytes are hashed and bound to every proposal made from
     # it (D113), so newline translation would make the digest depend on the
     # platform that appended the turn.
@@ -156,6 +160,21 @@ def _append(path: Path, topic: str, block: str) -> Path:
                 raise
             time.sleep(0.05)
     return path
+
+
+def _keep_full(path: Path, topic: str, full: bytes) -> bytes:
+    """Copy a full brief to ``<topic>-part-<n>.md`` and return the bytes the
+    topic goes on with: its heading and the newest turns, up to a fifth."""
+
+    n = 1
+    while (kept := path.with_name(f"{topic}-part-{n}.md")).exists():
+        n += 1
+    kept.write_bytes(full)
+    head = f"# {topic}\n\n".encode("utf-8")
+    for turn in re.finditer(rb"(?m)^## (?:user|assistant) \xc2\xb7 \S+\r?$", full):
+        if len(full) - turn.start() <= MAX_BRIEF_BYTES // 5:
+            return head + full[turn.start() :]
+    return head
 
 
 def brief_path(root: Path, topic: str) -> Path:

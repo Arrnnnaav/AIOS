@@ -373,6 +373,7 @@ def test_a_full_topic_refuses_a_turn_instead_of_locking_itself(tmp_path, monkeyp
     with pytest.raises(brief.BriefError, match="full"):
         brief.append_turn(tmp_path, "t", "user", "x" * 300)
     assert brief.load_brief(brief.brief_path(tmp_path, "t"))  # still readable
+    assert not list(tmp_path.glob("t-part-*"))
 
 
 def test_appending_keeps_the_existing_bytes_exactly(tmp_path):

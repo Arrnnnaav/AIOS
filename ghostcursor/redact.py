@@ -189,6 +189,18 @@ def _each_email(text: str, replace) -> str:
     return "".join(out) + text[last:]
 
 
+def _card_in(run: str) -> str:
+    """The card number inside a longer run of digit groups, or ""."""
+
+    groups = list(re.finditer(r"\d+", run))
+    for size in range(len(groups), 0, -1):
+        for first in range(len(groups) - size + 1):
+            part = run[groups[first].start() : groups[first + size - 1].end()]
+            if 13 <= sum(c.isdigit() for c in part) <= 19 and _luhn_ok(part):
+                return part
+    return ""
+
+
 def _luhn_ok(digits: str) -> bool:
     """Luhn checksum -- gates CARD so plain long digit runs (order numbers,
     IDs) are not blanket-redacted as payment cards."""
@@ -277,7 +289,8 @@ def scrub(
             return m.group(0)[: m.start("key") - m.start()] + _sub(category, m.group("key"))
         original = m if isinstance(m, str) else m.group(0)
         if category == "CARD" and not _luhn_ok(original):
-            return original  # not a real card: leave it
+            card = _card_in(original)  # "4111 1111 1111 1111 12/27": a date or CVC runs on
+            return original.replace(card, _sub(category, card)) if card else original
         if (
             category == "PHONE" and not isinstance(m, str) and _DATES.fullmatch(original)
             and not _BIRTH.search(m.string[max(0, m.start() - 24) : m.start()])
@@ -349,7 +362,7 @@ def rehydrate(text: str, mapping: dict[str, str]) -> str:
     """Inverse of ``scrub`` for a model's reply: put originals back where the
     model echoed a placeholder. Unknown placeholders are left untouched."""
 
-    for placeholder, original in mapping.items():
+    for placeholder, original in reversed(mapping.items()):  # an original may hold an earlier one
         text = text.replace(placeholder, original)
     return text
 

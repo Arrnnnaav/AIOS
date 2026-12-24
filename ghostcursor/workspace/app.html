@@ -581,9 +581,13 @@ function render(busyChanged) {
   else if (!typingIn("tab-work")) renderWork();
 }
 
+// What was typed is saved: empty its box and draw the tab again.
+function settled(box) { box.value = ""; box.blur(); render(); }
+
 // A poll must not rebuild a tab over what the person is typing: "Add a fact",
 // "Add a step" and "Correct" boxes would lose their text. The tab catches up
 // on the next change once nothing is being typed (actions re-render it).
+const openFolds = new Set(); // the Settings groups the person opened stay open
 function typingIn(id) {
   const root = $(id);
   const active = document.activeElement;
@@ -747,7 +751,7 @@ function openBackgroundResearch() {
   sheet.setAttribute("aria-labelledby", heading.id);
   sheet.replaceChildren(heading, el("p", "", "Jobs use web search and your configured model, and never click or type for you. The question and answer are saved locally in this workspace; the job keeps running if you close the window."));
   const kind = el("select"); kind.setAttribute("aria-label", "Job kind");
-  for (const [value, label] of [["research", "Research: one cited answer"], ["deep", "Deep research: several parts, cited claims filed to the Brain for review"], ["crew", "Crew: split a goal into steps and run them (plans are only proposed)"]]) {
+  for (const [value, label] of [["research", "Research: one cited answer"], ["deep", "Deep research: several parts, each claim with its source"], ["crew", "Crew: split a goal into steps and run them (plans are only proposed)"]]) {
     const option = el("option", "", label); option.value = value; kind.append(option);
   }
   const question = el("textarea"); question.maxLength = 500; question.rows = 3; question.placeholder = "What should Orbyn work on?"; question.setAttribute("aria-label", "Job question or goal");
@@ -1384,6 +1388,8 @@ function renderCase(root) {
   const rules = el("textarea"); rules.rows = 7; rules.value = c.rules.join("\n"); field("Rules, one per line. The ones here are only a start: put in your own.", rules, "rules");
   const facts = el("input"); facts.value = c.facts; field("Facts to compare between papers", facts, "facts");
   const due = el("input"); due.type = "date"; due.value = c.due; field("Due", due, "due");
+  // Typing a year gives a date at every key ("0002"), so it is saved on leaving the box.
+  due.onchange = null; due.onblur = () => { if (!due.validity.badInput && due.value !== c.due && (!due.value || due.value >= "2000")) caseDo("case_edit", { due: due.value }); };
   const renew = el("input"); renew.type = "number"; renew.min = 0; renew.max = 120; renew.value = c.renew; field("Comes round again every (months, 0 for never)", renew, "renew");
   const row = el("div", "sheetrow");
   const done = el("button", "secondary", c.closed ? "Open again" : c.renew ? "Done until next time" : "Mark as done"); done.onclick = () => caseDo("case_close", { closed: !c.closed });
@@ -1879,7 +1885,7 @@ function renderPlan() {
     const body = el("div", "text");
     if (editing === i) {
       const inp = el("input"); inp.value = text.replace(/ \[[^\]]*\]$/, ""); inp.maxLength = 300;
-      inp.onkeydown = (e) => { if (e.key === "Enter" && !imeEnter(e)) { editing = null; act("plan_edit", { verb: "edit", args: [String(i + 1), inp.value] }); } if (e.key === "Escape") { editing = null; renderPlan(); } };
+      inp.onkeydown = (e) => { if (e.key === "Enter" && !imeEnter(e)) { const text = inp.value; act("plan_edit", { verb: "edit", args: [String(i + 1), text] }).then((r) => { if (r) { editing = null; settled(inp); } }); } if (e.key === "Escape") { editing = null; renderPlan(); } };
       body.append(inp); setTimeout(() => inp.focus());
     } else body.append(document.createTextNode(text));
     const acts = el("div", "acts");
@@ -1894,7 +1900,7 @@ function renderPlan() {
   if ((S.skills || []).length) root.append(skillsCard());
   if (S.plan_memories.length) root.append(el("div", "note", "Made with what Orbyn remembers: " + S.plan_memories.join(" · ")));
   const row = el("div", "addrow"); const inp = el("input"); inp.placeholder = "Add a step…"; inp.maxLength = 300;
-  const add = el("button", "secondary", "Add"); add.onclick = () => inp.value.trim() && act("plan_edit", { verb: "add", args: [inp.value] });
+  const add = el("button", "secondary", "Add"); add.onclick = () => inp.value.trim() && act("plan_edit", { verb: "add", args: [inp.value] }).then((r) => r && settled(inp));
   inp.onkeydown = (e) => e.key === "Enter" && !imeEnter(e) && add.click();
   row.append(inp, add); root.append(row);
   const go = el("button", "cta"); go.append(iconEl("play"), document.createTextNode("Guide me from step 1")); go.disabled = !!S.busy; go.onclick = () => openTeach(1);
@@ -2000,7 +2006,7 @@ function renderBrain() {
   // Only the account is open; each other group folds under one plain line.
   root.append(accountsCard());
   let box = root;
-  const section = (title, about) => { const d = el("details", "setupfold"); const s = el("summary"); s.append(el("b", "", title), el("span", "note", " " + about)); d.append(s); root.append(d); box = d; };
+  const section = (title, about) => { const d = el("details", "setupfold"); d.open = openFolds.has(title); d.ontoggle = () => (d.open ? openFolds.add(title) : openFolds.delete(title)); const s = el("summary"); s.append(el("b", "", title), el("span", "note", " " + about)); d.append(s); root.append(d); box = d; };
   section("Privacy", "what may leave this computer");
   const priv = el("div", "mem");
   const pmeta = el("div", "meta"); pmeta.append(el("span", "kind", "privacy"));
@@ -2274,7 +2280,7 @@ function agentsCard() {
   }
   const inp = el("input"); inp.placeholder = "What should the new agent do?"; inp.setAttribute("aria-label", "What should the new agent do?"); inp.disabled = !!S.busy;
   const make = el("button", "secondary", "Create agent"); make.disabled = !!S.busy;
-  make.onclick = () => inp.value.trim() && act("agent_create", { text: inp.value.trim() }, "Agent drafted");
+  make.onclick = () => inp.value.trim() && act("agent_create", { text: inp.value.trim() }, "Agent drafted").then((r) => r && settled(inp));
   inp.onkeydown = (e) => { if (e.key === "Enter" && !imeEnter(e)) make.onclick(); };
   const row = el("div", "sheetrow"); row.append(inp, make); card.append(row);
   return card;
@@ -2300,7 +2306,7 @@ function companyBrainCard() {
   addB.onclick = () => { const t = inp.value.trim(); if (!t) return; act("know_add", { text: t }).then((r) => { if (!r) return; toast(r.duplicate ? "Already in the Brain" : "Added as candidate", true); inp.value = ""; renderBrain(); }); };
   inp.onkeydown = (e) => { if (e.key === "Enter" && !imeEnter(e)) addB.onclick(); };
   const clipB = el("button", "secondary", "Capture clipboard"); clipB.style.marginLeft = "6px";
-  clipB.onclick = () => act("know_clip", {}, "Clipboard captured").then(renderBrain);
+  clipB.onclick = () => act("know_clip", {}).then((r) => { if (r) toast(r.result, true); renderBrain(); });
   const expB = el("button", "secondary", "Export"); expB.style.marginLeft = "6px";
   expB.onclick = () => act("know_export", {}).then((r) => r && toast("Saved " + r.path, true));
   const skB = el("button", "secondary", "Skills file"); skB.style.marginLeft = "6px"; skB.title = "Reviewed facts and saved workflows as one file another agent can load. Private details and private words are hidden.";

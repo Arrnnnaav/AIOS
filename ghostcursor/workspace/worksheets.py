@@ -12,6 +12,7 @@ import csv
 import datetime
 import io
 import math
+import re
 
 MAX_ROWS = 2000
 
@@ -20,7 +21,11 @@ def number(value, what: str, *, low: float = 0.0, high: float = 1e15) -> float:
     """A person's number: "$1,200", "8%" and "1200" all read."""
 
     text = str(value if value is not None else "").strip()
-    cleaned = text.replace(",", "").replace("$", "").replace("%", "").strip()
+    cleaned = text.replace("$", "").replace("%", "").strip()
+    if "," in cleaned and not re.fullmatch(r"[-+]?\d{1,3}(?:,\d{2,3})*,\d{3}(?:\.\d*)?", cleaned):
+        # "12,5" is twelve and a half to many people, never 125.
+        raise ValueError(f"{what}: write {text[:30]!r} with a point for decimals")
+    cleaned = cleaned.replace(",", "")
     try:
         out = float(cleaned)
     except ValueError:

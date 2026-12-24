@@ -257,6 +257,8 @@ def _post(
                 )
             except httpx.TimeoutException as exc:
                 raise ProviderError(FailureKind.TIMEOUT, config.name) from exc
+            except UnicodeEncodeError:  # an invisible character pasted with the key
+                raise ProviderError(FailureKind.AUTH_FAILED, config.name) from None
             except httpx.HTTPError as exc:
                 raise ProviderError(
                     FailureKind.UNAVAILABLE, f"{config.name}: {type(exc).__name__}"
@@ -410,6 +412,8 @@ def responses_json_call(
     started = time.monotonic()
     deadline = started + min(deadline_s, config.timeout_s)
     parts: list[str] = []
+    if not key.isascii():  # an invisible character came with the sign-in
+        raise ProviderError(FailureKind.AUTH_FAILED, config.name)
     if cancelled():
         raise ProviderError(FailureKind.CANCELLED)
     with _client(config.base_url, transport) as client:

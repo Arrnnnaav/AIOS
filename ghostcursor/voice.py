@@ -157,6 +157,7 @@ def _parse_number(tokens: list[str], start: int):
         elif (
             w == "and"
             and seen
+            and clean(i - 1) in _SCALES  # "two hundred and five", not "eight and nine"
             and i + 1 < len(tokens)
             and clean(i + 1) in _SMALL | _SCALES
         ):

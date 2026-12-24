@@ -420,7 +420,7 @@ def _current_token(path, transport, now) -> str | None:
     try:
         save(record, path)
         _UNSAVED.pop(path, None)
-    except OSError:
+    except Exception:  # Windows' own encryption raises pywin32's error, not OSError
         _UNSAVED[path] = record
     return record["access_token"]
 

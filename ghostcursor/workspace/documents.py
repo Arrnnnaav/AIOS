@@ -12,6 +12,7 @@ import zipfile
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_CHARS = 100_000
+MAX_PAGES = 200
 #: A .docx is a zip: refuse one that would unpack to far more than it holds.
 MAX_XML_BYTES = 20 * 1024 * 1024
 _W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -24,7 +25,8 @@ def pdf_text(data: bytes, limit: int = MAX_CHARS) -> str:
         from pypdf import PdfReader
 
         parts, size = [], 0
-        for sheet in PdfReader(io.BytesIO(data)).pages[:200]:
+        sheets = PdfReader(io.BytesIO(data)).pages
+        for sheet in sheets[:MAX_PAGES]:
             parts.append(sheet.extract_text() or "")
             size += len(parts[-1])
             if size >= limit:
@@ -34,7 +36,15 @@ def pdf_text(data: bytes, limit: int = MAX_CHARS) -> str:
     text = "\n".join(parts).replace("\0", " ")
     if not text.strip():
         raise ValueError("that PDF has no readable text (scanned pages?)")
-    return text
+    return text + _unread_pages(len(sheets), size >= limit)
+
+
+def _unread_pages(pages: int, full: bool) -> str:
+    """What to say of a long PDF's last pages, so nobody takes it for whole."""
+
+    if full or pages <= MAX_PAGES:  # full: cut at the character limit, which is said elsewhere
+        return ""
+    return f"\n\n(Only the first {MAX_PAGES} pages were read; {pages - MAX_PAGES} more were not.)"
 
 
 MAX_SCANS, MAX_PIXELS = 10, 40_000_000
@@ -285,6 +295,10 @@ def _read_with_windows(pictures: list, *, timeout_s: float = 60.0) -> list[str]:
     return [x if isinstance(x, str) else "" for x in lines]
 
 
+class _TooLarge(ValueError):
+    """Every picture on the page is over MAX_PIXELS."""
+
+
 def _largest_picture(sheet):
     """The name of the largest picture on a PDF page, by its stated size: a
     picture is decoded only once it is chosen. None: no picture to read."""
@@ -294,8 +308,11 @@ def _largest_picture(sheet):
         item = item.get_object()
         if item.get("/Subtype") == "/Image":
             area = int(item.get("/Width", 0)) * int(item.get("/Height", 0))
-            if 0 < area <= MAX_PIXELS:
+            if area > 0:
                 sizes[name] = area
+    if sizes and min(sizes.values()) > MAX_PIXELS:
+        raise _TooLarge
+    sizes = {name: area for name, area in sizes.items() if area <= MAX_PIXELS}
     return max(sizes, key=sizes.get) if sizes else None
 
 
@@ -318,13 +335,17 @@ def scan_text(data: bytes, **watch) -> str:
         from pypdf import PdfReader
 
         sheets = PdfReader(io.BytesIO(data)).pages
-        texts, pictures, skipped, size = [], {}, 0, 0
-        for n, sheet in enumerate(sheets[:200]):
+        texts, pictures, skipped, large, size = [], {}, 0, 0, 0
+        for n, sheet in enumerate(sheets[:MAX_PAGES]):
             texts.append((sheet.extract_text() or "").replace("\0", " "))
             size += len(texts[-1])
             if size >= MAX_CHARS:
                 break
-            if texts[-1].strip() or (name := _largest_picture(sheet)) is None:
+            try:
+                if texts[-1].strip() or (name := _largest_picture(sheet)) is None:
+                    continue
+            except _TooLarge:
+                large += 1
                 continue
             if len(pictures) >= MAX_SCANS:
                 skipped += 1
@@ -333,13 +354,17 @@ def scan_text(data: bytes, **watch) -> str:
     except Exception as exc:
         raise ValueError("that PDF could not be read") from exc
     if not pictures and not size:
+        if large:
+            raise ValueError("the scanned pages in that PDF are too large to read; scan them at 300 dpi or less")
         raise ValueError("that PDF has no readable text")
     for n, text in zip(pictures, read_pictures(list(pictures.values()), **watch)):
         texts[n] = text
     text = "\n\n".join(texts)
     if skipped:
         text += f"\n\n(Only the first {MAX_SCANS} scanned pages were read; {skipped} more were not.)"
-    return text
+    if large:
+        text += f"\n\n({large} scanned page(s) were too large to read.)"
+    return text + _unread_pages(len(sheets), size >= MAX_CHARS)
 
 
 def is_scan(name: str, data: bytes) -> bool:
@@ -362,6 +387,8 @@ def is_scan(name: str, data: bytes) -> bool:
                 return False
             if not text.strip() and _largest_picture(sheet) is not None:
                 return True
+    except _TooLarge:
+        return True
     except Exception:  # damaged: reading it says so
         return False
     return not size

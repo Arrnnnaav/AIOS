@@ -15,6 +15,7 @@ Nothing here is written to disk.
 from __future__ import annotations
 
 import io
+import time
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -81,11 +82,12 @@ def shown(candidate, window: Rect, title: str) -> bool:
 
 
 def redact(
-    frame: ObservationFrame, label: str, screen: Image.Image, owner=owner_at
+    frame: ObservationFrame, label: str, screen: Image.Image, owner=owner_at, still=None
 ) -> Image.Image:
     """``screen`` is the window's pixels, just grabbed; the result is grey but
     for chrome controls the bound window shows on top, with every candidate
-    outlined and tagged. ``owner`` is checked after the grab."""
+    outlined and tagged. ``owner`` is checked after the grab. ``still``: the
+    controls a later look found in the same place; any other stays grey."""
 
     hwnd = next(b.hwnd for b in frame.windows if b.label == label)
 
@@ -95,6 +97,8 @@ def redact(
     picture = Image.new("RGB", screen.size, GREY)
     mine = [c for c in frame.candidates if c.window == label]
     for c in mine:
+        if still is not None and (label, c.runtime_id, c.rect) not in still:
+            continue
         if shown(c, window, title) and _visible(c.rect, hwnd, owner):
             box = (  # clipped to the window: nothing outside it is copied
                 max(0, c.rect[0] - ox),
@@ -144,18 +148,28 @@ def _fit(picture: Image.Image) -> Image.Image:
 
 
 def pictures(
-    frame: ObservationFrame, grab=grab_screen, owner=owner_at
+    frame: ObservationFrame, grab=grab_screen, owner=owner_at, later=None
 ) -> dict[str, bytes]:
-    """One redacted JPEG per bound, open window that has candidates."""
+    """One redacted JPEG per bound, open window that has candidates.
+    ``later(moment)``: a look begun after MOMENT, or None. A page scrolled
+    between the look and the picture has its text where a button was, so only
+    controls in the same place before and after keep their pixels."""
 
-    out = {}
+    out, taken = {}, []
     for label, window in frame.window_rects:
         if label in frame.minimized or not any(
             c.window == label for c in frame.candidates
         ):
             continue
+        taken.append((label, grab(window)))
+    still = None
+    if taken and later is not None:
+        if (after := later(time.monotonic())) is None:
+            return {}  # not checked, so nothing is sent: the choice stays text-only
+        still = {(c.window, c.runtime_id, c.rect) for c in after.candidates}
+    for label, screen in taken:
         buffer = io.BytesIO()
-        redact(frame, label, grab(window), owner).save(
+        redact(frame, label, screen, owner, still).save(
             buffer, "JPEG", quality=JPEG_QUALITY, progressive=False
         )
         out[label] = buffer.getvalue()

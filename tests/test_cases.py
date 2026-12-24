@@ -683,7 +683,7 @@ def test_a_huge_picture_in_a_pdf_is_never_decoded(monkeypatch):
     data = picture("Hello", kind="PDF")
     monkeypatch.setattr(documents, "MAX_PIXELS", 100)
     monkeypatch.setattr(documents, "read_pictures", lambda *a, **k: pytest.fail("read"))
-    with pytest.raises(ValueError, match="no readable text"):
+    with pytest.raises(ValueError, match="too large to read"):
         documents.scan_text(data)
 
 

@@ -55,7 +55,8 @@ CHECK_WAIT_S = 6.0
 #: A pointer at one of these needs the user's explicit go-ahead first.
 HIGH_RISK = re.compile(
     # Stems, not whole words only: "Payment", "Deletes", "Sending" must match.
-    r"\b(delet\w*|remov\w*|send\w*|sent|pay\w*|purchas\w*|buy\w*|"
+    # Not \\b before it: "person_remove" (an icon font's own name) counts too.
+    r"(?<![^\W_])(delet\w*|remov\w*|send\w*|sent|pay\w*|purchas\w*|buy\w*|"
     r"sign[- ]?in|log[- ]?in|password|uninstall\w*|install\w*|format|erase\w*|"
     r"discard\w*|overwrit\w*|replac\w*|reset\w*|clos(?:e|es|ed|ing)|quit|exit|"
     r"sign[- ]?out|log[- ]?out|"
@@ -604,6 +605,25 @@ class ModelTeachSession:
         self._request = self.slot.submit(
             lambda cancelled: self.gateway.judge(envelope, {"reached": question}, cancelled=cancelled)["reached"]
         )
+
+    def closed_itself(self) -> bool:
+        """The window is gone while the last step ran: Act did it, or it says
+        to close something. Then that is the step's result, not a loss."""
+
+        if self.step != len(self.plan.steps) - 1:
+            return False
+        if self.act is not None:
+            did = self._acted_at is not None
+        else:
+            did = self.phase is Phase.SHOWING and bool(
+                re.search(r"(?i)\b(?:close|exit|quit)\b", self.plan.steps[self.step].instruction)
+            )
+        if did:
+            self.completed.append((self.step + 1, "the window closed"))
+            self._time_step()
+            self.step += 1
+            self.finish()
+        return did
 
     def finish(self, verdict=None) -> None:
         """Every step is done. VERDICT: the goal check's answer, if any."""

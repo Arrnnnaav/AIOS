@@ -42,6 +42,8 @@ def check(*, transport=None, current: str = __version__) -> dict:
                 headers={"Accept": "application/vnd.github+json", "User-Agent": "Orbyn"},
             )
         failure = None if reply.status_code == 200 else "fetch"
+    except httpx.HTTPError:
+        raise ValueError("the release list could not be reached; try again later") from None
     finally:
         audit.record("egress", provider="updates", model=None, failure=failure, images=0)
     if reply.status_code == 404:

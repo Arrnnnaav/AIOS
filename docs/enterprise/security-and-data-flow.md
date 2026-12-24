@@ -38,10 +38,9 @@ policy), it performs approved steps on controls it observed itself.
 | Secrets in other outbound text are replaced with placeholders when RedactEgress is on | `providers/gateway.py` `_outbound`, `redact.py` |
 | No window handle, PID, executable path or screenshot in any request | `harness/frame.py` `model_view`; evidence hygiene scan |
 | Apps can be allow-listed or blocked; password managers are always blocked | `harness/binding.py` `denied` |
-| Act can be switched off for the whole organisation | `policy.act_disabled` checked in `harness/act.py` `perform` and `act_runtime.approve_action_graph` |
+| Act can be switched off for the whole organisation | `policy.act_disabled` checked in `harness/act.py` `perform` |
 | Act needs the user to approve the whole plan, acts only on observed controls, asks again before risky controls, and stops on ESC within 0.5 s | `harness/teach.py`, `CLAUDE.md` rules 2-4 |
 | Mouse and keyboard input come from one module | `harness/act.py`; pinned by `tests/test_no_input_synthesis.py` |
-| Plugins are signed; revoked bundles refuse to load | `plugins/` (D100-D186) |
 | Team bundles load only with the pinned owner signature, never older than the last one loaded | `workspace/team.py` `verify`, `sync` |
 | Provider keys sit in Windows Credential Manager, never in files | `providers/keys.py` |
 | Local stores (`kb.sqlite`, `sessions.sqlite`) never sync | rule 6; `team.py` publishes only the Company Brain export |
@@ -69,5 +68,5 @@ service and receives no customer data.
 - No SSO/SCIM, for the same reason.
 - The release build is not yet code-signed by default; sign the MSIX with
   your own certificate (`tools/package_msix.ps1`).
-- Act is accepted on PowerPoint; other apps are not yet measured live.
+- Act runs on any application through one harness (D193); its live measurement is still open.
 - Free-text passwords inside ordinary sentences are not reliably redacted.

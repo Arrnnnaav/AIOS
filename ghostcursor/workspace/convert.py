@@ -50,14 +50,15 @@ def convert_image(src, to: str, *, dest_dir=None, quality: int | None = None) ->
     return the output path. A format that can't hold transparency gets a white
     background flattened in. Local only."""
 
-    from PIL import Image
+    from PIL import Image, ImageOps
 
     src = Path(src)
     to = to.lower().removeprefix(".")
     if to not in _IMAGE:
         raise ValueError(f"image target must be one of {sorted(_IMAGE)}")
     fmt, needs_rgb = _IMAGE[to]
-    with Image.open(src) as im:
+    with Image.open(src) as opened:
+        im = ImageOps.exif_transpose(opened)  # upright, as a phone photo is shown
         if needs_rgb and im.mode in ("RGBA", "LA", "P"):
             background = Image.new("RGB", im.size, (255, 255, 255))
             frame = im.convert("RGBA")
@@ -144,6 +145,8 @@ def convert_subtitle(src, to: str, *, dest_dir=None) -> Path:
     if to not in {"srt", "vtt", "txt"}:
         raise ValueError("subtitle target must be srt, vtt or txt")
     cues = _parse_cues(src.read_text(encoding="utf-8", errors="replace"))
+    if not cues:
+        raise ValueError("no subtitles were found in that file")
     if to == "txt":
         body = "\n".join(c[2] for c in cues if c[2])
     elif to == "vtt":
@@ -218,10 +221,11 @@ def image_to_pdf(src, *, dest_dir=None) -> Path:
     """Save an image as a one-page PDF with Pillow (no extra dependency).
     A frame with alpha is flattened onto white, since PDF has no transparency."""
 
-    from PIL import Image
+    from PIL import Image, ImageOps
 
     src = Path(src)
-    with Image.open(src) as im:
+    with Image.open(src) as opened:
+        im = ImageOps.exif_transpose(opened)
         if im.mode in ("RGBA", "LA", "P"):
             background = Image.new("RGB", im.size, (255, 255, 255))
             frame = im.convert("RGBA")

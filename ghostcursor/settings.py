@@ -39,6 +39,8 @@ def jev_vision(path: Path | None = None) -> bool:
 def _set(key: str, on, path: Path | None) -> None:
     path = path or _path()
     with _write_lock:  # read-change-write as one step
+        if path.exists():
+            path.read_bytes()  # held by another program: fail, never drop the rest
         current = load(path)
         if not current and path.exists() and local_only(path):
             # Damaged file: local_only() reads it as an air gap; a rewrite of

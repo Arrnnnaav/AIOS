@@ -23,7 +23,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from ghostcursor import redact
-from ghostcursor.providers.envelope import Envelope, Tainted
+from ghostcursor.providers.envelope import Envelope, Tainted, whole
 from ghostcursor.providers.errors import FailureKind, ProviderError
 from ghostcursor.providers.schemas import (
     RESEARCH_PLAN_SCHEMA,
@@ -111,20 +111,22 @@ CLAIMS_SCHEMA = {
 def _terms(text: str) -> set[str]:
     return {
         t
-        for t in re.findall(r"[a-z0-9][a-z0-9\-']{1,}", text.lower())
+        for t in re.findall(rf"[^\W_][\w{redact.MARKS}\-']+", text.casefold())
         if t not in _STOP
-    }
+    } | redact.pairs(text)
 
 
 def _clean(fragment: str) -> str:
     text = re.sub(
-        r"<script.*?</script>|<style.*?</style>|<noscript.*?</noscript>",
+        # One left open runs to the end, as in a browser; searching for its
+        # end again from each one took minutes on a hostile page.
+        r"<(script|style|noscript)\b.*?(?:</\1\s*>|\Z)",
         " ",
         fragment,
         flags=re.S | re.I,
     )
     text = re.sub(r"<br\s*/?>|</p>|</div>|</li>|</h\d>|</tr>", "\n", text, flags=re.I)
-    text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+    text = html.unescape(re.sub(r"<[^<>]+>", " ", text))
     text = re.sub(r"[ \t\r\f\v]+", " ", text)
     return re.sub(r"\n\s*\n+", "\n", text).strip()
 
@@ -192,12 +194,16 @@ def read_page(url: str, *, transport=None, resolve=None) -> str:
 
     from ghostcursor import audit, policy
 
+    import httpx
+
     if not policy.allows("web"):  # D180: local only, or not on the allow-list
         raise PermissionError(policy.why_offline("reading web pages"))
     page = None
     try:
         with _client(transport) as client:
             page = fetch_public(client, url, resolve=resolve)
+    except httpx.HTTPError:
+        raise ValueError("that page could not be reached") from None
     finally:  # an attempt is recorded even when the fetch fails
         audit.record(
             "egress",
@@ -509,7 +515,7 @@ def rerank_passages(
 
     if len(graph.passages) <= 1:
         return graph
-    tainted = {p.pid: Tainted.of("web_passage", p.text) for p in graph.passages}
+    tainted = {p.pid: whole("web_passage", p.text) for p in graph.passages}
     verdicts = gateway.judge(
         Envelope(task="rerank", trusted={"question": graph.question}, tainted=tainted),
         {
@@ -551,9 +557,9 @@ def check_claims(
     passages = {p.pid: p.text for p in graph.passages}
     tainted = {
         f"claim_{n}": {
-            "claim": Tainted.of("model_claim", c.text),
+            "claim": whole("model_claim", c.text),
             "passages": [
-                Tainted.of("web_passage", passages[pid]) for pid in c.evidence
+                whole("web_passage", passages[pid]) for pid in c.evidence
             ],
         }
         for n, c in checked
@@ -597,7 +603,7 @@ def research_envelope(
         "passages": {
             p.pid: {
                 "source": Tainted.of("source_id", p.sid),
-                "text": Tainted.of("web_passage", p.text),
+                "text": whole("web_passage", p.text),
             }
             for p in graph.passages
         },

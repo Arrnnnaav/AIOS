@@ -79,16 +79,34 @@ def _parse(ids):
     return parse
 
 
+_CURRENCY = {
+    "$": "", "usd": "", "dollar": "", "dollars": "",
+    "€": "eur", "eur": "eur", "euro": "eur", "euros": "eur",
+    "£": "gbp", "gbp": "gbp", "pound": "gbp", "pounds": "gbp",
+    "₹": "inr", "inr": "inr", "rs": "inr", "rs.": "inr", "rupees": "inr",
+}  # fmt: skip
+_MONEY = "|".join(sorted(map(re.escape, _CURRENCY), key=len, reverse=True))
+
+
+def _bare(value: str) -> bool:
+    """An amount that names no currency."""
+
+    return re.fullmatch(r"\s*[\d,]+(?:\.\d+)?\s*", value) is not None
+
+
 def same(value: str) -> str:
-    """VALUE as compared: "$2,400.00", "2400" and "2,400 USD" are one amount;
-    otherwise letters and digits only, whatever the capitals."""
+    """VALUE as compared: "$2,400.00", "2400" and "2,400 USD" are one amount,
+    "€2,400" is another; otherwise letters and digits only, whatever the
+    capitals."""
 
     amount = re.fullmatch(
-        r"(?:usd|[$€£₹])?\s*([\d,]+(?:\.\d+)?)\s*(?:usd|dollars?)?",
+        rf"({_MONEY})?\s*([\d,]+(?:\.\d+)?)\s*({_MONEY})?",
         value.casefold().strip(),
     )
     if amount:
-        return f"{Decimal(amount.group(1).replace(',', '') or 0).normalize():f}"  # exact: every cent counts
+        sum_ = f"{Decimal(amount.group(2).replace(',', '') or 0).normalize():f}"  # exact: every cent counts
+        money = _CURRENCY.get(amount.group(1) or amount.group(3) or "", "")
+        return f"{sum_} {money}".strip()
     return " ".join(re.findall(r"\w+", value.casefold()))
 
 
@@ -168,7 +186,14 @@ def compare(
 def _report(docs, ids, found, unread) -> str:
     rows, differ = [], 0
     for i, fact in ids.items():
-        values = [same(v) for one in found[i] for v in one]
+        raw = [v for one in found[i] for v in one]
+        values = [same(v) for v in raw]
+        # "2,400" beside "€2,400" says nothing else: only a stated currency can differ.
+        named = {n for v in raw if not _bare(v) and re.fullmatch(r"[\d.]+(?: (?:eur|gbp|inr))?", n := same(v))}
+        values = [
+            next((n for n in named if len(named) == 1 and n.split(" ")[0] == same(v)), same(v)) if _bare(v) else same(v)
+            for v in raw
+        ]
         have = sum(bool(one) for one in found[i])
         if len(set(values)) > 1:
             state, differ = "DIFFERENT", differ + 1

@@ -76,10 +76,14 @@ def export(ws, sender: str) -> str:
         raise ValueError("your organisation does not allow handing work off")
     if ws.plan is None:
         raise ValueError("make a plan before handing it off")
+    turns = ws.turns
+    # Only what came after this very plan: after a restart its number is used again.
+    mark = f"[plan r{ws.proposal.revision}, a proposal {ws.proposal.digest()[:12]}]"
+    made = [n for n, t in enumerate(turns) if t.speaker == "assistant" and t.text.startswith(mark)]
     done = sorted(
         {
             int(n)
-            for t in ws.turns
+            for t in turns[made[-1] if made else 0 :]
             if t.speaker == "assistant" and t.text.startswith(f"[teach r{ws.proposal.revision}]")
             for n in _DONE.findall(t.text)
         }

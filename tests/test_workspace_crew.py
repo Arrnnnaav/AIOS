@@ -143,7 +143,7 @@ def test_a_read_only_crew_skips_every_step_that_would_write(tmp_path):
         def deep_dive(self, arg, *, file_to_brain=True, cancelled=None):
             calls.append(("research", file_to_brain))
             stops.append(cancelled)
-            return type("R", (), {"subquestions": (), "filed_to_brain": 0})()
+            return type("R", (), {"subquestions": (), "filed_to_brain": 0, "as_text": lambda self: "the answer"})()
 
         def __getattr__(self, name):  # any other capability = a write
             raise AssertionError(f"{name} ran in a read-only crew")
@@ -151,7 +151,7 @@ def test_a_read_only_crew_skips_every_step_that_would_write(tmp_path):
     w = W()
     for intent in ("remember", "skill", "plan", "deck", "research_deck", "deck_build", "chat"):
         assert "read-only" in w._run_intent(intent, "x", read_only=True)
-    w._run_intent("research", "x", read_only=True)
+    assert w._run_intent("research", "x", read_only=True) == "the answer"  # shown, not dropped
     assert calls == [("research", False)]
     # Stop reaches inside a research step (between its sub-questions).
     stop = lambda: True  # noqa: E731

@@ -27,6 +27,7 @@ from ghostcursor.providers.envelope import (
     Tainted,
     sanitize,
     tainted_chunks,
+    whole,
 )
 from ghostcursor.providers.errors import FailureKind, ProviderError
 from ghostcursor.providers.schemas import (
@@ -313,6 +314,12 @@ def _within(items, budget: int) -> list:
     return kept[::-1]
 
 
+def _best_within(items, budget: int) -> list:
+    """The first items, best match first, whose ``.text`` fits ``budget``."""
+
+    return _within(list(items)[::-1], budget)[::-1]
+
+
 
 #: The marker "New chat" leaves in the brief (an assistant turn, so it can
 #: never be taken for something the user said).
@@ -337,7 +344,7 @@ def why_unavailable(exc) -> str:
     if exc.kind.value == "timeout":
         return "the model took too long to answer; try again, or choose a faster one in Settings › Setup"
     if exc.kind.value == "budget_exceeded":
-        return "this session reached its request limit; start a new one to go on"
+        return "this chat reached its request limit; press New chat to go on"
     return "no model answered (check the connection, or Settings › Setup)"
 
 @dataclass
@@ -375,6 +382,9 @@ class Workspace:
     #: How many turns had dropped when a checkpoint request last failed, so a
     #: missing model costs one request per CHECKPOINT_EVERY turns, not one per ask.
     checkpoint_failed_at: int = -1
+    #: The message now being worked on: a chat can move to a second task, and
+    #: its plan must not be made for the first one. In-memory only.
+    focus: str = ""
 
     def __post_init__(self) -> None:
         brief_path(self.root, self.topic)  # validates the topic name
@@ -401,7 +411,29 @@ class Workspace:
         """Start over: a fresh goal, context and suggestion; the plan stays."""
 
         self._say("assistant", NEW_CHAT)
-        self.suggestion = ""
+        self.suggestion = self.focus = ""
+        self.ideas = ()  # answers to the old goal
+        # The old chat's summary, and the deny list of the agent it used.
+        self.checkpoint, self.checkpoint_failed_at = (0, ""), -1
+        self.active_deny = ()
+        if (budget := getattr(self.gateway, "budget", None)) is not None:
+            budget.used = 0  # each chat has its own request limit
+
+    def work_on(self, message: str) -> None:
+        """MESSAGE, the person's own words, is the goal from here on."""
+
+        lines = message.strip().splitlines()
+        self.focus = lines[0][:300] if lines else ""
+
+    def _wanted(self) -> dict:
+        """The trusted goal, and the newest message when it says more."""
+
+        said = self._own_messages()
+        latest = " ".join(said[-1].split())[:300] if said else ""
+        wanted = {"goal": self.goal}
+        if not self.focus and len(said) > 1 and latest:
+            wanted["latest_request"] = latest
+        return wanted
 
     @property
     def plan(self) -> TeachPlan | None:
@@ -411,21 +443,23 @@ class Workspace:
         path = brief_path(self.root, self.topic)
         return load_brief(path).sha256 if path.exists() else ""
 
-    @property
-    def goal(self) -> str:
+    def _own_messages(self) -> list[str]:
         # Only what the user typed or said is the goal: a point turn is
         # screen text and must never reach the trusted channel (review of D173).
-        first = next(
-            (
-                t.text
-                for t in self.turns
-                if t.speaker == "user"
-                and not t.text.startswith(POINT_PREFIX)
-                and not t.text.lstrip().startswith("/")  # a command is not a goal
-            ),
-            "",
-        )
-        return first.splitlines()[0][:300] if first else ""
+        return [
+            t.text
+            for t in self.turns
+            if t.speaker == "user"
+            and not t.text.startswith((POINT_PREFIX, "[agent "))
+            and not t.text.lstrip().startswith("/")  # a command is not a goal
+        ]
+
+    @property
+    def goal(self) -> str:
+        if self.focus:
+            return self.focus
+        said = self._own_messages()
+        return said[0].splitlines()[0][:300] if said else ""
 
     def _say(self, speaker: str, text: str) -> None:
         append_turn(self.root, self.topic, speaker, text)
@@ -434,13 +468,13 @@ class Workspace:
         turns = self.turns
         history = _within(turns[-HISTORY_TURNS:], HISTORY_TOKENS)
         earlier = self._earlier_summary(turns[: len(turns) - len(history)], cancelled)
-        used = _within(self.brain.relevant(query), MEMORY_TOKENS)
+        used = _best_within(self.brain.relevant(query), MEMORY_TOKENS)
         self._used = tuple(m.mid for m in used)
         context = {
             "conversation": [
                 {
                     "speaker": Tainted.of("brief_speaker", t.speaker),
-                    "text": Tainted.of("brief_turn", t.text),
+                    "text": whole("brief_turn", t.text),
                 }
                 for t in history
             ],
@@ -502,7 +536,7 @@ class Workspace:
                 "turns": [
                     {
                         "speaker": Tainted.of("brief_speaker", t.speaker),
-                        "text": Tainted.of("brief_turn", t.text),
+                        "text": whole("brief_turn", t.text),
                     }
                     for t in fresh
                 ],
@@ -537,7 +571,7 @@ class Workspace:
                 facts, edges = facts + team_facts, edges + team_edges
         except Exception:
             return
-        facts = _within(facts, KNOWLEDGE_TOKENS)
+        facts = _best_within(facts, KNOWLEDGE_TOKENS)
         self._used_facts = tuple(f.fid for f in facts)
         # Why an n-hop fact surfaced: the entity that bridged it in, so a plan
         # can show it was linked, not a direct match (Graphiti explainability).
@@ -550,7 +584,7 @@ class Workspace:
         if facts:
             context["company_facts"] = [
                 {
-                    "text": Tainted.of("company_fact", f.text),
+                    "text": whole("company_fact", f.text),
                     "source": Tainted.of("fact_source", f.source),
                     "status": Tainted.of("fact_status", f.status),
                     **(
@@ -717,6 +751,8 @@ class Workspace:
             self._say("assistant", reply)  # show the failure, don't vanish silently
             return reply
         self.suggestion = route()
+        if self.suggestion in ("plan", "ideate"):
+            self.work_on(message)
         candidates = (
             self._check(message, answer.memories, route=False)[1]
             if answer.memories
@@ -902,7 +938,7 @@ class Workspace:
         before anything is planned. Recorded in the brief; () if unavailable."""
 
         envelope = Envelope(
-            task="ideate", trusted={"goal": self.goal}, tainted=self._context(self.goal)
+            task="ideate", trusted=self._wanted(), tainted=self._context(self.goal, cancelled)
         )
         try:
             ideas = self.gateway.complete(
@@ -926,8 +962,8 @@ class Workspace:
 
         if idea and not 1 <= idea <= len(self.ideas):
             raise ValueError("no such idea")
-        context, used, facts = self._context(self.goal), self._used, self._used_facts
-        trusted = {"goal": self.goal}
+        context, used, facts = self._context(self.goal, cancelled), self._used, self._used_facts
+        trusted = self._wanted()
         if idea:
             trusted["approach"] = f"the person chose approach {idea}: chosen_approach"
             context["chosen_approach"] = Tainted.of(
@@ -1102,6 +1138,8 @@ class Workspace:
         except ProviderError:
             return self.discuss(task)  # model unavailable -> just talk
         result = self._run_intent(intent, arg or task, fallback=task)
+        if intent == "plan":
+            self.work_on(task)
         # Recurring-use learning: offer to save a task that repeats (once).
         nudge = self.usage.nudge(task, kind="skill")
         return f"{result}\n{nudge}" if nudge else result
@@ -1127,11 +1165,8 @@ class Workspace:
             return f"[{intent}] skipped: background jobs are read-only; run it from Chat"
         if intent == "research":
             report = self.deep_dive(arg, file_to_brain=not read_only, cancelled=cancelled)
-            if read_only:
-                return (
-                    f"🔎 [research] {len(report.subquestions)} part(s); nothing "
-                    "filed to the Brain (background jobs are read-only)"
-                )
+            if read_only:  # nothing is filed, so the answer itself is the result
+                return report.as_text()
             return (
                 f"🔎 [research] {len(report.subquestions)} part(s); filed "
                 f"{report.filed_to_brain} cited claim(s) to the Brain (review: "
@@ -1193,7 +1228,9 @@ class Workspace:
         plan = self._plan_for(need, outline=str(material), cancelled=cancelled)
         if plan is None:
             return None
-        self._say("user", f"Guide me through the how-to from {source}" + (f": {note.strip()[:300]}" if note.strip() else ""))
+        asked = f"Guide me through the how-to from {source}" + (f": {note.strip()[:300]}" if note.strip() else "")
+        self._say("user", asked)
+        self.work_on(asked)
         self._propose(plan)
         return plan
 
@@ -1525,6 +1562,8 @@ class Workspace:
         if spec is None:
             raise ValueError("no agent drafted yet")
         agents.save(self.root, spec)
+        if spec is self.draft_agent:
+            self.draft_agent = None  # saved: the page stops offering it
         self._say("assistant", f"[agent saved] {spec.name}")
         return spec
 
@@ -1546,6 +1585,7 @@ class Workspace:
         spec = agents.load(self.root, name)
         goal = agents.filled_goal(spec, values)
         self._say("user", goal)
+        self.work_on(goal)
         self.active_deny = spec.deny
         self._say(
             "assistant",
@@ -1627,7 +1667,12 @@ def relevant(text: str, question: str, limit: int) -> str:
     text = text.strip()
     if len(text) <= limit:
         return text
-    words = set(re.findall(r"\w{3,}", question.casefold())) - _STOP
+
+    def words_of(part: str) -> set[str]:
+        # Hindi vowel signs are not \w, and Chinese has no spaces.
+        return set(re.findall(rf"[\w{redact.MARKS}]{{3,}}", part.casefold())) | redact.pairs(part)
+
+    words = words_of(question) - _STOP
     pieces = []
     for passage in re.split(r"\n\s*\n", text):
         passage = passage.strip()
@@ -1638,7 +1683,7 @@ def relevant(text: str, question: str, limit: int) -> str:
             passage = passage[cut:].lstrip()
         if passage:
             pieces.append(passage)
-    hits = [len(words & set(re.findall(r"\w{3,}", p.casefold()))) for p in pieces]
+    hits = [len(words & words_of(p)) for p in pieces]
     keep, used = set(), 0
     for i in sorted(range(len(pieces)), key=lambda i: (-hits[i], i)):
         if used + len(pieces[i]) + 2 <= limit:

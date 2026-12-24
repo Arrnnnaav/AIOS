@@ -202,8 +202,11 @@ def publish(
         if told(name):
             withheld += 1
             continue
-        plan = task_skills.load_skill(name, dest_dir=skills_dir)
-        if any(
+        try:
+            plan = task_skills.load_skill(name, dest_dir=skills_dir)
+        except Exception:  # one damaged file does not stop the rest
+            plan = None
+        if plan is None or any(
             hide(part) != part
             for s in plan.steps
             for part in (s.text, *_QUOTED.findall(s.instruction))

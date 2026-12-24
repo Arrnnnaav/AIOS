@@ -127,9 +127,9 @@ def categorize(url: str) -> SourceCategory:
 
     if under(_DOCS) or host.startswith(("docs.", "developer.", "developers.")):
         return SourceCategory.PRIMARY_DOCS
-    if under(_ACADEMIC) or host.endswith(".edu") or ".edu." in host or ".ac." in host:
+    if under(_ACADEMIC) or re.search(r"\.(?:edu|(?:edu|ac)\.[a-z]{2})$", host):
         return SourceCategory.ACADEMIC
-    if under(_GOVERNMENT) or host.endswith((".gov", ".mil")) or ".gov." in host:
+    if under(_GOVERNMENT) or re.search(r"\.(?:gov|mil|gov\.[a-z]{2})$", host):
         return SourceCategory.GOVERNMENT
     if under(_PUBLICATION):
         return SourceCategory.PUBLICATION

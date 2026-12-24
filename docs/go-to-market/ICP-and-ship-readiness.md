@@ -18,7 +18,7 @@ discovery calls before committing GTM spend.
   (named GhostCursor, VS Code/Excel focus, and claimed it "never sends input"
   which the signed Act path has made false). Now accurate to current Orbyn.
 - **Safety surface hardened** — full D018 mutation audit of every tier-1 guard
-  (input synthesis, ESC kill switch, signed-bundle verification, anti-rollback,
+  (input synthesis, ESC kill switch, team-bundle signature, anti-rollback,
   egress/DLP, content containment) + the Brain's tenant isolation. All test
   lanes green (hermetic 3606, interactive 69, pixel 3, hung 13, overlay 16/16,
   e2e 8/8).
@@ -27,7 +27,7 @@ discovery calls before committing GTM spend.
 | Item | Why it blocks a sale | Owner action |
 |---|---|---|
 | **LICENSE / EULA** | No `LICENSE` file; can't legally distribute or sell. | Pick a commercial license + EULA; add `LICENSE`. |
-| **Code-signing certificate** | `Orbyn.exe` is unsigned → SmartScreen warns, enterprises block it. Plugins are signed; the *app* is not. | Buy an EV/OV code-signing cert; sign the PyInstaller output + set up timestamping. |
+| **Code-signing certificate** | `Orbyn.exe` is unsigned → SmartScreen warns, enterprises block it. | Buy an EV/OV code-signing cert; sign the PyInstaller output + set up timestamping. |
 | **Pricing & packaging tiers** | No pricing. (See ICP: ~$30–75/seat/mo beachhead.) | Decide tiers, seat minimums, expansion/org tier. |
 | **Privacy policy / data-handling brief** | A code-grounded draft now exists at `docs/go-to-market/data-handling-brief-draft.md`; provider retention and legal terms are not approved. | Review the provider list, retention, deletion process and claims; approve a customer version. |
 | **Act v1 acceptance evidence** | Counted PowerPoint manager runs (D162/D139). Needed to *claim* Act, not to ship Teach. | Run a counted campaign on a real desktop. |

@@ -43,11 +43,11 @@ def wake_match(text: str) -> str | None:
     """The request after the wake phrase ("" if none), or None if the text
     does not start with it."""
 
-    joined = " ".join(_words(text))
     for form in _WAKE_FORMS:
-        form = re.sub(r"[^a-z ]", "", form)
-        if joined == form or joined.startswith(form + " "):
-            return joined[len(form) :].strip()
+        spoken = r"[\W_]+".join(re.findall(r"[a-z]+", form))
+        if found := re.match(rf"[\W_]*{spoken}(?![\w'])", text, re.IGNORECASE):
+            # The rest as it was said: "$40", "Q3" and "Zoe" with its accent.
+            return re.sub(r"^[\s,.!?:;-]+|[\s,.!?:;-]+$", "", text[found.end() :])
     return None
 
 
@@ -220,7 +220,7 @@ class Listener:
             if whole is None:  # the long pass heard the wake words differently:
                 # drop as many leading words as the wake took in the short pass
                 wake_words = len(_words(heard)) - len(rest.split())
-                whole = " ".join(_words(full)[wake_words:])
+                whole = " ".join(full.split()[wake_words:])
             rest = whole
         if len(rest.split()) >= 2:
             self.on_request(rest)

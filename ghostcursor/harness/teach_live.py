@@ -141,6 +141,19 @@ class Observer(threading.Thread):
             pythoncom.CoUninitialize()
 
 
+def _frame_after(observer, moment: float, wait_s: float = 3.0):
+    """The first frame whose reading began after MOMENT, or None in WAIT_S."""
+
+    until = time.monotonic() + wait_s
+    observer.poke()
+    while time.monotonic() < until and not observer.lost:
+        frame = observer.latest()
+        if frame is not None and frame.began is not None and frame.began >= moment:
+            return frame
+        time.sleep(0.05)
+    return None
+
+
 def choose_windows() -> list[int]:
     """Ask on the console which windows to bind; titles are shown locally only."""
 
@@ -626,7 +639,10 @@ def run_model_teach(
             return 0
         look = None
         if seeing:
-            from ghostcursor.harness.vision import pictures as look
+            from ghostcursor.harness.vision import pictures
+
+            def look(frame):  # on the worker thread
+                return pictures(frame, later=lambda moment: _frame_after(observer, moment))
 
             say(
                 "Jev may see redacted pictures of these windows when text is not "
@@ -728,6 +744,9 @@ def run_model_teach(
                 break
             if observer.lost and session.phase is Phase.CHECKING:
                 session.finish()  # every step is done; the app just closed
+                say(f"[done] {session.message}")
+                break
+            if observer.lost and session.plan is not None and session.closed_itself():
                 say(f"[done] {session.message}")
                 break
             if observer.lost:
@@ -857,7 +876,7 @@ def run_model_teach(
         if used is not None:  # (step, control name, type) per step done: local only
             used.extend(getattr(session, "used", []))
         if act:  # D183: an honest local record of what Act did (no screen text)
-            _audit(bindings, session.completed, code)
+            _audit(bindings, session.completed, code, len(session.plan.steps) if session.plan else 0)
     return code
 
 
@@ -891,7 +910,7 @@ def _sketch_step(overlay, marks, previous, target, latest):
     return marks, previous
 
 
-def _audit(bindings, completed, code: int) -> None:
+def _audit(bindings, completed, code: int, steps: int = 0) -> None:
     """One line per Act run in the audit log (D183, now D187's ``audit.py``):
     the apps, how many steps completed, and the exit code. No control name,
     goal or screen text (privacy rule 6). Never fatal."""
@@ -904,4 +923,5 @@ def _audit(bindings, completed, code: int) -> None:
         app=";".join(b.identity.executable for b in bindings),
         code=str(code),
         completed=len(completed),
+        **({"steps": steps} if steps else {}),
     )

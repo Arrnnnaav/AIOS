@@ -567,7 +567,8 @@ class Gateway:
                 from ghostcursor import settings
 
                 keep = settings.keep_secrets_hidden()
-                for placeholder, original in (hidden or {}).items():
+                # Newest first: a hidden login line may itself hold "[EMAIL_1]".
+                for placeholder, original in reversed((hidden or {}).items()):
                     if keep and placeholder[1:].rsplit("_", 1)[0] in redact.SECRETS:
                         continue  # the person keeps keys and numbers hidden
                     try:  # a name taken from JSON text is already escaped

@@ -744,7 +744,7 @@ class App:
                     (
                         i
                         for i, job in enumerate(self.background_jobs)
-                        if not job["pinned"]
+                        if not job["pinned"] and job is not entry  # not the new one
                     ),
                     0,
                 )
@@ -1637,7 +1637,7 @@ class App:
             source = str(body.get("source") or "note").strip() or "note"
             stored = redact.scrub(t, redact.SECRETS)[0].casefold()
             for old in ws.knowledge.list(scope=ws.kb_scope):
-                if old.status != "retired" and old.text.casefold() == stored:
+                if old.status not in ("retired", "superseded") and old.text.casefold() == stored:
                     ws.knowledge.tighten(old.fid, source)  # never loosens
                     return {"fid": old.fid, "status": old.status, "duplicate": True}
             f = ws.knowledge.add_candidate(
@@ -1971,6 +1971,8 @@ class App:
                 # Orbyn asked "Want me to ...?" in chat; a plain yes starts
                 # that job for the message it was asked on, once.
                 ws._say("user", text)  # the yes shows, so the job has a cause
+                if offered != "research":
+                    ws.work_on(about)  # its own message, not the chat's first
                 if offered == "research":
                     answer = self.run("Researching", lambda: ws.research(about, cancelled=self.stop.is_set))
                     return {"answer": answer, "did": "research"}
@@ -2775,7 +2777,7 @@ class App:
         if max(tried, default=0) > len(outcome):  # Act began a step nobody saw finish
             row["tried"] = True
         self._save_run(row)
-        stopped_at = start - 1 + len(outcome)
+        stopped_at = len(outcome)  # PLAN is what was left from START on
         if code in (2, 3) and 0 <= stopped_at < len(plan.steps):  # D198: blocked or lost
             from ghostcursor.workspace import lessons
 
@@ -2987,9 +2989,9 @@ class App:
             return "forgotten" if brain.forget(mid) else "no such memory"
         if verb == "correct" and isinstance(mid, int):
             fixed = brain.correct(mid, str(body.get("text", "")))
-            return (
-                f"corrected as #{fixed.mid}" if fixed else "no such memory (or refused)"
-            )
+            if fixed is None:
+                raise ValueError("Not changed: it looks private, or that memory is gone.")
+            return f"corrected as #{fixed.mid}"
         if verb == "add":  # the person's own note, under the same promotion rule
             text = body.get("text")
             if not isinstance(text, str) or not text.strip():

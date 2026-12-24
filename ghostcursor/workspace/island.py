@@ -741,7 +741,12 @@ class Island:
 
         def ask():
             try:
-                reply = self.app.handle(action, {"text": text})[field]
+                result = self.app.handle(action, {"text": text})
+                # A plain "yes" starts the offered job, which has no reply.
+                reply = result.get(field) or result.get("answer") or {
+                    "plan": "The plan is ready: press Open to read it.",
+                    "ideate": "A few ways to do it are ready: press Open to read them.",
+                }.get(result.get("did"), "Done: press Open to see it.")
             except (
                 Exception
             ) as exc:  # busy, no model, provider error: say it on the card

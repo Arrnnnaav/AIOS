@@ -107,6 +107,10 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _EMAIL_START = re.compile(r"(?<![\w.+-])" + _EMAIL.pattern)
 _QUERY = re.compile(r"(\b(?:https?://|www\.)[^\s?#]+)[?#]\S*", re.IGNORECASE)
 _DIGITS = re.compile(r"\+?\d[\d ().-]{6,}\d")
+#: Dates written day first, and the hour after one; ISO ones are redact._DATES.
+_DAY_FIRST = re.compile(
+    r"(?:(?:0?[1-9]|[12]\d|3[01])([.-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d\d[ ()-]*)+(?:(?<= )\d{1,2})?"
+)
 #: Key-like runs (scrub, through _runs): 24+ of [A-Za-z0-9_-] between word
 #: boundaries, with a digit and a letter (any key), or with lower and upper
 #: case and no digit (base64url keys such as Google ``AIza...``).
@@ -234,7 +238,11 @@ def scrub(text: str) -> str:
     text = _runs(text, _WORDS, (_LOWER, _UPPER), lambda t, a, b: _mixed(_Found(t, a, b)))
     text = _SECRET.sub("[token]", text)
     return _DIGITS.sub(
-        lambda m: "[number]" if sum(c.isdigit() for c in m.group()) >= 9 else m.group(),
+        lambda m: "[number]"
+        if sum(c.isdigit() for c in m.group()) >= 9
+        and not redact._DATES.fullmatch(m.group())  # "2027-03-31 14" of "14:00"
+        and not _DAY_FIRST.fullmatch(m.group())
+        else m.group(),
         text,
     )
 
@@ -360,6 +368,14 @@ def _require_no_raw_strings(value, path: str) -> None:
     elif isinstance(value, (list, tuple)):
         for index, child in enumerate(value):
             _require_no_raw_strings(child, f"{path}[{index}]")
+
+
+def whole(source: str, text: str):
+    """TEXT as one Tainted value, or as its chunks when it is longer than one:
+    never cut (a long message lost everything after its first 300 letters)."""
+
+    chunks = tainted_chunks(source, text)[1]
+    return chunks if len(chunks) > 1 else Tainted.of(source, text)
 
 
 def tainted_chunks(source: str, material: str) -> tuple[str, list[Tainted]]:

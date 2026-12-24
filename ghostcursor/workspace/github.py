@@ -101,12 +101,12 @@ class GitHubConnector:
                 raise ValueError("connect GitHub first")
             if name not in self._repos:
                 raise ValueError("choose a repository from the current list")
-            rows = self._get(f"/repos/{name}/issues?state=open&per_page=30", token)
+            rows = self._get(f"/repos/{name}/issues?state=open&per_page=100", token)
             if not isinstance(rows, list):
                 raise ValueError("GitHub returned an invalid issue list")
             return [
                 {"number": row["number"], "title": row["title"][:300]}
-                for row in rows[:30]
+                for row in rows  # pull requests come in the same list
                 if isinstance(row, dict)
                 and "pull_request" not in row
                 and isinstance(row.get("number"), int)

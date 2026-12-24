@@ -80,11 +80,21 @@ def disconnect_calendar() -> None:
     keys.delete_key("calendar")
 
 
+def _is_day(value: str, params: str) -> bool:
+    """A whole day (VALUE=DATE), not VALUE=DATE-TIME."""
+
+    return len(value) == 8 or bool(re.search(r"(?i)VALUE=DATE(?![-\w])", params))
+
+
+#: "NAME;PARAM=\"a:b\":value": a colon inside quotes does not end the head.
+_ICS_LINE = re.compile(r'((?:[^":]|"[^"]*")+):(.*)', re.S)
+
+
 def _when(value: str, params: str) -> dt.datetime | None:
     """An ICS DATE or DATE-TIME as a local, naive datetime."""
 
     try:
-        if "VALUE=DATE" in params or len(value) == 8:
+        if _is_day(value, params):
             return dt.datetime.strptime(value[:8], "%Y%m%d")
         moment = dt.datetime.strptime(value[:15], "%Y%m%dT%H%M%S")
     except ValueError:
@@ -111,7 +121,7 @@ def parse_ics(text: str) -> list[dict]:
             lines[-1] += raw[1:]
         else:
             lines.append(raw)
-    events, current = [], None
+    events, current, inside = [], None, ""
     for line in lines:
         if line == "BEGIN:VEVENT":
             current = {}
@@ -119,16 +129,18 @@ def parse_ics(text: str) -> list[dict]:
             if current.get("start"):
                 events.append(current)
             current = None
-        elif current is not None and ":" in line:
-            head, value = line.split(":", 1)
+        elif inside:  # an alarm's own SUMMARY is not the event's
+            inside = "" if line.strip() == f"END:{inside}" else inside
+        elif current is not None and line.startswith("BEGIN:"):
+            inside = line[6:].strip()
+        elif current is not None and (parts := _ICS_LINE.match(line)):
+            head, value = parts.groups()
             name, _, params = head.partition(";")
             if name in ("DTSTART", "DTEND"):
                 key = "start" if name == "DTSTART" else "end"
                 current[key] = _when(value.strip(), params)
                 if key == "start":
-                    current["all_day"] = (
-                        "VALUE=DATE" in params or len(value.strip()) == 8
-                    )
+                    current["all_day"] = _is_day(value.strip(), params)
             elif name == "SUMMARY":
                 current["title"] = _short(_unescape(value))
             elif name == "LOCATION":

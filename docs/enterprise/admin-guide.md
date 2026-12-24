@@ -40,7 +40,7 @@ user). A policy only ever lowers what Orbyn may do.
 | AllowedProviders | `company` (and `ollama` for the local model); add `calendar` and `mail` to allow the read-only calendar and inbox views |
 | CompanyEndpoint / CompanyModel | Your model gateway, see 3 (each user opts in) |
 | TeamFolder / TeamOwnerKey | See 4 |
-| ShareAudit | Enabled if the owner should see every PC's log |
+| ShareAudit | Enabled if the owner should see every PC's log (nothing is copied while MaxEgress is `0`) |
 | CrashEndpoint | Your Sentry project's DSN, if you want crash reports; each person still opts in, and only the error type and where in Orbyn's code it happened are sent |
 
 Allow-lists fail closed: a value that is set but unreadable allows nothing.
