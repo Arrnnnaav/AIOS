@@ -106,8 +106,6 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 #: so it can only fail too; trying each one made a long run quadratic.
 _EMAIL_START = re.compile(r"(?<![\w.+-])" + _EMAIL.pattern)
 _QUERY = re.compile(r"(\b(?:https?://|www\.)[^\s?#]+)[?#]\S*", re.IGNORECASE)
-#: address:password, as in redact.py; a port is none.
-_LOGIN = re.compile(r"\[email\]:(?!\d{1,5}(?!\w))[^\s\"'\\,;]{3,200}")
 _DIGITS = re.compile(r"\+?\d[\d ().-]{6,}\d")
 #: Dates written day first, and the hour after one; ISO ones are redact._DATES.
 _DAY_FIRST = re.compile(
@@ -234,7 +232,7 @@ def scrub(text: str) -> str:
     """Mask emails, URL queries, key-like tokens and long numbers (9+ digits:
     phones, cards, accounts). Short numbers, dates and versions stay."""
 
-    text = _LOGIN.sub("[email]:[token]", _emails(text))
+    text = _emails(text)
     text = _QUERY.sub(r"\1?[query]", text)
     text = _runs(text, _RUN, (_DIGIT, _ALPHA), lambda t, a, b: _token(_Found(t, a, b)))
     text = _runs(text, _WORDS, (_LOWER, _UPPER), lambda t, a, b: _mixed(_Found(t, a, b)))

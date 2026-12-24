@@ -3455,8 +3455,8 @@ one bad page lost the others. Open:
 Fixed in the follow-up: invisible characters and "_" in risky names; a window
 that closed at Act's last step says to check the result; the 15 s wait starts
 again after a minimized window; a relabelled control stays grey in pictures;
-the CVC after a card and a password after an address are hidden; a later
-message goes with the goal. Open:
+the CVC after a card is hidden; a later message goes with the goal. Not so: a
+password after an address was already hidden by `Tainted.of`. Open:
 
 - An all-digit password of up to 5 digits after an address reads as a port.
 - `plan_from_guide` takes the name the page sends ("pasted steps") into the
