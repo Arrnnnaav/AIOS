@@ -269,14 +269,18 @@ def test_dictation_reaches_words_page_and_never_a_web_page(monkeypatch):
     from ghostcursor.harness import uia_reader
 
     def focused(cls="_WwG", kind="Document", root=APP, read_only=False, password=False, name="Page 1"):
+        text = NS(GetElement=lambda i: NS(GetAttributeValue=lambda a: read_only), Length=1)
         element = NS(
-            GetCurrentPropertyValue=lambda p: read_only, CurrentIsPassword=password, CurrentIsOffscreen=False
-        )
+            GetCurrentPattern=lambda p: NS(QueryInterface=lambda i: NS(GetSelection=lambda: text)),
+            CurrentIsPassword=password, CurrentIsOffscreen=False,
+        )  # fmt: skip
         info = NS(
             control_type=kind, name=name, class_name=cls, handle=5, enabled=True, runtime_id=(7, 7),
             rectangle=NS(left=0, top=0, right=500, bottom=400), element=element,
         )  # fmt: skip
-        monkeypatch.setattr(defines, "IUIA", lambda: NS(iuia=NS(GetFocusedElement=lambda: None)))
+        monkeypatch.setattr(defines, "IUIA", lambda: NS(
+            iuia=NS(GetFocusedElement=lambda: None), UIA_dll=NS(IUIAutomationTextPattern=None)
+        ))
         monkeypatch.setattr(element_info, "UIAElementInfo", lambda e: info)
         monkeypatch.setattr(win32gui, "GetAncestor", lambda h, f: root)
         return uia_reader.focused_document(APP)
@@ -285,7 +289,7 @@ def test_dictation_reaches_words_page_and_never_a_web_page(monkeypatch):
     assert focused("Chrome_RenderWidgetHostHWND") is None  # letters are commands there
     assert focused(kind="Pane") is None
     assert focused(root=APP + 1) is None
-    assert focused(read_only=True) is None
+    assert focused(read_only=True) is None and focused(read_only=object()) is None  # or not said
 
     def field(page):
         return dictation.field_in(
