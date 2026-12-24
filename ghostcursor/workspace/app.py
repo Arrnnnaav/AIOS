@@ -2893,10 +2893,43 @@ class App:
         if aborted:
             raise ValueError("Stopped; nothing was heard or kept.")
         self.say("Writing down what the video said (on this computer)...")
-        transcript = transcribe(samples)
+        # Whisper cannot be interrupted, so it runs aside: ESC and Stop end the
+        # job at once and what it still writes is thrown away (rule 4).
+        halted = threading.Event()
+
+        def halt() -> bool:
+            if _escape_pressed() or self.stop.is_set():
+                halted.set()
+            return halted.is_set()
+
+        heard: dict = {}
+
+        def write():
+            try:
+                heard["text"] = transcribe(samples)
+            except BaseException as exc:
+                heard["error"] = exc
+
+        def finish(job):
+            """Wait for JOB on this thread, reading ESC and Stop meanwhile."""
+
+            job.start()
+            while job.is_alive():
+                if halt():
+                    raise ValueError("Stopped; nothing was kept.")
+                job.join(0.05)
+            if halt():
+                raise ValueError("Stopped; nothing was kept.")
+            if "error" in heard:
+                raise heard["error"]
+
+        finish(threading.Thread(target=write, daemon=True, name="orbyn-transcribe"))
+        transcript = heard["text"]
         if len(transcript.split()) < 8:
             raise ValueError("Too little speech was heard: play the video with sound, then try again")
-        plan = self.ws.plan_from_guide(transcript, "the video you played", note)
+        plan = self.ws.plan_from_guide(transcript, "the video you played", note, cancelled=halt)
+        if halt():
+            raise ValueError("Stopped; no plan was made.")
         if plan is None:
             raise ValueError("No plan: the model is not available.")
         return len(plan.steps)

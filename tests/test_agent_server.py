@@ -181,11 +181,12 @@ def test_a_proposed_fact_waits_for_review_and_is_never_recalled(stores):
     assert failed and "off" in text  # access off: nothing added
     settings.set_agent_access(True)
     text, failed = ask(stores, "propose_fact", {"fact": "Invoices go out on the 1st", "source": "billing bot"})
-    assert not failed and "candidate" in text
+    assert not failed and "reviews it" in text
     (f,) = [f for f in k.list(scope="default") if f.text.startswith("Invoices")]
     assert f.status == "candidate" and f.source == "agent: billing bot"
     assert "Invoices" not in ask(stores, "recall", {"query": "invoices"})[0]  # unreviewed
-    assert "Already" in ask(stores, "propose_fact", {"fact": "Invoices go out on the 1st", "source": "x"})[0]
+    again = ask(stores, "propose_fact", {"fact": "Invoices go out on the 1st", "source": "x"})[0]
+    assert again == text  # a guess at a known fact is not confirmed
     for bad in ({"fact": "", "source": "x"}, {"fact": "a" * 601, "source": "x"}, {"fact": "ok fact", "source": ""},
                 {"fact": "ok fact"}, {"fact": 5, "source": "x"}):
         assert ask(stores, "propose_fact", bad)[1] is True, bad

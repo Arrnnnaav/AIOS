@@ -77,7 +77,7 @@ def test_an_approved_task_runs_as_a_stoppable_activity_job(app, monkeypatch):
     assert seen.pop("deny") == tuple(DEFAULT_ACT_DENY)  # as app Act: never nothing
     assert seen == {"goal": "find the hours", "url": "https://example.org", "approved": True, "stopped_before": False, "stopped_after": True}
     assert app.activity[-1] == {"label": "Working on a web page", "state": "stopped"}
-    assert app.state()["web_result"] == "stopped after 1 click(s)"
+    assert app.state()["web_result"] == "stopped after 1 click"
 
 
 def test_a_refused_task_reports_why(app, monkeypatch):

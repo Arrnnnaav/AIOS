@@ -24,7 +24,7 @@ TEXT_FIELDS = ("Edit", "Document", "ComboBox")
 #: name): kept short and with private details hidden before they are saved.
 CONTENT_TYPES = ("ListItem", "DataItem", "TreeItem", "Hyperlink", "Text")
 POLL_S = 0.015
-VK_LBUTTON = 0x01
+VK_LBUTTON, VK_RBUTTON = 0x01, 0x02
 
 
 def _button_down() -> bool:
@@ -33,7 +33,10 @@ def _button_down() -> bool:
 
     import ctypes
 
-    return bool(ctypes.windll.user32.GetAsyncKeyState(VK_LBUTTON) & 0x8001)
+    user32 = ctypes.windll.user32
+    # A left-handed mouse clicks with the physical right button (SM_SWAPBUTTON).
+    main = VK_RBUTTON if user32.GetSystemMetrics(23) else VK_LBUTTON
+    return bool(user32.GetAsyncKeyState(main) & 0x8001)
 
 
 def _cursor() -> tuple[int, int]:
@@ -126,7 +129,13 @@ def watch(
             # Outside the bound windows is ignored, and so is a click on another
             # window lying over one of them (Orbyn's own page, a chat).
             on_top = windows_at(x, y) if under else ()
-            control = next((c for c in under if bound.get(c.window) in on_top), None)
+            # Any control under the pointer holds the click; the smallest is the
+            # one clicked (a tab's own Close button, not the tab).
+            control = min(
+                (c for c in under if bound.get(c.window) in on_top),
+                key=lambda c: (c.rect[2] - c.rect[0]) * (c.rect[3] - c.rect[1]),
+                default=None,
+            )
             if (
                 control is not None
                 and set(on_top) - set(bound.values())  # a dialog or menu of the app

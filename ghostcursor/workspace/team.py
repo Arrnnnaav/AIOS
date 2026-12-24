@@ -402,7 +402,9 @@ def share_audit(source: Path | None = None) -> Path | None:
     import hashlib
     import platform
 
-    if not policy.share_audit():
+    # Nothing leaves at MaxEgress 0 or with "keep everything on this computer"
+    # on: ShareAudit cannot raise what another setting lowered (rule 6).
+    if not policy.share_audit() or policy.max_egress() < policy.TEXT:
         return None
     folder = _folder() / "audit"
     name = hashlib.sha256(

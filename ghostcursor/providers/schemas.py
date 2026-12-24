@@ -98,6 +98,7 @@ class Choice:
 
     choice: str  # an offered id, or ABSTAIN
     probabilities: dict  # id -> probability, offered ids only
+    text_only: bool = False  # chosen on this computer, without any picture
 
     @property
     def abstained(self) -> bool:

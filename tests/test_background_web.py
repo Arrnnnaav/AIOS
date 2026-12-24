@@ -107,7 +107,8 @@ def test_an_organisation_that_allows_guidance_only_stops_it_before_launch(monkey
 def test_it_runs_headless_drives_once_with_the_gate_and_always_closes(_quiet):
     log = []
     assert _run(log, deny=("unsubscribe",), max_steps=5) == "done"
-    assert log[0] == ("launch", "https://example.org", True)  # hidden, own browser
+    assert log[0] == ("launch", "about:blank", True)  # hidden, own browser
+    assert log.index(("navigate", "https://example.org")) > 1  # once downloads are off
     assert ("drive", "find the opening hours", True, ("unsubscribe",), 5) in log
     assert log[-2:] == [("page_close",), ("browser_close",)]
     assert ("drive_approved", {"max_steps": 5}) in _quiet
@@ -167,7 +168,7 @@ def test_launch_background_is_headless_with_a_throwaway_profile(monkeypatch, tmp
     monkeypatch.setattr(browser, "_CHROME", tmp_path / "chrome.exe")
     monkeypatch.setattr(browser, "find_browser", lambda: tmp_path / "chrome.exe")
     monkeypatch.setattr(browser.subprocess, "Popen", lambda args, **kw: seen.setdefault("args", args) and Proc())
-    monkeypatch.setattr(browser.urllib.request, "urlopen", lambda *a, **k: None)
+    monkeypatch.setattr(browser._DIRECT, "open", lambda *a, **k: None)
     made = browser.Browser.launch("https://example.org", background=True)
     made.close()
     args = seen["args"]
@@ -205,9 +206,9 @@ def test_the_approval_text_names_the_page_the_goal_and_the_limits():
 def test_a_result_reads_in_plain_words():
     from ghostcursor.harness.drive import Result
 
-    assert background.summary(Result("done", steps=3)) == "done after 3 click(s)"
+    assert background.summary(Result("done", steps=3)) == "done after 3 clicks"
     assert background.summary(Result("blocked", "'Delete' is risky", 1)) == (
-        "stopped before a step it may not do after 1 click(s) ('Delete' is risky)"
+        "stopped before a step it may not do after 1 click ('Delete' is risky)"
     )
 
 
@@ -296,7 +297,7 @@ def test_background_mode_denies_downloads_and_windows_sign_in(monkeypatch, tmp_p
     monkeypatch.setattr(browser, "_CHROME", tmp_path / "chrome.exe")
     monkeypatch.setattr(browser, "find_browser", lambda: tmp_path / "chrome.exe")
     monkeypatch.setattr(browser.subprocess, "Popen", lambda args, **kw: seen.setdefault("args", args) and Proc())
-    monkeypatch.setattr(browser.urllib.request, "urlopen", lambda *a, **k: None)
+    monkeypatch.setattr(browser._DIRECT, "open", lambda *a, **k: None)
     browser.Browser.launch("https://example.org", background=True).close()
     assert "--auth-server-allowlist=_" in seen["args"]  # no NTLM/Kerberos to any site
     log = []

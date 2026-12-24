@@ -498,6 +498,7 @@ def test_a_covered_control_is_not_clicked():
         {
             "DOM.scrollIntoViewIfNeeded": {},
             "DOM.getBoxModel": {"model": {"border": [0, 0, 10, 0, 10, 10, 0, 10]}},
+            "Page.getLayoutMetrics": {},
             "DOM.getNodeForLocation": {"backendNodeId": 99},  # something else
             "Page.getFrameTree": {"frameTree": {"frame": {"id": "f"}}},
             "Page.createIsolatedWorld": {"executionContextId": 5},
@@ -523,6 +524,7 @@ def test_a_click_landing_on_a_child_of_the_control_goes_ahead():
         {
             "DOM.scrollIntoViewIfNeeded": {},
             "DOM.getBoxModel": {"model": {"border": [0, 0, 10, 0, 10, 10, 0, 10]}},
+            "Page.getLayoutMetrics": {},
             "DOM.getNodeForLocation": {"backendNodeId": 8},  # the label span inside
             "Page.getFrameTree": {"frameTree": {"frame": {"id": "f"}}},
             "Page.createIsolatedWorld": {"executionContextId": 5},

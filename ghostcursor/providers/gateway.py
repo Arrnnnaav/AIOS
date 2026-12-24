@@ -18,7 +18,7 @@ import os
 import uuid
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ghostcursor import audit, policy, redact
@@ -311,7 +311,7 @@ class Gateway:
             purpose="choosing on this computer",
             providers=tuple(policy.LOCAL_PROVIDERS),
         )
-        return _agreed(choice, step, controls)
+        return replace(_agreed(choice, step, controls), text_only=True)
 
     def _choose_jev(self, envelope, question, criteria, refs, assets, deadline_s, cancelled):
         return self._system_one(
@@ -425,10 +425,14 @@ class Gateway:
             refs = state.get("pictures")
             from ghostcursor import settings
 
-            state = redact.scrub_tree(state, settings.private_terms())
+            # One map for the whole request, so two people never share a
+            # placeholder and one person keeps theirs in every string.
+            hidden: dict[str, str] = {}
+            present = json.dumps([state, questions], ensure_ascii=False, default=str)
+            state = redact.scrub_tree(state, settings.private_terms(), hidden, present)
             # The questions go to Jev too; fixed text today, but a caller that
             # put screen or goal text in a criterion must not bypass the scrub.
-            questions = redact.scrub_tree(questions, settings.private_terms())
+            questions = redact.scrub_tree(questions, settings.private_terms(), hidden, present)
             if refs is not None:
                 # Ids this gateway made to name the attached pictures, not
                 # content: scrubbed, one in four stops matching its picture.

@@ -58,6 +58,8 @@ def web_task(
         raise ValueError(f"a background task takes 1 to {MAX_STEPS} steps")
     if policy.act_disabled():  # D187: before a browser even starts
         raise PermissionError("your organisation allows Orbyn to guide, not act")
+    if not policy.allows("web"):  # offline switch, MaxEgress, AllowedProviders
+        raise PermissionError(policy.why_offline("opening web pages"))
     if not approved:
         raise PermissionError("a background task needs your approval first")
     if launch is None:
@@ -71,13 +73,16 @@ def web_task(
         return bool(stop() or escape() or clock() >= deadline)
 
     audit.record("drive_approved", max_steps=max_steps)
-    owned = launch(url, background=True)
+    # A blank page first: the address itself may be a download, and those are
+    # blocked only once the browser has been told so.
+    owned = launch("about:blank", background=True)
     try:
         page = owned.page()
         try:
             # Nothing the drive clicks may save a file behind the person's back.
             # Browser-wide, so a popup or a new tab a click opens is covered too.
             page.cmd("Browser.setDownloadBehavior", {"behavior": "deny"})
+            page.navigate(url)
             return page.drive(
                 goal,
                 gateway,
@@ -115,10 +120,12 @@ _OUTCOMES = {
     "max_steps": "used all its steps without finishing",
     "not_approved": "not approved",
     "stopped": "stopped",
+    "needs_confirm": "it needs you for the next step",
 }
 
 
 def summary(result) -> str:
     said = _OUTCOMES.get(result.status, result.status)
     why = f" ({result.reason})" if result.reason else ""
-    return f"{said} after {result.steps} click(s){why}"
+    clicks = "1 click" if result.steps == 1 else f"{result.steps} clicks"
+    return f"{said} after {clicks}{why}"

@@ -46,11 +46,20 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             re.DOTALL,
         ),
     ),
-    ("JWT", re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")),
+    ("JWT", re.compile(r"(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")),
     # Starts only where a run of address characters starts (scrub repeats
     # the pass for addresses that follow one another): a start inside a run
     # without "@" retried to its end, so "a-" * 50k took 24 s (review 25 Nov).
     ("EMAIL", re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+\.[\w.-]+\b")),
+    # address:password, as credential lists and URLs write it. After EMAIL, so
+    # the address may already be a placeholder; a port or git@host:path is none.
+    (
+        "KEY",
+        re.compile(
+            r"(?:\[EMAIL_\d+\]|\[email\]|(?<![\w.+-])(?!git@)[\w.+-]+@[\w-]+\.[\w.-]+):"
+            r"(?!\d{1,5}(?!\w))(?!\[[A-Z]+_\d+\])(?P<key>[^\s\"'\\,;]{3,200})"
+        ),
+    ),
     # Each provider's own token shape: the prefix then a separator (or, for
     # AWS, upper-case and digits). A bare "gho"/"sk" start is a word, not a
     # key: "ghostcursor-investor-deck-content" was hidden as a key in 9 of 239
@@ -60,10 +69,10 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "KEY",
         re.compile(
-            r"\b(?:(?:sk|pk|rk)[-_]|gh[pousr]_|github_pat_|xox[baprs]-|gsk_|nvapi-|tvly-|hf_|glpat-|npm_|xai-|pplx-|r8_)[-_A-Za-z0-9]{16,}\b"
+            r"(?<![A-Za-z0-9])(?:(?:sk|pk|rk)[-_]|gh[pousr]_|github_pat_|xox[baprs]-|gsk_|nvapi-|tvly-|hf_|glpat-|npm_|xai-|pplx-|r8_)[-_A-Za-z0-9]{16,}(?<![-_])"
             # A Google key may end in "-", after which \b never holds; the
             # fixed length has no shorter match to fall back to (review 15 Nov).
-            r"|\bA(?:KI|SI)A[0-9A-Z]{16}\b|\bAIza[-_A-Za-z0-9]{35}(?![-\w])"
+            r"|(?<![A-Za-z0-9])A(?:KI|SI)A[0-9A-Z]{16}(?![A-Za-z0-9])|(?<![A-Za-z0-9])AIza[-_A-Za-z0-9]{35}(?![-_A-Za-z0-9])"
         ),
     ),
     # explicit bearer/authorization credential (case-insensitive prefix)
@@ -75,7 +84,7 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             r"(?i)(?:(?<=secret_access_key)|(?<=secretaccesskey))(?:[\s\"':=]|\\[\"nrt])+(?P<key>[A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])"
         ),
     ),
-    ("KEY", re.compile(r"(?i)\b(?:bearer|authorization:?)\s+[A-Za-z0-9._~+/=-]{8,}")),
+    ("KEY", re.compile(r"(?i)(?<![A-Za-z0-9])(?:bearer|authorization:?)\s+[A-Za-z0-9._~+/=-]{8,}")),
     # A value assigned to a name that says it is a secret, however short:
     # DB_PASSWORD=prod_admin_2024, "api_key": "abc123", token: xyz (live run
     # 16 Oct). Only the value goes; the name stays. Every quantifier is
@@ -108,21 +117,21 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "KEY",
         re.compile(
-            r"(?i)\b(?:password|passcode|passphrase|pin)[ \t]{1,3}(?:is|was)[ \t]{1,3}[\"']?"
+            r"(?i)(?<![A-Za-z0-9])(?:password|passcode|passphrase|pin)[ \t]{1,3}(?:is|was)[ \t]{1,3}[\"']?"
             r"(?!(?:incorrect|wrong|required|invalid|missing|empty|too|not|set|correct|"
             r"expired|changed|needed|a|an|the|now|still|being|case)\b)"
             r"(?P<key>[^\s\"',;]{3,200}?)(?=[.!?]?(?:[\s\"',;]|$))"
         ),
     ),
-    ("IBAN", re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b")),
+    ("IBAN", re.compile(r"(?<![A-Za-z0-9])[A-Z]{2}\d{2}[A-Z0-9]{11,30}(?![A-Za-z0-9])")),
     # as printed on statements: groups of four, e.g. GB82 WEST 1234 5698 7654 32
     (
         "IBAN",
-        re.compile(r"\b[A-Z]{2}\d{2}(?: [A-Z0-9]{4,}){3,7}(?: [A-Z0-9]{1,3})?\b"),
+        re.compile(r"(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: [A-Z0-9]{4,}){3,7}(?: [A-Z0-9]{1,3})?(?![A-Za-z0-9])"),
     ),
-    ("SSN", re.compile(r"\b\d{3}-\d{2}-\d{4}\b")),
-    ("CARD", re.compile(r"\b(?:\d[ -]?){13,19}\b")),  # Luhn-gated below
-    ("IP", re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")),
+    ("SSN", re.compile(r"(?<![A-Za-z0-9])\d{3}-\d{2}-\d{4}(?![A-Za-z0-9])")),
+    ("CARD", re.compile(r"(?<![A-Za-z0-9])(?:\d[ -]?){12,18}\d(?![A-Za-z0-9])")),  # Luhn-gated below
+    ("IP", re.compile(r"(?<![A-Za-z0-9])(?:\d{1,3}\.){3}\d{1,3}(?![A-Za-z0-9])")),
     ("PHONE", re.compile(r"\+?\d[\d ()-]{7,}\d")),
 ]
 
@@ -345,21 +354,24 @@ def rehydrate(text: str, mapping: dict[str, str]) -> str:
     return text
 
 
-def scrub_tree(value, terms=()):
+def scrub_tree(value, terms=(), mapping=None, avoid=""):
     """Scrub every string leaf of a JSON-like structure (str / dict / list /
     tuple), returning a scrubbed copy; non-strings pass through. For a one-way
     egress path (no rehydrate), e.g. the System-One/Jev state object -- the
     placeholder map is dropped. Keys are left alone (they are field names, not
-    content)."""
+    content). One map covers the whole tree: two different originals never
+    read as the same placeholder. ``mapping`` shares it with other trees of
+    the same request."""
 
+    mapping = {} if mapping is None else mapping
     if isinstance(value, str):
-        return scrub(value, terms=terms)[0]
+        return scrub(value, terms=terms, mapping=mapping, avoid=avoid)[0]
     if isinstance(value, dict):
-        return {k: scrub_tree(v, terms) for k, v in value.items()}
+        return {k: scrub_tree(v, terms, mapping, avoid) for k, v in value.items()}
     if isinstance(value, tuple):
-        return tuple(scrub_tree(v, terms) for v in value)
+        return tuple(scrub_tree(v, terms, mapping, avoid) for v in value)
     if isinstance(value, list):
-        return [scrub_tree(v, terms) for v in value]
+        return [scrub_tree(v, terms, mapping, avoid) for v in value]
     return value
 
 

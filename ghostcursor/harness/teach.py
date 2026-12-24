@@ -47,6 +47,8 @@ MAX_BUSY_TICKS = 40
 #: Act (D182): after acting, wait this long for the expected change, then
 #: count the step done anyway (typing rarely changes what UIA reports).
 ACT_SETTLE_S = 2.0
+#: Act waits this long for a complete, fresh look before a step, then stops.
+STALE_WAIT_S = 15.0
 #: The goal check gives up waiting for a complete, fresh look after this.
 CHECK_WAIT_S = 6.0
 
@@ -82,7 +84,81 @@ HIGH_RISK = re.compile(
     r"(?:turn|switch) (?:the |your |my )?(?:camera|video|mic\w*) on|"
     r"present (?:in teams|to (?:the |this )?(?:meeting|everyone|audience))|start presenting|"
     r"(?<!\w )present(?! \w)|"  # the button by that name, not the word in a sentence
-    r"record (?:the )?(?:meeting|call)|start recording)\b",
+    r"record (?:the )?(?:meeting|call)|start recording)\b"
+    # The same words where the app is not in English (review of 3a426de):
+    # delete, send, pay, buy, order, publish, share, replace, overwrite,
+    # empty, close, sign in or out, uninstall, accept, transfer, invite.
+    # German, Dutch, Swedish, Danish, Norwegian
+    r"|\b(?:l(?:ö|oe)sch\w*|entfern\w*|(?:ab|ver)?send(?:en|et)|(?:ab)?schicken|(?:be)?zahl(?:en|ung\w*)|"
+    r"(?:jetzt )?kaufen|bestell\w*|ver(?:ö|oe)ffentlich\w*|teilen|freigeben|ersetz\w*|(?:ü|ue)berschreib\w*|"
+    r"leeren|verwerfen|schlie(?:ß|ss)en|beenden|an(?:meld\w*)|abmeld\w*|einloggen|ausloggen|k(?:ü|ue)ndig\w*|"
+    r"zustimm\w*|akzeptier\w*|annehmen|ablehnen|erlauben|zulassen|best(?:ä|ae)tig\w*|(?:ü|ue)berweis\w*|"
+    r"einladen|antworten|weiterleiten|hochladen|zur(?:ü|ue)cksetzen|buchen|abonnier\w*|passwort|kennwort|"
+    r"verwijder\w*|wis(?:sen)?|verzend\w*|verstuur\w*|versturen|betal\w*|betaal\w*|kopen|bestel\w*|publice\w*|"
+    r"delen|vervang\w*|overschrijv\w*|leegmaken|sluiten|afsluiten|aanmeld\w*|afmeld\w*|inloggen|uitloggen|"
+    r"accepteren|toestaan|bevestig\w*|overmaken|uitnodig\w*|beantwoord\w*|doorsturen|wachtwoord|"
+    r"radera|ta bort|skicka|köp\w*|beställ\w*|publicera|dela|ersätt\w*|skriv över|töm\w*|stäng\w*|avsluta|"
+    r"logga (?:in|ut)|godkänn\w*|tillåt\w*|bekräfta|överför\w*|bjud in|svara|avinstallera|lösenord|"
+    r"slett?\w*|fjern\w*|køb\w*|kjøp\w*|bestil\w*|udgiv\w*|publiser\w*|offentliggør\w*|erstat\w*|overskriv\w*|"
+    r"tøm\w*|lukk?|afslut\w*|avslutt\w*|log (?:ind|ud)|logg (?:inn|ut|av)|godkend\w*|godkjenn\w*|tillad\w*|tillat\w*|"
+    r"bekræft\w*|bekreft\w*|overfør\w*|inviter\w*|afinstall\w*|avinstall\w*|adgangskode|passord|"
+    # French, Spanish, Portuguese, Italian, Romanian
+    r"supprim\w*|effac\w*|enlever|retirer|envoy\w*|envoi|achet\w*|command(?:er|ez)|publi(?:er|ez)|partag\w*|"
+    r"remplac\w*|écras\w*|vider|ferm(?:er|ez)|quitter|(?:se )?(?:dé)?connect(?:er|ez)|(?:dé)?connexion|"
+    r"désinstall\w*|accepter|refuser|autoris\w*|valid(?:er|ez)|vir(?:er|ement)|répon\w*|transf[eé]r\w*|"
+    r"s['\u2019]abonner|résili\w*|réinitialis\w*|mot de passe|"
+    r"elimin\w*|borrar|suprimir|quitar|envi(?:ar|a|e|o)|pag(?:ar|o|a|ue|amento)|compr(?:ar|a|e|o)|"
+    r"(?:hacer |realizar )?pedido|encargar|public(?:ar|a)|compart\w*|reemplaz\w*|sobrescrib\w*|vaciar|"
+    r"cerrar|salir|(?:iniciar|cerrar) sesión|acceder|desinstal\w*|acept\w*|rechaz\w*|permitir|"
+    r"invitar|respond(?:er|a)|reenvi\w*|suscri\w*|restablecer|contraseña|"
+    r"exclu(?:ir|a)|apagar|remover|partilhar|substituir|sobrescrever|esvaziar|fechar|sair|entrar|"
+    r"iniciar sessão|terminar sessão|aceit\w*|recusar|convidar|encaminhar|assinar|inscrever\w*|redefinir|senha|"
+    r"cancella(?:re)?|rimuov\w*|invi(?:are|a|o)|acquist\w*|ordin(?:a|are) ora|pubblic\w*|condivid\w*|sostitu\w*|"
+    r"sovrascriv\w*|svuot\w*|chiud\w*|esci|acced\w*|disconnett\w*|disinstall\w*|accett\w*|rifiut\w*|consent\w*|"
+    r"conferm\w*|bonifico|invit\w*|rispond\w*|inoltr\w*|abbonat\w*|reimposta\w*|"
+    r"[șş]terge\w*|elimină|trimite\w*|pl[ăa]te[șş]te|cump[ăa]r[ăa]|public[ăa]|[îi]nlocuie[șş]te|[îi]nchide\w*|"
+    r"deconect\w*|conect(?:are|ează)|parol[ăa]|"
+    # Polish, Czech, Slovak, Hungarian, Finnish, Turkish, Indonesian, Vietnamese
+    r"usu[ńn]\w*|skasuj|wy[śs]lij|zap[łl]a[ćc]|kup(?:uj\w*| teraz)?|zam[óo]w\w*|opublikuj|udost[ęe]pnij|zast[ąa]p|"
+    r"nadpisz|opr[óo]żnij|zamknij|zako[ńn]cz|zaloguj\w*|wyloguj\w*|odinstaluj|zaakceptuj|akceptuj\w*|"
+    r"zezw[óo]l|potwierd[źz]|przelew|zapro[śs]|odpowiedz|has[łl]o|"
+    r"smaza\w*|vymaza\w*|odstrani\w*|odesla\w*|odosla\w*|zaplati\w*|koupi\w*|kúpi\w*|objedna\w*|publikova\w*|"
+    r"sd[íi]le\w*|nahradi\w*|přepsa\w*|zav[řr][íi]\w*|ukončit|přihlási\w*|odhlási\w*|odinstal\w*|potvrdi\w*|povoli\w*|heslo|"
+    r"töröl\w*|törl\w*|küld\w*|fizet\w*|vásárl\w*|megrendel\w*|közzét\w*|megoszt\w*|csere\w*|felülír\w*|bezár\w*|"
+    r"kilép\w*|(?:be|ki)jelentkez\w*|elfogad\w*|jóváhagy\w*|jelszó|"
+    r"poista\w*|lähet\w*|maksa\w*|osta|tilaa|julkaise|jaa|korvaa|tyhjennä|sulje|lopeta|kirjaudu\w*|hyväksy|salli|"
+    r"vahvista|kutsu|vastaa|salasana|"
+    r"sil|kaldır\w*|gönder\w*|öde\w*|satın al\w*|sipariş\w*|yayınla\w*|paylaş\w*|değiştir\w*|üzerine yaz\w*|boşalt\w*|"
+    r"kapat\w*|çıkış\w*|oturum\w*|giriş yap|kabul et\w*|izin ver\w*|onayla\w*|reddet\w*|davet\w*|yanıtla\w*|şifre\w*|parola\w*|"
+    r"hapus\w*|kirim\w*|bayar\w*|beli|pesan sekarang|terbitkan|bagikan|ganti|timpa|kosongkan|tutup|keluar|masuk|setuju\w*|"
+    r"izinkan|konfirmasi|undang|balas|kata sandi|"
+    r"x[óo][áa]|gửi|thanh toán|mua|đặt hàng|đăng (?:nhập|xuất|ký)|đăng|chia sẻ|thay thế|ghi đè|đóng|thoát|đồng ý|"
+    r"chấp nhận|cho phép|xác nhận|chuyển khoản|mời|trả lời|mật khẩu|"
+    # Greek
+    r"διαγραφ\w*|αποστολ\w*|πληρωμ\w*|αγορ[άα]\w*|παραγγελ\w*|δημοσ[ίι]ευσ\w*|κοινοπο\w*|αντικατ[άα]στασ\w*|"
+    r"κλε[ίι]σιμο|[έε]ξοδος|σ[ύυ]νδεση|αποσ[ύυ]νδεση|αποδοχ\w*|επιβεβα[ίι]ωσ\w*|κωδικ\w*|"
+    # Russian, Ukrainian, Bulgarian: beginnings of words
+    r"(?:удал|видал|изтри|стере|отправ|надісл|надсил|изпрат|оплат|заплат|сплат|плат[іеи]|куп|придба|заказ|замов|"
+    r"поръч|опублик|опублік|публик|подел|поділ|спод[іе]л|замен|замін|перезапис|очист|закры|закри|затвор|выйти|вийти|"
+    r"выход|вихід|изход|войти|увійти|вход|вхід|деинстал|принят|прийн|приеми|разреш|дозвол|подтверд|підтверд|"
+    r"потвърд|перевод|переказ|превод|приглас|запрос|покан|ответ|відпов|отговор|перес[лы]|сброс|скин|парол|подпис)\w*)\b"
+    # Scripts with no space between words, or with joined endings: anywhere.
+    r"|删除|刪除|移除|发送|發送|傳送|传送|寄出|付款|支付|购买|購買|下单|下單|订购|訂購|结账|結帳|结算|提交|发布|發佈|發布|发表|"
+    r"替换|取代|覆盖|覆蓋|清空|清除|退出|关闭|關閉|结束|結束|登录|登入|登出|注销|註銷|卸载|解除安裝|安装|安裝|分享|共享|"
+    r"回复|回覆|转发|轉寄|轉發|邀请|邀請|同意|接受|允许|允許|确认|確認|拒绝|拒絕|转账|轉帳|汇款|匯款|订阅|訂閱|重置|密码|密碼|"
+    r"削除|送信|支払|購入|注文|公開|投稿|置換|置き換え|上書き|閉じる|終了|ログイン|ログアウト|ログオフ|サインイン|サインアウト|"
+    r"インストール|共有|返信|転送|招待|承認|承諾|許可|拒否|振込|送金|破棄|消去|空にする|登録|申し込|予約|リセット|パスワード|"
+    r"삭제|지우기|보내기|전송|결제|지불|구매|구입|주문|게시|바꾸기|덮어쓰기|비우기|닫기|종료|로그인|로그아웃|제거|설치|공유|답장|"
+    r"전달|초대|동의|수락|승인|허용|거부|이체|송금|초기화|제출|구독|예약|비밀번호|"
+    r"हटा|मिटा|भेज|भुगतान|खरीद|ख़रीद|ऑर्डर|प्रकाशित|साझा|बदलें|खाली कर|बंद कर|बाहर निकल|लॉग|साइन|स्वीकार|अनुमति|पुष्टि|"
+    r"सहमत|आमंत्र|उत्तर दें|जवाब|सबमिट|जमा कर|डिलीट|पासवर्ड|ट्रांसफ़?र|"
+    r"حذف|إزالة|مسح|إرسال|ارسال|أرسل|دفع|ادفع|شراء|اشتر|طلب|نشر|استبدال|إفراغ|إغلاق|خروج|تسجيل|إلغاء|مشاركة|قبول|موافق|"
+    r"السماح|سماح|تأكيد|رفض|تحويل|دعوة|كلمة المرور|تثبيت"
+    # A letter from a script none of the lists above is written in (Hebrew,
+    # Thai, Tamil...): Orbyn cannot tell what the control does, so it asks.
+    # ponytail: a Latin-script language left out above still reads as harmless.
+    r"|[^\W\d_A-Za-z\u00aa-\u024f\u0370-\u052f\u0600-\u06ff\u0900-\u097f\u1e00-\u1fff"
+    r"\u2100-\u214f\u3005-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]",
     re.IGNORECASE,
 )
 
@@ -95,7 +171,9 @@ HAND_OFF = re.compile(
     r"password\b|\(unsafe\)|\bproceed to\b.*\bunsafe\b|\bnot recommended\b|"
     r"\baccept the risk\b|\bbypass\w*|\bignore (?:the |this )?warnings?\b|"
     r"\b(?:run|keep|download|open|install|allow) anyway\b|"
-    r"\bi['\u2019]?m not a robot\b|\bcaptcha\b|"
+    r"\bi['\u2019]?(?:m| am) not a robot\b|captcha|"
+    r"\b(?:kein roboter|pas un robot|(?:no soy|não sou|non sono) (?:un )?rob[oô]t?|geen robot|nie jestem robotem|"
+    r"не робот)\b|不是机器人|不是機器人|人机验证|人機驗證|ロボットではありません|로봇이 아닙니다|रोबोट नहीं|"
     r"\bverify (?:that )?(?:you are|you['\u2019]re) (?:a )?human\b|"
     r"\b(?:disabl\w*|turn(?:s|ed|ing)? off|switch(?:es|ed|ing)? off)\s+(?:\S+\s+){0,3}?"
     r"(?:firewall|antivirus|defender|smartscreen|real-time protection|virus protection)\b|"
@@ -446,6 +524,7 @@ class ModelTeachSession:
         self.step = 0
         self.reasks = 0
         self._busy = 0  # Act ticks in a row spent waiting for a held key
+        self._stale_since: float | None = None  # Act waits for a fresh look since then
         self.message = "planning"
         #: (step number, why it completed) -- "you confirmed" or the observed
         #: change; printed live so a false completion is visible (D167).
@@ -596,10 +675,13 @@ class ModelTeachSession:
                     shots = {}
                 if shots:
                     extra = {"pictures": shots}
-            self._asked_seen = bool(extra)
-            return self.gateway.choose(
+            choice = self.gateway.choose(
                 envelope, ids, question=CHOOSE_QUESTION, cancelled=cancelled, **extra
             )
+            # The model on this computer answers from text alone, whatever was
+            # offered to Jev: look-alikes are then still look-alikes.
+            self._asked_seen = bool(extra) and not getattr(choice, "text_only", False)
+            return choice
 
         self._request = self.slot.submit(ask)
 
@@ -867,7 +949,7 @@ class ModelTeachSession:
                     else:
                         self._chosen = self._target = current
                         self._t_chosen = self.clock()
-                        self._risk_ok = False  # a new control: not yet confirmed
+                        self._risk_ok = self._renamed = False  # a new control: not yet confirmed
                         self._before = frame
                         self._request = None
                         self.phase = (
@@ -883,12 +965,21 @@ class ModelTeachSession:
                                 # model alone would choose which risky one runs
                                 1 for c in frame.candidates if _norm(c.name or "") == _norm(current.name or "")
                             ) == 1
+                            # ... and only when every control was read: past the
+                            # cap or in a half-read window there may be another.
+                            and not (frame.truncated or frame.incomplete or frame.minimized)
                         ):  # the person approved exactly this click with the plan (D199)
                             self.phase, self._risk_ok, self._risk_name = Phase.SHOWING, True, current.name
                         self.message = self._instruction()
                         confirm = False  # a stale key press never counts
 
         if self.phase is Phase.CONFIRM_RISK:
+            now = resolve(self._chosen, frame)
+            if now is not None and now.name != self._chosen.name:
+                # Renamed while the question was on show ("Pay $40" became
+                # "Pay $4,000"): a yes to the old name is no yes to this one.
+                self._chosen = self._target = now
+                self._renamed = True
             risk = ("risk", self.step, self._chosen.runtime_id, self._chosen.name)
             if self._answered(confirm, risk):
                 current = resolve(self._chosen, frame)
@@ -906,9 +997,14 @@ class ModelTeachSession:
                     if self.act is not None
                     else "press Enter in the Orbyn console to show it"
                 )
+                called = (
+                    f' -- the control now reads "{self._chosen.name}"'
+                    if getattr(self, "_renamed", False)
+                    else ""
+                )
                 return Display(
                     self.phase,
-                    f"{self._instruction()} -- this can change, send or lose "
+                    f"{self._instruction()}{called} -- this can change, send or lose "
                     f"data; {ask}",
                 )
 
@@ -917,10 +1013,22 @@ class ModelTeachSession:
             if self.act is not None and self._acted_at is None:
                 current = resolve(self._chosen, frame)
                 if (
-                    current is None
-                    or self.clock() - frame.at > MAX_FRAME_AGE_S
-                    or current.window in frame.minimized + frame.incomplete
+                    self.clock() - frame.at > MAX_FRAME_AGE_S
+                    or self._chosen.window in frame.minimized + frame.incomplete
                 ):  # as drive_live: never act on a window that was not fully read
+                    # An old or partial look says nothing about the control:
+                    # wait for the next one, which is no failed try.
+                    if self._stale_since is None:
+                        self._stale_since = self.clock()
+                    if self.clock() - self._stale_since < STALE_WAIT_S:
+                        return Display(self.phase, f"{self._instruction()} (waiting for a fresh look)")
+                    self._block(
+                        f"step {self.step + 1} waited too long: the app is not "
+                        "answering; nothing was done for this step"
+                    )
+                    return Display(self.phase, self.message)
+                self._stale_since = None
+                if current is None:
                     self._reask("the control moved or went away")
                     return Display(self.phase, self.message)
                 why = hand_off(step, current)
@@ -932,6 +1040,7 @@ class ModelTeachSession:
                 )  # a yes holds only for the name it was given to
                 if not agreed and needs_confirm(step, current):
                     # Relabelled since the gate, or a risky chord/text: ask first.
+                    self._renamed = current.name != self._chosen.name
                     self._chosen = self._target = current
                     self.phase = Phase.CONFIRM_RISK
                     self.message = self._instruction()
@@ -944,6 +1053,9 @@ class ModelTeachSession:
                         "which you told Orbyn not to touch"
                     )
                     return Display(self.phase, self.message)
+                # What the step changes is measured from here, not from when
+                # the control was chosen: a question may have stood for minutes.
+                self._chosen, self._before = current, frame
                 began = self.clock()
                 try:
                     did = self.act(step, current)
@@ -969,10 +1081,13 @@ class ModelTeachSession:
                 self._acted_at is not None
                 and self.clock() - self._acted_at >= ACT_SETTLE_S
             )
-            observed = change_observed(
+            # Act: only a look that began after the step can show what it did.
+            after = self._acted_at is None or _seen_from(frame) >= self._acted_at
+            observed = after and change_observed(
                 step.expected_change, self._chosen, self._before, frame
             )
             typed = (
+                after and
                 not observed
                 and getattr(step, "action", "click") in _TYPED
                 and typed_into(self._chosen, frame)

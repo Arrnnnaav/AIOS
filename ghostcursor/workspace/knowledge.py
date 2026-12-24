@@ -482,6 +482,7 @@ class Knowledge:
         sensitivity: str = "normal",
         episode: str | None = None,
         exact: bool = False,
+        tighten: bool = True,
     ) -> list[tuple[str, int]]:
         """Connector ingestion (Mem0's two-phase extract-then-reconcile, made
         owner-safe): each text that is not already present is added as a
@@ -491,7 +492,9 @@ class Knowledge:
         supersede, retire). Returns (action, fid) per input: 'added' with the
         new fid, 'duplicate' with the existing fid, or 'skipped' with 0.
         Another number or a "not" is never a duplicate, however long the rest;
-        ``exact`` (the owner's signed facts) takes only the same text as one."""
+        ``exact`` (the owner's signed facts) takes only the same text as one.
+        ``tighten=False`` (an outside agent): a duplicate leaves the fact
+        already there exactly as the person left it."""
 
         existing = [
             f for f in self.list(scope=scope) if f.status != "retired"
@@ -519,7 +522,8 @@ class Knowledge:
                 or _jaccard(words, _words(match.text)) >= self.DUP_THRESHOLD
                 and not _disagree(match.text, norm)
             ):
-                self.tighten(match.fid, source, sensitivity)
+                if tighten:
+                    self.tighten(match.fid, source, sensitivity)
                 results.append(("duplicate", match.fid))
                 continue
             try:

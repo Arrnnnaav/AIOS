@@ -99,7 +99,8 @@ def read_window(
     budget_s: float = DEFAULT_BUDGET_S,
     clock: Callable[[], float] = time.monotonic,
 ) -> tuple[Rect | None, tuple[RawControl, ...], bool]:
-    """``(window_rect, controls, timed_out)`` for one top-level window."""
+    """``(window_rect, controls, timed_out)`` for one top-level window.
+    ``timed_out``: the read is partial (over its budget, or it broke off)."""
 
     try:
         from pywinauto import Desktop
@@ -145,7 +146,7 @@ def read_window(
             except Exception:
                 continue  # controls vanish mid-walk
     except Exception:
-        pass  # the window went away mid-walk; return what was read
+        timed_out = True  # the walk broke off: what it did not reach is not gone
     return window_rect, tuple(controls), timed_out
 
 

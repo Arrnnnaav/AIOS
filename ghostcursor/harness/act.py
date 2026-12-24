@@ -52,7 +52,11 @@ _VK_ESCAPE = 0x1B
 #: refuse forever.
 _MEDIA_KEYS = range(0xA6, 0xB8)
 _KEYUP, _UNICODE = 0x0002, 0x0004
+#: Page keys, End, Home, the arrows, Insert and Delete: without this flag they
+#: are the number pad's, and with NumLock on Shift+arrow selects nothing.
+_EXTENDED, _EXTENDED_KEYS = 0x0001, frozenset({*range(0x21, 0x29), 0x2D, 0x2E})
 _MOVE, _LEFTDOWN, _LEFTUP = 0x0001, 0x0002, 0x0004
+_RIGHTDOWN, _RIGHTUP = 0x0008, 0x0010
 _ABSOLUTE, _VIRTUALDESK = 0x8000, 0x4000
 _ULONG_PTR = ctypes.c_size_t
 
@@ -129,6 +133,8 @@ def _send(events: list[_INPUT]) -> None:
 
 def _key(vk: int = 0, *, up: bool = False, char: str = "") -> _INPUT:
     flags = (_KEYUP if up else 0) | (_UNICODE if char else 0)
+    if vk in _EXTENDED_KEYS:
+        flags |= _EXTENDED
     event = _INPUT(type=_INPUT_KEYBOARD)
     event.u.ki = _KEYBDINPUT(vk, ord(char) if char else 0, flags, 0, INPUT_SIGNATURE)
     return event
@@ -307,6 +313,13 @@ def _quietly(set_clip, *args) -> None:
         #       or mask the paste's own error (tier-1 review followup)
 
 
+def buttons_swapped() -> bool:
+    """Windows is set to a left-handed mouse: the physical right button is the
+    one that clicks. SendInput and GetAsyncKeyState both speak of physical ones."""
+
+    return bool(_user32.GetSystemMetrics(23))  # SM_SWAPBUTTON
+
+
 def click_at(x: int, y: int) -> None:
     left = _user32.GetSystemMetrics(76)  # SM_XVIRTUALSCREEN
     top = _user32.GetSystemMetrics(77)
@@ -315,7 +328,8 @@ def click_at(x: int, y: int) -> None:
     dx = round((x - left) * 65535 / (width - 1))
     dy = round((y - top) * 65535 / (height - 1))
     events = []
-    for flags in (_MOVE, _LEFTDOWN, _LEFTUP):
+    press = (_RIGHTDOWN, _RIGHTUP) if buttons_swapped() else (_LEFTDOWN, _LEFTUP)
+    for flags in (_MOVE, *press):
         event = _INPUT(type=_INPUT_MOUSE)
         event.u.mi = _MOUSEINPUT(
             dx, dy, 0, flags | _ABSOLUTE | _VIRTUALDESK, 0, INPUT_SIGNATURE
@@ -323,6 +337,9 @@ def click_at(x: int, y: int) -> None:
         events.append(event)
     _send(events)
 
+
+#: After Ctrl+C the app gets this long to fill the clipboard.
+COPY_TRIES, COPY_WAIT_S = 10, 0.02
 
 #: How long a paste_text waits before putting the user's clipboard back
 #: (was 0.2 s: a slow app could read the restored clipboard instead).
@@ -790,7 +807,19 @@ def perform(
         later(restore)  # off the step, so Stop is read again within D020's 0.5 s
         return f"pasted {len(step.text)} characters"
     if action == "copy":
+        # The click above cleared whatever was selected in a text field, and
+        # the step is to copy the control's text: select it first.
+        before = clip_seq()
+        if getattr(target, "control_type", "") in ("Edit", "ComboBox"):
+            send(chord_events("ctrl+a"))
         send(chord_events("ctrl+c"))
-        return "copied the selection"
+        for _ in range(COPY_TRIES):  # inside D020's 0.5 s with the waits above
+            if clip_seq() != before:
+                return "copied the selection"
+            pause(COPY_WAIT_S)
+        if clip_seq() != before:
+            return "copied the selection"
+        # Going on would paste whatever the person copied last (a password).
+        raise PermissionError("nothing was copied, so the clipboard still holds what was there before")
     send(events)
     return f"pressed {step.text}"

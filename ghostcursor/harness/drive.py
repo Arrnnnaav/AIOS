@@ -86,8 +86,15 @@ def drive_until(
                 step - 1,
                 tuple(history),
             )
-        from ghostcursor.harness.teach import HIGH_RISK
+        from ghostcursor.harness.teach import HAND_OFF, HIGH_RISK
 
+        if HAND_OFF.search(control.name or ""):  # D195: only the person does this
+            return Result(
+                "handed_back",
+                f"{control.name!r} is a step only you should do",
+                step - 1,
+                tuple(history),
+            )
         if HIGH_RISK.search(control.name or ""):
             # Rule 2: a risky control needs the person's go-ahead, and this
             # loop has no way to ask, so it hands the step back.

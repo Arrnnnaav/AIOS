@@ -1237,8 +1237,12 @@ def main(argv: list[str] | None = None) -> int:
                 # D202: one approved task in Orbyn's own hidden browser.
                 web_command(rest, web, workspace)
             elif command == "/web":
+                from ghostcursor import policy
                 from ghostcursor.harness import browser
 
+                if not policy.allows("web"):  # as research and the hidden task
+                    print(policy.why_offline("opening web pages"))
+                    continue
                 target = rest.strip()
                 if target and not target.startswith(("http://", "https://")):
                     target = "https://" + target

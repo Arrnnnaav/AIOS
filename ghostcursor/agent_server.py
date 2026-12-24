@@ -210,12 +210,14 @@ def call(name: str, args, scope: str, *, knowledge=None, skills_dir=None, inbox=
         if len(pending) >= MAX_PENDING:
             raise ValueError("too many proposals are waiting for review")
         ((result, _fid),) = knowledge.ingest(
-            [fact], source=("agent: " + " ".join(source.split()))[:120], scope=scope
+            [fact], source=("agent: " + " ".join(source.split()))[:120], scope=scope,
+            tighten=False,  # an agent changes nothing the person already has
         )
-        return {
-            "added": "Added as a candidate; the person reviews it in Orbyn before it is used.",
-            "duplicate": "Already known or already proposed; nothing added.",
-        }.get(result, "Nothing added (no words to keep).")
+        if result == "skipped":
+            return "Nothing added (no words to keep)."
+        # One answer for a new fact and a known one: "already known" would
+        # confirm a guess at a fact the person keeps private.
+        return "Received. If it is new, the person reviews it in Orbyn before it is used."
     raise ValueError("unknown tool")
 
 

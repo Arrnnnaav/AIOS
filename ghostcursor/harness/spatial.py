@@ -57,17 +57,17 @@ class SpatialReference:
     @staticmethod
     def from_mark(mark: Rect, frame: ObservationFrame) -> "SpatialReference":
         """Rank the frame's candidates under ``mark`` (screen px; a point is a
-        zero-size rect). Ties: higher score, then longer name (more specific),
-        then smaller area -- Spatial's ranking rule."""
+        zero-size rect). Ties: higher score, then smaller area (a tab's own
+        Close button, not the tab around it), then longer name."""
 
         scored = [(mark_score(mark, c.rect), c) for c in frame.candidates]
         ranked = sorted(
             ((s, c) for s, c in scored if s >= MIN_SCORE),
             key=lambda item: (
                 -round(item[0], 6),
-                -len(item[1].name),
                 (item[1].rect[2] - item[1].rect[0])
                 * (item[1].rect[3] - item[1].rect[1]),
+                -len(item[1].name),
             ),
         )
         return SpatialReference(

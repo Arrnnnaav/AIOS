@@ -24,6 +24,9 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+#: The hidden browser is on this computer: a system proxy must not be asked
+#: for it (it cannot reach 127.0.0.1 here, so the browser never "started").
+_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 _CHROME = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 _EDGE = (
     Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
@@ -117,9 +120,7 @@ class Browser:
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             try:
-                urllib.request.urlopen(
-                    f"http://127.0.0.1:{port}/json/version", timeout=1
-                )
+                _DIRECT.open(f"http://127.0.0.1:{port}/json/version", timeout=1)
                 return cls(proc, port, profile, Path(exe).name.casefold())
             except Exception:
                 time.sleep(0.2)
@@ -128,7 +129,7 @@ class Browser:
 
     def tabs(self) -> list[PageTab]:
         raw = json.load(
-            urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json/list", timeout=3)
+            _DIRECT.open(f"http://127.0.0.1:{self.port}/json/list", timeout=3)
         )
         return [
             PageTab(
@@ -174,7 +175,9 @@ class Page:
 
         self.executable = executable
         self.timeout_s = timeout_s
-        self.ws = websocket.create_connection(ws_url, timeout=timeout_s)
+        self.ws = websocket.create_connection(
+            ws_url, timeout=timeout_s, http_no_proxy=["127.0.0.1", "localhost"]
+        )
         self._id = 0
         self.cmd("Page.enable")
         self.cmd("DOM.enable")
@@ -329,10 +332,17 @@ class Page:
         transparent overlay placed over it would take the click otherwise."""
 
         try:
+            # The click takes window coordinates; this check wants the page's,
+            # which differ by how far the page is scrolled.
+            view = self.cmd("Page.getLayoutMetrics").get("cssVisualViewport", {})
             hit = self.cmd(
                 "DOM.getNodeForLocation",
                 # False: an <input>'s own inner shadow node is not "else".
-                {"x": x, "y": y, "includeUserAgentShadowDOM": False},
+                {
+                    "x": x + round(view.get("pageX", 0)),
+                    "y": y + round(view.get("pageY", 0)),
+                    "includeUserAgentShadowDOM": False,
+                },
             ).get("backendNodeId")
             if hit is None:
                 return False
@@ -465,7 +475,7 @@ class Page:
             )
 
         def act(pick):
-            from ghostcursor.harness.teach import HIGH_RISK
+            from ghostcursor.harness.teach import HAND_OFF, HIGH_RISK
 
             control = observe.handles[pick.id]
             # Re-read at click time (rule 2): the node may have been renamed
@@ -479,6 +489,8 @@ class Page:
             now = self.label_now(control.backend_node_id) or control.name
             if any(d and d.casefold() in now.casefold() for d in deny or ()):
                 raise PermissionError(f"{now!r} is on the deny list")
+            if HAND_OFF.search(now):  # D195: "I'm not a robot" and the like
+                raise PermissionError(f"{now!r} is a step only you should do")
             if HIGH_RISK.search(now):
                 raise PermissionError(f"Orbyn will not click {now!r} without asking")
             self.click(control, approved=True, deny=(), stop=stop)

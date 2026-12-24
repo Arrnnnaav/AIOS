@@ -5,6 +5,7 @@ risky controls still wait for the user; nothing acts before approval."""
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 
 import pytest
 
@@ -1736,7 +1737,8 @@ def test_each_step_records_where_its_time_went():
     clock.now = 1.0
     session.tick(_frame([_c(1, state="selected=0")]), confirm=True)  # choose, act
     clock.now = 2.0
-    session.tick(_frame([_c(1, state="selected=1")], frame_id=2))  # change seen
+    seen = _frame([_c(1, state="selected=1")], frame_id=2)
+    session.tick(replace(seen, at=2.0))  # change seen, in a look from after the step
     assert session.completed == [(1, "observed chosen_state_changes")]
     assert session.timings == [
         {"step": 1, "choose_s": 0.0, "act_s": 0.25, "confirm_s": 0.75}
