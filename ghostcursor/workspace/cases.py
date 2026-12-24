@@ -790,11 +790,9 @@ APPEAL_WORDS = {
 def forget(rounds: list[dict], name: str) -> None:
     """Take a removed paper's words out of every finding."""
 
-    for r in rounds:
-        for f in r["findings"]:
-            if name and f", {name}, ".casefold() in f", {f['doc']}, ".casefold():
-                f["quote"], f["why"], f["doc"] = "", "", ""
-                r["rev"] = ""  # even with the same paper back: check again
+    for f in (f for r in rounds for f in r["findings"]):
+        if name and f", {name}, ".casefold() in f", {f['doc']}, ".casefold():
+            f["quote"], f["why"], f["doc"] = "", "", ""
 
 
 def answer(finding: dict) -> str:
@@ -808,6 +806,13 @@ def stale(case: dict) -> bool:
 
     if not case["rounds"]:
         return False
+    # Met or not met always comes with its quote; without one, forget() took it
+    # out with its paper, and the same paper back does not bring it back.
+    if any(
+        f["verdict"] in ("met", "not_met") and not (f["quote"] or f["doc"])
+        for f in case["rounds"][-1]["findings"]
+    ):
+        return True
     rev = case.get("rev", "")
     return str(case["rounds"][-1].get("rev", rev)) != str(rev)
 

@@ -8926,3 +8926,40 @@ fix and that shows in use.
 Left open, with the reason, in FOLLOWUPS: what needs real use to tune (the 12 px
 mouse limit, slow key hooks, ESC pressed by accident), and app signing and an
 update that installs itself, which need a certificate.
+
+## D210 — The findings of the 3a426de review fixed
+**Decision:** Fix all 51 verified findings and the 14 nits of the review of
+`3a426de`, and the unverified leads that proved real.
+
+**Safety boundary**
+- **Asks in other languages.** The risky words are matched in about 25
+  languages, and a control in a script none of them uses is asked about. A
+  Latin-script language left out still reads as harmless.
+- **A yes is for the name that was read.** A control renamed while the question
+  is on show is asked about again, with its new name. The approval screen's yes
+  counts only when every control of the window was read.
+- **An old or partial look proves nothing.** Act waits up to 15 s for a fresh
+  one, then stops; what a step changed is measured from the step itself.
+- **Copy** selects a field's text first and stops the run when nothing was
+  copied, so an old clipboard (a password) is never pasted.
+- **Hand-off** (D195) holds in the goal drive and in the browser too.
+- **Left-handed mouse:** Act and Watch me use the button Windows calls main.
+- **Pictures (D179):** a control keeps its pixels only if a look begun after the
+  picture finds it in the same place; without such a look no picture is sent.
+- **What leaves:** keys and cards beside other scripts or followed by a date are
+  hidden; a Jev request uses one set of placeholders; hidden web tasks, `/web`
+  and the shared audit log obey the offline switch.
+- **Agents outside Orbyn** cannot change a known fact, nor learn it is known.
+- **Stop** ends "Follow a video" while the speech is written down.
+
+**In use**
+- A plan is for the message it was offered on. New chat clears the old
+  summary, ideas, agent limits and request count (200 per chat).
+- Messages, facts and passages are sent whole, best matches kept; dates with
+  an hour are no longer "[number]".
+- A full chat goes on; the full file is kept as `<topic>-part-<n>.md`.
+- A last step that closes its window counts as done.
+- Also: cases, documents, calendars, photos, spoken numbers and the page.
+
+**Kept as designed:** a list of controls an agent or person sets replaces the
+starting deny list (which is English only); the risky words ask regardless.

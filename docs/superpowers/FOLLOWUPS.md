@@ -3435,3 +3435,17 @@ one bad page lost the others. Open:
   word, and any change in the app's window count refuses a click in a dialog.
 - A tool's child started in the instant before the job is set is outside it.
 - "Teammates' last change" has no date and stays until the next change.
+
+## From D210 (review of 3a426de, 2026-12-25)
+
+- Risky names in a Latin-script language outside the list are not asked about.
+- Dictation into Word: its page is a "Document", which the reader does not
+  return, so Orbyn says no text field has the cursor. Clicking the middle of
+  the page to focus it would move the cursor; needs another way in.
+- Stop during a model request takes effect when the answer or the time limit
+  comes (streamed answers stop at once).
+- Not checked: overlay line widths on a second screen with another scale, or
+  after a screen is added; the installer after an interrupted update.
+- `docs/evidence/live-act-and-office-2026-12-10.md` had a section added in
+  508b6f9, after its first commit; nothing captured was changed. New notes go
+  in a new file.

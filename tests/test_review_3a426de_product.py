@@ -171,7 +171,7 @@ def test_the_31st_comes_back_after_february():
 def test_a_paper_taken_out_and_put_back_is_checked_again():
     from ghostcursor.workspace.cases import forget, stale
 
-    case = {"rev": "r1", "rounds": [{"rev": "r1", "findings": [{"quote": "q", "why": "w", "doc": "a.pdf"}]}]}
+    case = {"rev": "r1", "rounds": [{"rev": "r1", "findings": [{"verdict": "met", "quote": "q", "why": "w", "doc": "a.pdf"}]}]}
     assert not stale(case)
     forget(case["rounds"], "a.pdf")
     assert stale(case)
@@ -357,8 +357,8 @@ def test_a_control_that_moved_after_the_look_stays_grey():
 def test_a_refused_correction_is_said(tmp_path):
     from ghostcursor.workspace.app import App
 
-    def make(topic):  # on the app's own thread: sqlite belongs to it
-        return Workspace(topic, FakeGateway(), Brain(tmp_path / "b.sqlite"), root=tmp_path / "briefs")
+    def make():  # on the app's own thread: sqlite belongs to it
+        return Workspace("work", FakeGateway(), Brain(tmp_path / "b.sqlite"), root=tmp_path / "briefs")
 
     app = App("work", make_workspace=make)
     try:

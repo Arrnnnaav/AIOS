@@ -746,7 +746,7 @@ def run_model_teach(
                 session.finish()  # every step is done; the app just closed
                 say(f"[done] {session.message}")
                 break
-            if observer.lost and session.plan is not None and session.closed_itself():
+            if observer.lost and getattr(session, "plan", None) and session.closed_itself():
                 say(f"[done] {session.message}")
                 break
             if observer.lost:
@@ -876,7 +876,7 @@ def run_model_teach(
         if used is not None:  # (step, control name, type) per step done: local only
             used.extend(getattr(session, "used", []))
         if act:  # D183: an honest local record of what Act did (no screen text)
-            _audit(bindings, session.completed, code, len(session.plan.steps) if session.plan else 0)
+            _audit(bindings, session.completed, code, len(done.steps) if (done := getattr(session, "plan", None)) else 0)
     return code
 
 
