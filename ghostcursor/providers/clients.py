@@ -344,6 +344,15 @@ def system_one_call(
     return answers, reply
 
 
+def _without_lengths(schema):
+    """SCHEMA for Ollama, whose grammar fails on maxLength (400, 25 Dec 2026);
+    the closed parsers check lengths on the answer."""
+
+    if isinstance(schema, dict):
+        return {k: _without_lengths(v) for k, v in schema.items() if k != "maxLength"}
+    return [_without_lengths(v) for v in schema] if isinstance(schema, list) else schema
+
+
 def chat_json_call(
     config, key, messages: list[dict], schema: dict, **kw
 ) -> tuple[str, Reply]:
@@ -361,6 +370,11 @@ def chat_json_call(
         "response_format": {"type": "json_object"},
         **dict(config.extra),
     }
+    if config.name == "ollama":  # a small model misspells a field left to itself
+        payload["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "answer", "schema": _without_lengths(schema)},
+        }
     reply = _post(config, key, "/chat/completions", payload, **kw)
     choices = reply.body.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):

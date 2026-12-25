@@ -487,3 +487,25 @@ def test_the_plan_prompt_names_every_allowed_change():
     from ghostcursor.providers.gateway import PLAN_SYSTEM_PROMPT
 
     assert all(change.value in PLAN_SYSTEM_PROMPT for change in ExpectedChange)
+
+
+def test_the_local_model_is_held_to_the_answer_format():
+    import httpx
+
+    from ghostcursor.providers import clients
+    from ghostcursor.providers.schemas import TEACH_PLAN_SCHEMA
+
+    sent = []
+
+    def answer(request):
+        sent.append(json.loads(request.content)["response_format"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    for name in ("ollama", "nvidia"):
+        clients.chat_json_call(
+            clients.SYSTEM_TWO[name], None, [], TEACH_PLAN_SCHEMA,
+            transport=httpx.MockTransport(answer), deadline_s=5, cancelled=lambda: False,
+        )  # fmt: skip
+    local = json.dumps(sent[0]["json_schema"]["schema"])
+    assert "expected_change" in local and "maxLength" not in local  # Ollama refuses it
+    assert sent[1] == {"type": "json_object"} and "maxLength" in json.dumps(TEACH_PLAN_SCHEMA)
