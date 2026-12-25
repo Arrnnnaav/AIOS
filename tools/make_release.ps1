@@ -83,7 +83,11 @@ try {
     # .NET, not Compress-Archive: that stops at 2 GB, and a model is larger.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $level = if ($Model) { 'NoCompression' } else { 'Optimal' }
-    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, $level, $false)
+    try { [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, $level, $false) }
+    catch {  # a full disk leaves half a zip that looks finished
+        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+        throw
+    }
     $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
     Set-Content -LiteralPath "$zip.sha256" -Value "$hash  $name.zip" -Encoding ascii
     Write-Host "Release: $zip ($([math]::Round((Get-Item -LiteralPath $zip).Length / 1MB)) MB)"
