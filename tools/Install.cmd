@@ -14,17 +14,31 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+if exist "voice\hub" (
+  echo Copying the speech model...
+  robocopy "%~dp0voice\hub" "%USERPROFILE%\.cache\huggingface\hub" /E /XO /NJH /NJS /NDL /NFL /NP
+  if errorlevel 8 echo The speech model could not be copied; Orbyn downloads it on first use.
+)
+if exist "voice\kws" (
+  robocopy "%~dp0voice\kws" "%LOCALAPPDATA%\GhostCursor\kws" /E /XO /NJH /NJS /NDL /NFL /NP
+  if errorlevel 8 echo The wake-word model could not be copied; Orbyn listens without it.
+)
 if exist "models\blobs" (
-  echo Copying the local model...
-  robocopy "%~dp0models" "%USERPROFILE%\.ollama\models" /E /XO /NJH /NJS /NDL /NP
+  echo Copying the local model, about 2.5 GB. This takes a few minutes...
+  robocopy "%~dp0models" "%USERPROFILE%\.ollama\models" /E /XO /NJH /NJS /NDL /NFL /NP
   if errorlevel 8 (
     echo The local model could not be copied.
     pause
     exit /b 1
   )
-  if exist "OllamaSetup.exe" echo Now run OllamaSetup.exe in this folder.
+)
+if exist "OllamaSetup.exe" if not exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" (
+  echo Installing Ollama, which runs the local model. This takes a few minutes...
+  "%~dp0OllamaSetup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+  if errorlevel 1 echo Ollama was not installed. Double-click OllamaSetup.exe in this folder.
 )
 echo.
-echo Done. Open Orbyn from the Start menu or the desktop.
+echo Done. Orbyn is in the Start menu and on the desktop.
+if not "%ORBYN_QUIET%"=="1" start "" "%LOCALAPPDATA%\Programs\Orbyn\Orbyn.exe"
 if not "%ORBYN_QUIET%"=="1" pause
 exit /b 0

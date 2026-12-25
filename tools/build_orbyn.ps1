@@ -8,6 +8,8 @@ param([string]$OutputDir = 'dist', [string]$Python = 'py -3.12')
 #   $env:ORBYN_BUNDLE_VOICE = '1'
 #   pwsh -File tools/build_orbyn.ps1 -Python .tmp/venv/Scripts/python.exe
 #   pwsh -File tools/make_release.ps1
+# Everything for a new computer in one folder (docs/OFFLINE_INSTALL.md):
+#   pwsh -File tools/make_release.ps1 -Folder -Model qwen3:4b-instruct -OllamaSetup OllamaSetup.exe -VoiceDir <folder>
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Join-Path $PSScriptRoot '..')
 

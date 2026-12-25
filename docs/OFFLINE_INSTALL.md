@@ -4,6 +4,10 @@ For organisations whose machines never connect to the internet (YC Winter 2027
 "AI for the Air-Gapped Economy"). Everything below is copied in by hand; the
 offline computer downloads nothing.
 
+**The short way:** `tools/make_release.ps1 -Folder` with `-Model`,
+`-OllamaSetup` and `-VoiceDir` packs everything below in one folder; on the
+other computer, double-click `Install.cmd` (docs/INSTALL.txt). By hand:
+
 ## On a connected computer, collect
 
 1. The Orbyn release zip, `Orbyn-<version>-windows-x64-unsigned.zip`, from

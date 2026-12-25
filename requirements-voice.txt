@@ -3,8 +3,9 @@
 #
 #   py -3.12 -m pip install -r requirements-voice.txt
 #
-# The fast wake word additionally wants sherpa-onnx + the KWS model under
+# The fast wake word (sherpa-onnx) additionally wants the KWS model under
 # %LOCALAPPDATA%\GhostCursor\kws\ (Orbyn falls back to Whisper without it).
 
 faster-whisper==1.2.1     # local speech-to-text
 sounddevice==0.5.6        # microphone capture
+sherpa-onnx==1.13.8       # fast "Hey Bro" wake word

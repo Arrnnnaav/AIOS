@@ -34,7 +34,7 @@ _OCR_EXCLUDES = ["torch", "torchvision", "paddle", "openvino", "tensorrt", "MNN"
 # so the packaged app ships core-only; install the voice extras into the running
 # Python to use voice. Build with ORBYN_BUNDLE_VOICE=1 to attempt bundling it.
 if os.environ.get("ORBYN_BUNDLE_VOICE") == "1":
-    for pkg in ("faster_whisper", "ctranslate2", "sounddevice", "_sounddevice_data"):
+    for pkg in ("faster_whisper", "ctranslate2", "sounddevice", "_sounddevice_data", "sherpa_onnx"):
         d, b, h = collect_all(pkg)
         datas += d; binaries += b; hiddenimports += h
     # Never used by Orbyn; their hooks break or bloat the build.
