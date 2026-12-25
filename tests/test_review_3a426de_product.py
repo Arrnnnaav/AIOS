@@ -487,6 +487,9 @@ def test_the_plan_prompt_names_every_allowed_change():
     from ghostcursor.providers.gateway import PLAN_SYSTEM_PROMPT
 
     assert all(change.value in PLAN_SYSTEM_PROMPT for change in ExpectedChange)
+    from ghostcursor.harness.act import chord_events
+
+    assert "There is no drag" in PLAN_SYSTEM_PROMPT and chord_events("ctrl+shift+down")
 
 
 def test_the_local_model_is_held_to_the_answer_format():
