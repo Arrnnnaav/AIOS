@@ -3475,3 +3475,16 @@ and covered by `test_installer_stages_updates_rolls_back_and_recovers`. Open:
 - An all-digit password of up to 5 digits after an address reads as a port.
 - 27 Dec: Cases, sharing a case and sending letters are removed (D213); every
   open point about them above is closed by that.
+
+## From open, close and type (D215, 2026-12-27)
+
+- **Wake word, owner decision:** "Hey Bro, close it" from a video or another
+  person now acts at once. Ask first for commands that came by the wake word?
+- "open youtube and close it" waits for a window of that name, finds none and
+  stops; it cannot close one browser tab.
+- A first message such as "open Word" becomes the chat's goal.
+- "Use this goal" puts another agent's text in the message box; if it reads as
+  a command, pressing Send runs it.
+- `bring_forward`'s thread can still take the focus just after Stop.
+- The fast test lane writes a few made-up rows into the real
+  `provider-requests.jsonl`.

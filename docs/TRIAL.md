@@ -25,6 +25,8 @@ what happened. Use made-up documents, not real customer data.
    steps appear as a card in the chat, with the app they are for.
 7a. Press the microphone, say the same, and pause: it stops by itself and the
    words are in the box.
+7b. Type "open Calculator", then "close it": both happen at once. Type "open
+   Notepad and type hello": the word is there, and Enter was not pressed.
 8. Show me on the card with Notepad chosen: the pointer sits on a real control.
    Press Right or Wrong. Esc stops it.
 9. Do it for me on a harmless plan: nothing happens before you approve; Esc

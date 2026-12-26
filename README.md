@@ -53,8 +53,12 @@ application (D193).
 - **Show me / Do it** — type or say what you want and press one of the two: the
   steps appear as a card in the chat, for the app last in front, and **Show me**
   points while **Do it for me** asks for your yes and then does them (D214).
+- **Open, close, type** — say or type "open PowerPoint", "close it" or "open
+  Notepad and type hello" and it is done, no plan needed (D215). Closing still
+  lets the app ask about unsaved work; typing never presses Enter.
+  In the chat, put the words to type in quotes, or press Do it.
 - **Speak** — press the microphone and talk; it stops by itself when you pause
-  and puts your words in the box. Or hold Ctrl+Alt+Space, or say "Hey Bro".
+  and puts your words in the box (a command like the ones above is just done). Or hold Ctrl+Alt+Space, or say "Hey Bro".
 - **History** — today (when there is something on it), recent runs with Undo,
   saved plans, research, and the folded routines and reusable agents. Unfinished work is marked interrupted after restart.
 - **Settings** — Memory (with an Add box; a key or password is refused),

@@ -247,6 +247,8 @@ def describe(row) -> str | None:
     if event == "plan_approved":
         return f"You approved a {get('steps', '?')}-step plan{where}."
     if event == "act_step":
+        if get("action") in ("open", "close"):  # D215: a command as said
+            return "Orbyn opened something you asked for." if get("action") == "open" else f"Orbyn closed a window{where}, as you asked."
         did, doing = _VERBS.get(get("action"), ("acted on", "acting on"))
         thing = _a(get("control_type", "control"))
         outcome = get("outcome")

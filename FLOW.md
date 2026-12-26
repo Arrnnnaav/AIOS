@@ -320,7 +320,10 @@ plan is a card in the chat. Show me and Do it beside Send call `plan` with the
 typed text, which becomes the goal; they only draft. The card's own buttons
 call `teach` or `act` for one window: the app the goal names, else the one last
 in front, shown on the card and changeable. If that window is gone when the
-person presses, nothing starts. History reads the latest
+person presses, nothing starts. A named app without a window is offered as
+"Orbyn opens it" and opened when the run starts. Before any of this, `say` and
+`plan` give the message to `workspace/commands.py` (D215): exactly open, close
+and type commands are run there and then, without a model. History reads the latest
 20 generic operation labels and terminal states
 from a per-topic local activity file. `App.run()` writes a running record before
 the worker starts and a terminal record afterward; startup changes stale

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Say or type "open PowerPoint", "close it" or "open Notepad and type hello"
+  and Orbyn does it. A plan for an app that is not open opens it first, and a
+  run that could not go on says why.
 - A calmer window: the chat is the one main view, and steps appear in it as a
   card. Type or say what you want, then press Show me or Do it; Orbyn picks the
   app you were just in. History (the clock) keeps runs, saved plans, research.

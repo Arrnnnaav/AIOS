@@ -43,7 +43,12 @@ and read only those entries. Never read the whole of `DECISIONS.md`, `FLOW.md`,
    risky controls (`harness/teach.py` HIGH_RISK: delete, send, pay, submit,
    overwrite...; asked on the approval screen only for a click that names
    that exact control, D199), hands back what only the person may do
-   (D195), and ESC stops it. The harness is the only Act path (D193).
+   (D195), and ESC stops it. The harness is the only Act path (D193). One
+   exception (D215, owner decision): a message of the person's own that is
+   exactly open, close or type commands (`workspace/commands.py`) is done as
+   said. No model text ever reaches it; it opens only installed apps, folders
+   and https pages, asks windows to close, and never presses Enter or types
+   into a password field or a command line.
 3. **A pointer that is shown is a pointer at a real, observed control.** Never
    draw at a model-supplied position.
 4. **Kill switch:** ESC and the session time limit always stop a session;

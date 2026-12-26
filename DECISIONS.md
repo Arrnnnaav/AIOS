@@ -9042,3 +9042,37 @@ missing speech model read as "heard nothing". Now one press listens, a pause
 ends it, the small model stands in when the better one cannot be had, and a
 microphone that gives only silence is named. The words still only fill the
 message box.
+
+## D215 — Open, close and type are done as said (owner decision)
+
+**Decision (27 Dec 2026).** The owner asked Orbyn to turn on PowerPoint; it
+planned a click on "PowerPoint" in a Netflix window and was blocked, because
+Orbyn could not open an app at all. They asked for it to "do the work we ask
+... open close type as asked with voice commands". So a message that is exactly
+such commands ("open Notepad and type hello", "close it"), typed or spoken, is
+done at once: the person's words are the whole plan, and asking them to approve
+their own sentence adds nothing. This is the one exception in rule 2.
+
+**Limits.** A fixed grammar, no model; any other sentence is an ordinary
+message. Only an app in the Start menu list, a known folder or an https page
+opens, never a path or a command. Closing sends the window's own close, so
+unsaved work is still asked about; never the desktop, the taskbar, a denied or
+an administrator's window. Typing goes only to the text field with the cursor,
+one line, never Enter, a password field or a command line. Esc and Stop are read
+before each command and while waiting. An organisation's guide-only policy
+stops all three, and one that lists apps stops opening.
+
+**When it is not certain, nothing happens.** The independent review found that
+a wrong window could be closed or typed into. So "it" is the window in front
+(with Orbyn in front, the one behind it) and is refused when Orbyn may not use
+that window; after "open", only a window that is clearly that app's and stays
+is closed or typed into, else the rest is dropped; an app is known by its
+program or the end of its title, a browser by its program only. A bare "type
+..." in the chat is a question ("type 2 diabetes"); it types by voice, with Do
+it, in quotes, or after "open". The saved chat names the app, never a window
+title, and a blocked reason that may hold a control's name is shown but not
+saved (rule 6). A command line is never closed.
+
+**Plans.** When the goal names an installed app that is not open, the plan card
+says Orbyn opens it first; the steps still wait for the person's yes. A blocked
+run now says why on the screen.

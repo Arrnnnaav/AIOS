@@ -6,8 +6,8 @@ arms the next utterance instead.
 Everything is local: an energy gate finds speech, faster-whisper ``tiny.en``
 checks short utterances for the wake phrase, ``base.en`` transcribes the
 request. Audio stays in memory and is never written or sent. The request
-becomes a message to Orbyn -- it never acts by itself; Act still needs the
-user to approve the plan.
+becomes a message to Orbyn. Only an open, close or type command is done as said
+(D215); anything else that acts still needs the user to approve the plan.
 """
 
 from __future__ import annotations

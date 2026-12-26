@@ -385,6 +385,7 @@ class Workspace:
     #: The message now being worked on: a chat can move to a second task, and
     #: its plan must not be made for the first one. In-memory only.
     focus: str = ""
+    opening: str = ""  # the app Orbyn opens before the plan starts (D215)
 
     def __post_init__(self) -> None:
         brief_path(self.root, self.topic)  # validates the topic name
@@ -412,6 +413,7 @@ class Workspace:
 
         self._say("assistant", NEW_CHAT)
         self.suggestion = self.focus = ""
+        self.opening = ""
         self.ideas = ()  # answers to the old goal
         # The old chat's summary, and the deny list of the agent it used.
         self.checkpoint, self.checkpoint_failed_at = (0, ""), -1
@@ -965,6 +967,8 @@ class Workspace:
             raise ValueError("no such idea")
         context, used, facts = self._context(self.goal, cancelled), self._used, self._used_facts
         trusted = self._wanted()
+        if self.opening:  # Orbyn opens it first: its first screen, not an open file
+            trusted["starts_at"] = f"{self.opening} has just been opened and shows its first screen"
         if idea:
             trusted["approach"] = f"the person chose approach {idea}: chosen_approach"
             context["chosen_approach"] = Tainted.of(
@@ -1036,7 +1040,7 @@ class Workspace:
             raise ValueError(f"a plan has 1 to {MAX_PLAN_STEPS} steps")
         return self._propose(TeachPlan(tuple(steps)))
 
-    def record_teach(self, start: int, completed, code: int, checked: str = "") -> str:
+    def record_teach(self, start: int, completed, code: int, checked: str = "", why: str = "") -> str:
         """VERIFY: what Teach observed or the user confirmed, into the brief."""
 
         done = "; ".join(f"step {start + k - 1} done ({why})" for k, why in completed)
@@ -1044,6 +1048,8 @@ class Workspace:
             code, "stopped"
         )
         line = f"[teach r{self.proposal.revision}] {done or 'no step done'}; {ended}"
+        if why:
+            line += f": {why}"
         if checked:
             line += f"; {checked}"
         self._say("assistant", line)

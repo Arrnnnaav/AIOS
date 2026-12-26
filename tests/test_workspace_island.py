@@ -346,7 +346,7 @@ def test_island_research_talk_voice_results_and_fullscreen(windowed_desktop):
         island.tick()
         assert island.asking and win32gui.IsWindowVisible(island.talk_button)
         _wait_reply(island)
-        assert app.actions == [("say", {"text": "what is next"})]
+        assert app.actions == [("say", {"text": "what is next", "spoken": True})]
         assert "You (voice): what is next\r\nOrbyn: line one" in win32gui.GetWindowText(island.reply)
 
         _wnd_proc(island.hwnd, win32con.WM_COMMAND, ID_RESEARCH, 0)

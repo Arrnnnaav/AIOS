@@ -550,6 +550,97 @@ def blocker(x: int, y: int, window: int | None = None) -> str | None:
     return None
 
 
+# --- open and close (D215): only for the person's own words, or the app the
+# plan card names; never something a model wrote -----------------------------
+
+
+def front_window() -> int:
+    return _foreground_root()
+
+
+def is_own(hwnd: int) -> bool:
+    import os
+
+    pid = wintypes.DWORD()
+    _user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+    return pid.value == os.getpid()
+
+
+def bring_forward(hwnd: int) -> None:
+    """Put HWND in front; the caller looks whether it worked. Through UI
+    Automation, since Windows refuses SetForegroundWindow from a program that
+    is not in front itself. On its own thread: a hung app must not hold Stop."""
+
+    import threading
+
+    def focus():
+        import pythoncom
+
+        pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)
+        try:
+            from pywinauto import Desktop
+
+            Desktop(backend="uia").window(handle=hwnd).element_info.element.SetFocus()
+        except Exception:  # noqa: BLE001 - not in front: the caller sees it
+            pass
+
+    if _user32.IsIconic(wintypes.HWND(hwnd)):
+        _user32.ShowWindowAsync(wintypes.HWND(hwnd), 9)  # SW_RESTORE
+    worker = threading.Thread(target=focus, daemon=True)
+    worker.start()
+    worker.join(0.4)  # D020: Stop is read again within half a second
+
+
+def _may_act() -> None:
+    from ghostcursor import policy
+
+    if policy.act_disabled():
+        raise PermissionError("Your organisation allows Orbyn to guide, not act.")
+
+
+def open_target(target: str) -> None:
+    """Open a Start menu app, a known folder or an https page. Never a path
+    or a command line, so words can only open what a click could."""
+
+    import os
+
+    from ghostcursor import audit, policy
+
+    _may_act()
+    if not target.startswith(("shell:", "https://")):
+        raise PermissionError("Orbyn opens only installed apps, your folders and web pages.")
+    if policy.allowed_apps() is not None or policy.blocked_apps():
+        # The Start menu gives no program name to hold against the list.
+        raise PermissionError("Your organisation limits which apps Orbyn may use: open it yourself.")
+    try:
+        os.startfile(target)
+    except OSError:  # Windows' own words hold the target, which can be a path (rule 6)
+        raise ValueError("Windows could not open it.") from None
+    audit.record("act_step", via="command", action="open", outcome="done")
+
+
+def close_window(hwnd: int) -> None:
+    """Ask the window to close, as its X does: the app may ask about unsaved
+    work. Never ends a program by force."""
+
+    from ghostcursor import audit
+    from ghostcursor.harness.binding import denied, identify, is_terminal
+
+    _may_act()
+    identity = identify(hwnd)
+    if identity is None:
+        raise ValueError("That window is already gone.")
+    if denied(identity.executable):
+        raise PermissionError(f"Orbyn may not touch {identity.executable}.")
+    if is_terminal(identity.executable, hwnd):  # its X ends what runs in it, unasked
+        raise PermissionError("Something may be running in that command line: close it yourself.")
+    if _elevated(identity.pid) and not _elevated():
+        raise PermissionError("That window runs as administrator; Orbyn cannot close it.")
+    if not _user32.PostMessageW(wintypes.HWND(hwnd), 0x0010, 0, 0):  # WM_CLOSE
+        raise PermissionError("Windows did not let Orbyn close that window.")
+    audit.record("act_step", via="command", action="close", app=identity.executable, outcome="done")
+
+
 def _on_bound_window(root: int, window: int) -> bool:
     """True if ROOT, the top-level window under the point, is the bound
     window, a window it owns (its dialogs), or a menu on its UI thread.

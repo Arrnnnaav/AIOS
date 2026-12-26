@@ -1202,7 +1202,7 @@ function openFileAsk(offered) {
 function renderLive() {
   const busy = S.busy;
   $("live").classList.toggle("listening", busy === "Listening" || busy === "Hearing the video");
-  $("liveLabel").textContent = { "Hearing the video": "Listening to the video", Watching: "Watching you", Guiding: "Guiding you", Pointing: "Point at it", Listening: "Listening", Thinking: "Thinking", Researching: "Researching the web", Planning: "Working out the steps", Acting: "Doing it for you" }[busy] || busy;
+  $("liveLabel").textContent = { "Hearing the video": "Listening to the video", Watching: "Watching you", Guiding: "Guiding you", Pointing: "Point at it", Listening: "Listening", Thinking: "Thinking", Researching: "Researching the web", "Doing it": "Doing it", Planning: "Working out the steps", Acting: "Doing it for you" }[busy] || busy;
   const last = S.status.length ? S.status[S.status.length - 1] : "";
   const hint = { Pointing: "Hover the mouse over what you mean, then press Enter here.", Listening: "Speak now. It stops by itself when you pause." }[busy];
   $("liveStatus").textContent = (busy === "Pointing" || busy === "Listening") && !last.startsWith("Marked") ? hint : last.replace(/^\[[a-z_]+\]\s*/, "");
@@ -1369,7 +1369,7 @@ async function stepsFor(mode) {
   for (const id of ["showBtn", "doBtn"]) $(id).classList.remove("next");
   inp.value = ""; pending = text; pendingAt = S.turns.length; setTab("chat"); renderChat(true);
   let ok = true; planWin = ""; planPicked = false;
-  try { const wait = api("plan", { text }); setTimeout(() => poll(true), 120); ok = (await wait).planned; } catch (e) { ok = false; toast(e.message); inp.value = text; }
+  try { const wait = api("plan", { text, mode }); setTimeout(() => poll(true), 120); ok = (await wait).planned; } catch (e) { ok = false; toast(e.message); inp.value = text; }
   pending = ""; await poll(true); renderChat(true); if (ok) setTab("plan");
 }
 const TRIES = ["Make the text bigger in this app", "Add page numbers in Word", "Turn on dark mode"];
@@ -1427,7 +1427,8 @@ function turnEl(t) {
     const w = el("div", "event"); const c = el("span", "chip"); c.append(iconEl("point"), document.createTextNode(text.slice(S.point_prefix.length).trim())); w.append(c); return w;
   }
   if (t.speaker === "assistant" && /^\[teach r\d+\]/.test(text)) {
-    const w = el("div", "event"); const c = el("span", "chip"); c.append(iconEl("check"), document.createTextNode(text.replace(/^\[teach (r\d+)\]\s*/, ""))); w.append(c); return w;
+    const w = el("div", "event"); const c = el("span", "chip"); const how = text.replace(/^\[teach r\d+\]\s*/, ""), stuck = /; (blocked|stopped)/.test(how);
+    c.append(iconEl(stuck ? "eye" : "check"), document.createTextNode(stuck ? how.replace(/^no step done; /, "").replace(/^blocked: /, "Could not go on: ") : how)); w.append(c); return w;
   }
   if (t.speaker === "assistant" && /^\[plan r\d+, a proposal/.test(text)) {
     const w = el("div", "event"); const c = el("span", "chip"); c.append(iconEl("plan"), document.createTextNode("An earlier plan")); w.append(c); return w;
@@ -1492,12 +1493,13 @@ function researchEl(text) {
 
 // ---- plan -------------------------------------------------------------
 // The window the steps are for: the app last in front, unless another is chosen.
-let planWins = null, planWin = "", planWinsAsked = 0, planMore = false, planPicked = false;
+let planWins = null, planOpen = "", planWin = "", planWinsAsked = 0, planMore = false, planPicked = false;
 const winKey = (w) => w.app + "|" + w.title;
 async function findWindows() {
   planWinsAsked = Date.now();
-  try { planWins = (await api("windows")).windows; } catch { return; }  // busy: asked again on the next look
-  if (!planWins.some((w) => winKey(w) === planWin)) {  // the app the goal names, else the one last in front
+  try { const r = await api("windows"); planWins = r.windows; planOpen = r.open || ""; } catch { return; }  // busy: asked again on the next look
+  if (planOpen && !planPicked) planWin = "open|" + planOpen;  // Orbyn opens it first
+  else if (planWin !== "open|" + planOpen && !planWins.some((w) => winKey(w) === planWin)) {  // the app the goal names, else the one last in front
     planPicked = false;
     const said = new Set(S.goal.toLowerCase().split(/\W+/));
     const named = planWins.find((w) => { const app = w.title.split(" - ").pop().toLowerCase().replace(/^microsoft /, "").split(/\W+/).filter(Boolean); return app.length && app.every((x) => said.has(x)); });
@@ -1509,10 +1511,11 @@ addEventListener("focus", () => { if (S && S.plan && !S.busy) { if (!planPicked)
 async function startPlan(step, doIt) {
   const shown = planWin;
   await findWindows();  // it may have closed, or been renamed, since
+  const start = (where) => act(doIt ? "act" : "teach", { step, seconds: 600, ...where }).then((r) => r && toast(r.result, true));
+  if (planOpen && shown === "open|" + planOpen) return start({ open: planOpen });
   const at = (planWins || []).find((w) => winKey(w) === shown);
   if (!at) return toast(shown ? "That window closed or changed. Check which window is chosen, then press again." : "Open the app you want to use first, then come back here.");
-  const r = await act(doIt ? "act" : "teach", { step, windows: [at.n], seconds: 600 });
-  if (r) toast(r.result, true);
+  return start({ windows: [at.n] });
 }
 function planCard() {
   const card = el("section", "plancard"); card.id = "tab-plan"; card.setAttribute("aria-label", "Plan");
@@ -1548,6 +1551,7 @@ function planCard() {
   card.append(ol);
   if (planWins === null && !S.busy && Date.now() - planWinsAsked > 3000) findWindows();
   const where = el("label", "planwhere", "In"), pick = el("select"); pick.setAttribute("aria-label", "Which window");
+  if (planOpen) { const o = el("option", "", planOpen + " (Orbyn opens it)"); o.value = "open|" + planOpen; pick.append(o); }
   for (const w of planWins || []) { const o = el("option", "", w.title || w.app.replace(/\.exe$/i, "")); o.value = winKey(w); pick.append(o); }
   if (!pick.options.length) pick.append(el("option", "", planWins === null ? "Finding your windows\u2026" : "Open the app you want to use, then come back"));
   pick.value = planWin || pick.options[0].value; pick.disabled = !!S.busy; pick.onchange = () => { planWin = pick.value; planPicked = true; pick.blur(); };
@@ -2393,7 +2397,8 @@ $("voiceBtn").onclick = async () => {  // press, talk; it stops by itself, or pr
   if (S && S.busy === "Listening") return $("doneBtn").click();
   setTab("chat"); setTimeout(() => poll(true), 120);
   const r = await act("voice", {});
-  if (r && r.draft) { const inp = $("input"); inp.value = (inp.value.trim() + " " + r.draft).trim(); inp.focus(); }
+  if (r && r.command && !$("input").value.trim()) { $("input").value = r.draft; stepsFor("do"); }  // "open Word": said, so done
+  else if (r && r.draft) { const inp = $("input"); inp.value = (inp.value.trim() + " " + r.draft).trim(); inp.focus(); }
   else if (r) toast("Orbyn did not hear anything. Check the microphone, then try again.");
 };
 $("doneBtn").onclick = () => api("signal").catch(() => {});

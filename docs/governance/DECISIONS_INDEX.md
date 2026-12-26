@@ -248,5 +248,6 @@ with the script named at the bottom; edit the curated table by hand.
 - D212 — Orbyn's face stays beside the pointer (owner decision)
 - D213 — Cases is removed (owner decision)
 - D214 — The chat is the one main view, and Show me / Do it is one press (owner decision)
+- D215 — Open, close and type are done as said (owner decision)
 
 _Generated from `DECISIONS.md` headings by `py -3.12 tools/render_decisions_index.py`._

@@ -3245,7 +3245,7 @@ def test_looking_for_windows_keeps_the_offer_in_the_chat(served, monkeypatch):
     monkeypatch.setattr(binding, "bindable_windows", lambda: [])
     app, _ = served
     app.ws.suggestion, app.offer_about = "research", "fees"
-    assert app.handle("windows", {}) == {"windows": []}
+    assert app.handle("windows", {}) == {"windows": [], "open": ""}
     assert (app.ws.suggestion, app.offer_about) == ("research", "fees")
 
 
@@ -3257,7 +3257,7 @@ def test_one_press_listens_and_a_missing_speech_model_is_said(served, monkeypatc
     monkeypatch.setattr("ghostcursor.harness.teach_live._escape_pressed", lambda: False)
     monkeypatch.setattr(listen, "record_utterance", lambda stop: [0.1])
     monkeypatch.setattr(voice, "transcribe", lambda _s: "add page numbers")
-    assert app.handle("voice", {}) == {"draft": "add page numbers"}  # no second press
+    assert app.handle("voice", {}) == {"draft": "add page numbers", "command": False}  # no second press
 
     def missing(_samples):
         raise OSError("no such model")
@@ -3458,3 +3458,55 @@ def test_stop_inside_a_research_part_keeps_the_finished_ones(monkeypatch):
     monkeypatch.setattr(research, "plan_research", lambda q, g, **k: ("two",))
     with pytest.raises(CancelledError):
         research.deep_research("q", object())
+
+
+@pytest.mark.interactive
+def test_the_card_offers_to_open_a_closed_app_and_a_spoken_command_is_done(served, monkeypatch):
+    """D215: the app the goal names is chosen though it is not open, and what
+    the microphone hears as a command goes the Do it way, a draft does not."""
+
+    playwright = pytest.importorskip("playwright.sync_api")
+    from types import SimpleNamespace as NS
+
+    from ghostcursor.workspace import commands
+
+    app, port = served
+    ran, started, heard = [], [], ["open Word", "tidy my photos"]
+    monkeypatch.setattr(commands, "installed", lambda: {"Word": "Office.WORD"})
+    monkeypatch.setattr(commands, "windows", lambda: [NS(hwnd=5, executable="msedge.exe", title="Netflix - Microsoft Edge")])
+    monkeypatch.setattr(commands, "run", lambda found, **_k: ran.append(found[0].name) or "Opened Word.")
+    real = app.handle
+
+    def handle(action, body):
+        if action == "act":
+            started.append(body)
+            return {"result": "ok"}
+        if action == "voice":
+            draft = heard.pop(0)
+            return {"draft": draft, "command": bool(app._commands(draft, do_it=True))}
+        return real(action, body)
+
+    monkeypatch.setattr(app, "handle", handle)
+    with playwright.sync_playwright() as browser:
+        edge = browser.chromium.launch(executable_path=str(appmod.EDGE), headless=True)
+        try:
+            page = edge.new_page(viewport={"width": 500, "height": 800})
+            page.goto(f"http://127.0.0.1:{port}/?t=secret-token#chat")
+            page.get_by_role("textbox", name="Message").fill("add page numbers in Word")
+            page.locator("#doBtn").click()
+            pick = page.locator("#tab-plan select").first
+            playwright.expect(pick).to_have_value("open|Word")
+            assert "Word (Orbyn opens it)" in pick.inner_text()
+            assert started == []  # the steps still wait for the person
+            page.locator("#tab-plan").get_by_role("button", name="Do it for me").first.click()
+            page.wait_for_timeout(1000)
+            assert started and started[0]["open"] == "Word" and "windows" not in started[0]
+
+            page.locator("#voiceBtn").click()
+            page.get_by_text("Opened Word.").first.wait_for()
+            assert ran == ["Word"]
+            page.locator("#voiceBtn").click()
+            playwright.expect(page.locator("#input")).to_have_value("tidy my photos")
+            assert ran == ["Word"]
+        finally:
+            edge.close()

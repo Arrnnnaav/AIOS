@@ -66,7 +66,7 @@ ENDED = {"finished": "Done", "stopped": "Stopped", "failed": "Could not finish"}
 SKIN = {"Listening": "blue", "Done": "green", "Stopped": "grey", "Could not finish": "red"}
 RINGS = ("Listening", WAITING)
 #: Runs that take over the screen, where Esc always stops (rule 4).
-ESC_STOPS = ("Acting", "Guiding")
+ESC_STOPS = ("Acting", "Guiding", "Doing it")
 SMOOTH = 4  # shapes are drawn this many times larger, then scaled down
 ULW_ALPHA, AC_SRC_ALPHA = 2, 1
 #: Click-through, always on top, never in Alt+Tab, never takes focus.

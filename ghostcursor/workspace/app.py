@@ -100,6 +100,7 @@ ACTIVITY_LABELS = frozenset(
         "Pointing",
         "Saving point",
         "Acting",
+        "Doing it",
         "Guiding",
         "Listening",
         "Watching",
@@ -878,7 +879,7 @@ class App:
 
     def heard(self, text: str) -> None:
         """A spoken request ("Hey Bro ..." or the hotkey, D182): a message to
-        Orbyn, like typing it. Never acts on its own."""
+        Orbyn, like typing it. Only open, close and type commands act (D215)."""
 
         if self.voice_to is not None:  # the island shows it and the reply on its card
             self.say(f"Heard: {text}")
@@ -893,7 +894,7 @@ class App:
 
         def send():
             try:
-                self.handle("say", {"text": text})
+                self.handle("say", {"text": text, "spoken": True})
             except Exception as exc:
                 self.say(f"Could not send: {exc}")
 
@@ -1957,7 +1958,8 @@ class App:
                 "windows": [
                     {"n": n, "app": w.executable, "title": w.title[:80]}
                     for n, w in enumerate(self.windows)
-                ]
+                ],
+                "open": self._to_open(),
             }
         # Read-only actions above return before here and keep the offer;
         # anything that changes state belongs below this line.
@@ -1979,9 +1981,12 @@ class App:
                 # their approval still come after (rule 2).
                 if offered == "ideate" and self.run("Suggesting ways", lambda: ws.ideate(cancelled=self.stop.is_set)):
                     return {"did": "ideate"}
+                ws.opening = self._to_open()
                 if offered == "plan" and self.run("Planning", lambda: ws.make_plan(cancelled=self.stop.is_set)) is not None:
                     return {"did": "plan"}
                 raise ValueError("Nothing came back: the model is not available.")
+            if (did := self._command(text, spoken=body.get("spoken") is True)) is not None:
+                return did
             reply = self.run("Thinking", lambda: ws.discuss(text, cancelled=self.stop.is_set))
             if reply.rstrip().endswith("?") or (
                 ws.suggestion == "research" and "http" in reply
@@ -2226,8 +2231,12 @@ class App:
         if action == "plan":
             idea = _whole(body.get("idea"))
             if text:  # Show me / Do it: the message is the goal, and the steps come at once
+                did = self._command(text, do_it=True, guide=body.get("mode") == "guide")
+                if did is not None:
+                    return did
                 ws._say("user", text)
                 ws.work_on(text)
+            ws.opening = self._to_open()
             plan = self.run("Planning", lambda: ws.make_plan(idea, cancelled=self.stop.is_set))
             if plan is None and text:  # in the chat, with Try again beside it
                 ws._say("assistant", "(no reply: no model answered, so there are no steps yet)")
@@ -2329,7 +2338,8 @@ class App:
                 raise ValueError(
                     "Say in Chat what you want to get done first; then start this plan"
                 )
-            hwnds = self.hwnds(body.get("windows", []))
+            opening = str(body.get("open") or "")  # the app the card says it opens first
+            hwnds = [] if opening else self.hwnds(body.get("windows", []))
             plan = ws.teach_plan(step)
             typed = [str(d) for d in body.get("deny", []) if str(d).strip()]
             # As the console: the active agent's list too, and never nothing.
@@ -2340,14 +2350,15 @@ class App:
                 "result": self.run(
                     "Acting" if action == "act" else "Guiding",
                     lambda: self._teach(
-                        step, plan, hwnds, seconds, action == "act", deny
+                        step, plan, hwnds or [self._opened(opening)], seconds, action == "act", deny
                     ),
                 )
             }
         if action == "voice":
             if not _voice_ready():
                 raise ValueError("Voice is not part of this build of Orbyn.")
-            return {"draft": self.run("Listening", self._voice) or ""}
+            draft = self.run("Listening", self._voice) or ""
+            return {"draft": draft, "command": bool(self._commands(draft, do_it=True))}
         if action == "brain":
             return {"text": self.run("Brain", lambda: self._brain(body))}
         raise ValueError("unknown action")
@@ -2506,7 +2517,64 @@ class App:
         self._clear_acting()  # first: a run that ended is never "interrupted"
         self._offer_skill_repair(step, plan, used)
         self._remember_run(step, plan, apps, outcome, code, act, checked="".join(checked), tried=tried)
-        return self.ws.record_teach(step, outcome, code, "".join(checked))
+        # The reason itself can hold a control's name, which can be a document's:
+        # shown now, on this screen; the saved chat goes to a model (rule 6).
+        why = next((s[10:] for s in reversed(self.status) if s.startswith("[blocked] ")), "") if code == 2 else ""
+        unseen = "nothing on the screen matched this step" if "no observed control fits" in why else ""
+        line = self.ws.record_teach(step, outcome, code, "".join(checked), unseen)
+        return f"{line} ({why})" if why else line
+
+    # --- open, close and type, as said (D215) ---------------------------------
+
+    def _commands(self, text: str, **how):
+        from ghostcursor.workspace import commands
+
+        try:
+            return commands.parse(text, **how)
+        except Exception:  # noqa: BLE001 - no app list: an ordinary message
+            return None
+
+    def _escaped(self) -> bool:
+        from ghostcursor.harness.teach_live import _escape_pressed
+
+        return _escape_pressed() or self.stop.is_set()
+
+    def _command(self, text: str, guide: bool = False, **how) -> dict | None:
+        """Do TEXT now if it is only open, close and type commands, else None.
+        TEXT is the person's own message and nothing else (rule 2)."""
+
+        from ghostcursor.workspace import commands
+
+        found = self._commands(text, **how)
+        if not found:
+            return None
+        self.ws._say("user", text)
+        reply = commands.explain(found) if guide else self.run(
+            "Doing it", lambda: commands.run(found, stop=self._escaped, say=self.say)
+        )
+        self.ws._say("assistant", reply)
+        self.speak(reply)
+        return {"reply": reply, "did": "command", "planned": False}
+
+    def _to_open(self) -> str:
+        """The app the goal names that has no window yet, or ""."""
+
+        from ghostcursor.workspace import commands
+
+        try:
+            name = commands.named_in(self.ws.goal)
+            return "" if not name or any(commands.is_window_of(w, name) for w in commands.windows()) else name
+        except Exception:  # noqa: BLE001 - only a suggestion on the card
+            return ""
+
+    def _opened(self, name: str) -> int:
+        from ghostcursor.workspace import commands
+
+        self.say(f"Opening {name}")
+        try:
+            return commands.window_for(name, stop=self._escaped)
+        except commands.Stopped:
+            raise ValueError("Stopped.") from None
 
     def _can_resume(self, plan, start: int, outcome, act: bool, tried) -> None:
         """Where a run that ended early could go on. Only offered: the person
@@ -3425,6 +3493,10 @@ def main(argv: list[str] | None = None) -> int:
 
         island = Island(app, url, open_window, voice_hotkey=hotkey)
         app.voice_to = island.voice
+    from ghostcursor.workspace import commands
+
+    # Read now, off the window: the first "open Word" must not wait for it.
+    threading.Thread(target=commands.warm, daemon=True, name="orbyn-app-list").start()
     listener = None
     if wake or hotkey:
         from ghostcursor.listen import Listener

@@ -13,6 +13,7 @@ a tracked file, or persisted in the session store.
 
 from __future__ import annotations
 
+import ctypes
 import os
 import re
 from dataclasses import dataclass
@@ -182,8 +183,10 @@ def _visible_top_level() -> list[tuple[int, str]]:
             & win32con.WS_EX_TOOLWINDOW
         ):
             return True
+        hidden = ctypes.c_int()  # DWMWA_CLOAKED: a suspended Store app, another desktop
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(hidden), 4)
         title = win32gui.GetWindowText(hwnd)
-        if title.strip():
+        if title.strip() and not hidden.value:
             found.append((hwnd, title))
         return True
 

@@ -742,7 +742,7 @@ class Island:
 
         def ask():
             try:
-                result = self.app.handle(action, {"text": text})
+                result = self.app.handle(action, {"text": text, **({"spoken": True} if spoken else {})})
                 # A plain "yes" starts the offered job, which has no reply.
                 reply = result.get(field) or result.get("answer") or {
                     "plan": "The plan is ready: press Open to read it.",
