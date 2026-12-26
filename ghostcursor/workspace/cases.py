@@ -38,7 +38,7 @@ VERDICTS = ("met", "not_met", "missing")  # what a person may decide
 KINDS: dict[str, tuple[str, str, tuple[str, ...], str, str]] = {
     "permit": (
         "Permit application",
-        "City Hall: is it complete, and what does the applicant still owe?",
+        "Is the file complete, and what is still owed?",
         (
             "The application is signed and dated",
             "The property address is given",
@@ -53,7 +53,7 @@ KINDS: dict[str, tuple[str, str, tuple[str, ...], str, str]] = {
     ),
     "benefits": (
         "Benefits application",
-        "Government benefits: is everything here, and do the papers agree?",
+        "Is every paper here, and do they agree?",
         (
             "The application is signed and dated",
             "An ID card or passport shows who the applicant is",
@@ -66,7 +66,7 @@ KINDS: dict[str, tuple[str, str, tuple[str, ...], str, str]] = {
     ),
     "claim": (
         "Denied claim",
-        "Insurance and medical billing: gather what an appeal needs, then write it",
+        "The insurer said no: gather the proof and write the appeal",
         (
             "The denial letter states the reason",
             "The denial letter states the last day to appeal",
@@ -80,7 +80,7 @@ KINDS: dict[str, tuple[str, str, tuple[str, ...], str, str]] = {
     ),
     "loan": (
         "Equipment loan",
-        "Lending on robots, GPUs and machines: a file ready for a decision",
+        "Get the file for a machine loan ready for a decision",
         (
             "The borrower's legal business name is given",
             "An invoice or quote states the machine's price",
@@ -94,7 +94,7 @@ KINDS: dict[str, tuple[str, str, tuple[str, ...], str, str]] = {
     ),
     "order": (
         "Supplier order",
-        "Data centers, robots, space hardware: does the supplier's paper match what you need?",
+        "Does the supplier's quote say all you need?",
         (
             "The price is stated",
             "The delivery date is stated",
@@ -106,7 +106,7 @@ KINDS: dict[str, tuple[str, str, tuple[str, ...], str, str]] = {
         "price, delivery date, quantity",
         "order",
     ),
-    "other": ("Other", "Any papers and any rules of your own", (), "name", "request"),
+    "other": ("Other", "Your own papers, checked against your own rules", (), "name", "request"),
 }
 
 
@@ -614,6 +614,7 @@ class Cases:
             "findings": last,
             "changes": changes(case),
             "rounds": len(case["rounds"]),
+            "stale": stale(case),
             "share": case.get("share"),
             "unshared": bool(case.get("unshared")),
             "sent": case.get("sent", []),

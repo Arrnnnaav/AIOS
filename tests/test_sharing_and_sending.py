@@ -804,13 +804,47 @@ def test_a_teammates_change_shows_by_itself_but_not_over_typing(made, tmp_path):
             ben.add(cid, "from-ben.txt", "Hello")
             ben.sync(cid)
             page.get_by_text("from-ben.txt", exact=True).wait_for(timeout=15000)
-            page.locator("summary", has_text="Rules, date").click()
+            page.locator("summary", has_text="Rules, due date").click()
             box = page.locator("#tab-cases textarea").last
             box.fill("half a thought")
             ben.add(cid, "second.txt", "Hello again")
             ben.sync(cid)
             page.wait_for_timeout(10000)
             assert box.input_value() == "half a thought"
+            edge.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_dropped_papers_move_a_case_to_its_next_step(made):  # noqa: F811
+    import threading
+
+    from ghostcursor.workspace import app as appmod
+    from ghostcursor.workspace.app import make_server
+
+    playwright = pytest.importorskip("playwright.sync_api")
+    app = made(Gateway())
+    app.handle("case_new", {"kind": "permit", "title": "Oak Street"})
+    server = make_server(app, "secret-token")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with playwright.sync_playwright() as browser:
+            edge = browser.chromium.launch(executable_path=str(appmod.EDGE), headless=True)
+            page = edge.new_page(viewport={"width": 620, "height": 680})
+            page.goto(f"http://127.0.0.1:{server.server_port}/?t=secret-token")
+            page.get_by_role("tab", name="Cases").click()
+            assert not page.locator("#composer").is_visible()
+            page.locator(".casecard").first.click()
+            now = page.locator(".steps [aria-current=step]")
+            assert now.inner_text().endswith("Papers")
+            files = page.evaluate_handle(
+                "() => { const d = new DataTransfer(); d.items.add(new File(['Signed'], 'form.txt')); return d; }"
+            )
+            page.dispatch_event("#tab-cases h3", "drop", {"dataTransfer": files})
+            page.get_by_text("form.txt", exact=True).wait_for()
+            assert now.inner_text().endswith("Check")
+            assert page.get_by_role("button", name="Check the papers").is_enabled()
             edge.close()
     finally:
         server.shutdown()

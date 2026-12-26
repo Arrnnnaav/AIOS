@@ -2404,7 +2404,7 @@ class App:
             return {
                 "kinds": [{"key": k, "title": v[0], "about": v[1]} for k, v in cases.KINDS.items()],
                 "cases": [
-                    {k: view[k] for k in ("id", "title", "kind_title", "due", "days", "closed", "next")}
+                    {k: view[k] for k in ("id", "kind", "title", "kind_title", "due", "days", "closed", "next")}
                     for view in (store.view(c) for c in store.all())
                 ],
                 "agreed": agreed,

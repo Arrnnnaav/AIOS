@@ -102,6 +102,7 @@ def test_the_next_check_shows_what_was_fixed_and_keeps_settled_answers(store):
     store.decide(cid, "Income is shown", "met")
     store.add(cid, "photo.pdf", "Photo of Sam enclosed.")
     assert cases.next_step(store.load(cid)) == "Check the new papers"
+    assert store.view(store.load(cid))["stale"] is True  # the page goes back to its Check step
     case = store.check(
         cid,
         Gateway(
