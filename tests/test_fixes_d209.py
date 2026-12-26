@@ -165,7 +165,8 @@ def test_a_tools_child_ends_with_stop_even_when_its_parent_has_gone(tmp_path, st
     child = tmp_path / "child.py"
     child.write_text(
         "import time\nend = time.time() + 6\n"  # so a failed test leaves nothing running
-        f"while time.time() < end: open({str(beat)!r}, 'w').write(str(time.time())); time.sleep(0.05)\n",
+        # appends: a rewritten file is empty for a moment, and two such reads look equal
+        f"while time.time() < end: open({str(beat)!r}, 'a').write('x'); time.sleep(0.05)\n",
         encoding="utf-8",
     )
     parent = tmp_path / "parent.py"
@@ -182,10 +183,10 @@ def test_a_tools_child_ends_with_stop_even_when_its_parent_has_gone(tmp_path, st
     assert beat.exists()
     server._kill() if stopped else server.close()
     time.sleep(0.4)
-    last = beat.read_text()
+    last = beat.stat().st_size
     time.sleep(0.4)
     # After a good end, what it opened for the person (a browser) stays.
-    assert (beat.read_text() == last) is stopped
+    assert (beat.stat().st_size == last) is stopped
 
 
 def test_no_click_is_ever_made_twice():
