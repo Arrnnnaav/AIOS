@@ -9066,7 +9066,9 @@ stops all three, and one that lists apps stops opening.
 a wrong window could be closed or typed into. So "it" is the window in front
 (with Orbyn in front, the one behind it) and is refused when Orbyn may not use
 that window; after "open", only a window that is clearly that app's and stays
-is closed or typed into, else the rest is dropped; an app is known by its
+is closed or typed into, else the rest is dropped; just after an open, "it" is
+refused while another window is in front (a live test closed a browser window
+that way); an app is known by its
 program or the end of its title, a browser by its program only. A bare "type
 ..." in the chat is a question ("type 2 diabetes"); it types by voice, with Do
 it, in quotes, or after "open". The saved chat names the app, never a window

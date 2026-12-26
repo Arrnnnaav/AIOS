@@ -169,6 +169,7 @@ def order(monkeypatch):
     rows, front = [], [0]
     names = {1: ("winword.exe", "Salary Bob Smith - Word"), 2: ("zoom.exe", "Zoom"), 3: ("slack.exe", "bob - Slack")}
     monkeypatch.setattr(commands, "_order", lambda: rows)
+    monkeypatch.setattr(commands, "_recent", [0, "", 0.0])
     monkeypatch.setattr(commands, "installed", lambda: APPS)
     monkeypatch.setattr(commands, "windows", lambda: [NS(hwnd=h, executable=names[h][0], title=names[h][1]) for h, _, _ in rows if h in names])
     monkeypatch.setattr(act, "front_window", lambda: front[0])
@@ -217,6 +218,35 @@ def test_the_order_leaves_out_minimised_and_marks_pinned_windows(monkeypatch):
     assert commands._order() == [(2, "b", False), (3, "c", True)]
 
 
+def test_it_just_after_an_open_is_never_another_window(order, monkeypatch):
+    """Found live: "open calculator", then "close it" closed the browser."""
+
+    rows, front = order
+    rows[:], front[0] = [(1, "Salary Bob Smith - Word", True), (2, "Zoom", True)], 1
+    monkeypatch.setattr(act, "close_window", lambda h: pytest.fail("closed"))
+    monkeypatch.setattr(commands, "_type", lambda *a: pytest.fail("typed"))
+    monkeypatch.setattr(commands, "_recent", [2, "Zoom", commands.time.monotonic()])
+    for text in ("close it", "type 'hi'"):
+        assert "say the app's name" in commands.run(commands.parse(text, apps=APPS), stop=lambda: False)
+    assert commands.current().hwnd == 1
+    front[0] = 2
+    assert commands.meant().hwnd == 2
+    front[0] = 1
+    commands._recent[2] -= commands.RECENT_S  # long ago: the window in front again
+    assert commands.meant().hwnd == 1
+
+
+def test_opened_is_said_of_its_own_window_first(desk, monkeypatch):
+    here, _ = desk
+
+    def launch(_target):
+        here.insert(0, NS(hwnd=60, executable="slack.exe", title="bob - Slack"))
+        threading.Timer(0.2, lambda: here.insert(1, NS(hwnd=61, executable="winword.exe", title="Word"))).start()
+
+    monkeypatch.setattr(act, "open_target", launch)
+    assert commands.open_app("Word", "shell:x", stop=lambda: False, certain=False) == 61
+
+
 def test_a_reply_names_the_app_and_never_the_document(order, monkeypatch):
     rows, front = order
     rows[:], front[0] = [(1, "Salary Bob Smith - Word", True)], 1
@@ -235,6 +265,7 @@ def desk(monkeypatch):
         here.insert(0, NS(hwnd=len(log) + 10, executable="powerpnt.exe", title="PowerPoint"))
 
     monkeypatch.setattr(commands, "SETTLE_S", 0.2)
+    monkeypatch.setattr(commands, "_recent", [0, "", 0.0])
     monkeypatch.setattr(commands, "current", lambda: here[0])
     monkeypatch.setattr(commands, "windows", lambda: list(here))
     monkeypatch.setattr(commands, "installed", lambda: APPS)
@@ -248,6 +279,7 @@ def test_open_then_close_it_closes_what_was_opened(desk):
     here, log = desk
     assert commands.run(commands.parse("open PowerPoint and close it", apps=APPS), stop=lambda: False) == "Opened PowerPoint. Closed PowerPoint."
     assert log == ["shell:AppsFolder\\Office.PPT"] and [w.hwnd for w in here] == [1]
+    assert commands._recent[:2] == [11, "PowerPoint"]
 
 
 @pytest.mark.parametrize("rest", ["close it", "type hi"])

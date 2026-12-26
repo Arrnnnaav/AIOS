@@ -24,6 +24,9 @@ OPEN_WAIT_S = 15.0  # a cold Office start on this PC's disk
 TYPE_WAIT_S = 8.0  # for the opened app to put the cursor somewhere
 CLOSE_WAIT_S = 3.0
 SETTLE_S = 0.8  # a splash screen is gone by then
+RECENT_S = 120.0
+#: The window the last open command brought, its app and when: what "it" may mean.
+_recent: list = [0, "", 0.0]
 
 _POLITE = re.compile(
     r"^(?:(?:hey bro|orbyn|please|now|just|ok|okay|(?:can|could|would|will) you|"
@@ -297,6 +300,17 @@ def current():
     return found
 
 
+def meant():
+    """``current()``, but refused just after an open whose window is not the
+    one in front: "it" could be either, and closing the wrong one loses work."""
+
+    window = current()
+    hwnd, name, when = _recent
+    if window.hwnd != hwnd and time.monotonic() - when < RECENT_S and any(w.hwnd == hwnd for w in windows()):
+        raise ValueError(f"{name} was opened last, but another window is in front: say the app's name.")
+    return window
+
+
 class Stopped(Exception):
     """The person stopped it."""
 
@@ -324,12 +338,14 @@ def open_app(name: str, target: str, *, stop, certain: bool = True) -> int:
         raise Stopped
     act.open_target(target)
     seen: dict[int, float] = {}
+    began = time.monotonic()
 
     def came():
         now, at = windows(), act.front_window()
         fresh = [w for w in now if w.hwnd not in before or (w.hwnd == at and at != was)]
-        if not certain:
-            return fresh[0].hwnd if fresh else 0
+        if not certain:  # its own window if it can be told, else whatever came
+            named = [w.hwnd for w in fresh if is_window_of(w, name)]
+            return named[0] if named else fresh[0].hwnd if fresh and time.monotonic() - began > 3 * SETTLE_S else 0
         # An app that keeps one window only brings it forward, or had it there.
         mine = [w.hwnd for w in fresh + [w for w in now if w.hwnd == at] if is_window_of(w, name)]
         for hwnd in list(seen):
@@ -406,6 +422,8 @@ def run(commands, *, stop, say=lambda _line: None) -> str:
                 here = command.text and next((w.hwnd for w in windows() if is_window_of(w, command.name)), 0)
                 last = number == len(commands) or commands[number].kind == "open"
                 at = here or open_app(command.name, command.target, stop=stop, certain=not last)
+                if any(w.hwnd == at and is_window_of(w, command.name) for w in windows()):
+                    _recent[:] = [at, command.name, time.monotonic()]
                 if not here:
                     done.append(f"Opened {command.name}." if at else f"Asked Windows to open {command.name}.")
                 if not at and not last:
@@ -421,7 +439,7 @@ def run(commands, *, stop, say=lambda _line: None) -> str:
                     if not mine:
                         raise ValueError("That window is already gone.")
                 else:
-                    mine = [current()]
+                    mine = [meant()]
                 window, more = mine[0], len(mine) - 1
                 name = command.name or app_name(window)
                 act.close_window(window.hwnd)
@@ -433,7 +451,7 @@ def run(commands, *, stop, say=lambda _line: None) -> str:
                 at = 0
             else:
                 say("Typing")
-                done.append(_type(command.text, at or current().hwnd, stop))
+                done.append(_type(command.text, at or meant().hwnd, stop))
     except Stopped:
         done.append("Stopped.")
     except (ValueError, PermissionError, OSError) as exc:
