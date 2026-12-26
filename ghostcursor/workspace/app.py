@@ -1391,7 +1391,7 @@ class App:
         if action == "autostart":  # start with Windows: a Startup shortcut, the person's choice
             set_autostart(body.get("on") is True)
             return {"on": autostart_on()}
-        if action == "companion_idle":  # a resting dot beside the pointer
+        if action == "companion_idle":  # Orbyn's face beside the pointer
             self.companion_idle = body.get("on") is True
             settings.set_companion_idle(self.companion_idle)
             return {}

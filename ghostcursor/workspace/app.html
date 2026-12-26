@@ -2244,10 +2244,10 @@ function renderBrain() {
   const dot = el("div", "mem"); const dmeta = el("div", "meta"); dmeta.append(el("span", "kind", "companion"));
   const dsw = el("button", "switch"); dsw.setAttribute("role", "switch"); dsw.setAttribute("aria-checked", String(!!S.companion_idle));
   dsw.style.marginLeft = "auto"; dsw.append(document.createTextNode(S.companion_idle ? "On" : "Off"), el("i"));
-  dsw.onclick = () => act("companion_idle", { on: !S.companion_idle }, S.companion_idle ? "Resting dot off" : "Resting dot on");
+  dsw.onclick = () => act("companion_idle", { on: !S.companion_idle }, S.companion_idle ? "Orbyn shows beside your pointer only while it works" : "Orbyn stays beside your pointer");
   dmeta.append(dsw);
-  dot.append(dmeta, el("div", "", "Keep a small dot beside your pointer when Orbyn is idle."),
-    el("div", "note", "While Orbyn works or listens, a label beside your pointer says what it is doing; this keeps a quiet dot there the rest of the time. It hides over full-screen apps. Off by default."));
+  dot.append(dmeta, el("div", "", "Keep Orbyn beside your pointer all the time."),
+    el("div", "note", "While Orbyn works or listens, it says what it is doing there. Off: it shows only then. Clicks go straight through it, it hides over full-screen apps, and screenshots never show it."));
   dot.style.marginTop = "8px"; box.append(dot);
   const bootCard = el("div", "mem"); const bootMeta = el("div", "meta"); bootMeta.append(el("span", "kind", "start with Windows"));
   const bootSw = el("button", "switch"); bootSw.setAttribute("role", "switch"); bootSw.setAttribute("aria-checked", String(!!S.autostart));

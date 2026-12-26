@@ -255,40 +255,40 @@ back while the pointer rests within 24 px of it or above it to the screen
 edge (as HeyClicky's notch does). Open goes directly to the Work tab while a
 background job is running or has a new result.
 
-Cursor companion (`ghostcursor/workspace/companion.py`, 2026-11-12/13): the
-island owns a small badge beside the user's own pointer that says
-"Listening", the current activity name from `ACTIVITY_LABELS`, or "Working"
--- never a goal or screen text -- while Orbyn is busy or listening, like
-HeyClicky's ActivityListening/Thinking. Its position comes only from
-`GetCursorPos` and it points at nothing (rule 3). It is layered,
+Cursor companion (`ghostcursor/workspace/companion.py`, D212): the island
+owns Orbyn's face beside the user's own pointer. Idle, it is only the face,
+which looks at the pointer and blinks. A pill opens from it to say
+"Listening" (blue, rings), the current activity name from `ACTIVITY_LABELS` or
+"Working" (a small moon circles it; "Esc stops" beside Acting and Guiding),
+"Waiting for you" while an `[approve]` or `[confirm_risk]` question is the last
+status line, and for 2.5 s how a run of 1.5 s or more ended (`Endings`: Done,
+Stopped, Could not finish) -- never a goal or screen text. Its position comes
+only from `GetCursorPos` and it points at nothing (rule 3). It is layered,
 click-through, topmost, no-activate, and excluded from capture
 (`WDA_EXCLUDEFROMCAPTURE`, so perception and the D179 picture never see it);
-where Windows refuses that (before Windows 10 2004) the badge never shows. It
+where Windows refuses that (before Windows 10 2004) it never shows. It
 imports `overlay.dpi` first, and paints only in `WM_PAINT`, where it hands a
 Pillow-rendered (4x, box-averaged) premultiplied bitmap to
-`UpdateLayeredWindow`, so the pill has per-pixel alpha and soft edges on any
-background; its 30 ms timer
-moves the window and invalidates only when the dot changes, and a new label
-repaints once (rule 4). It hides whenever `SHQueryUserNotificationState`
+`UpdateLayeredWindow`, so it has per-pixel alpha and soft edges on any
+background. Its timer (30 ms, 15 ms while it glides) moves the window and
+invalidates only when the frame changes, at most ten times a second while it
+stays put (rule 4); with Windows' animation effects off nothing moves by
+itself. It hides whenever `SHQueryUserNotificationState`
 reports a full-screen app, game or presentation, even while work runs (the
 bar itself stays then, for Stop). Between the 0.25 s ticks `Island.idle` waits in
 `MsgWaitForMultipleObjectsEx` and handles each message as it arrives, so a
-click, a key or the badge's 30 ms timer is answered at once and an idle bar
-sleeps; no wait outlasts the tick. The badge glides after the pointer
-(`ease`, about 45 ms to cover most of a gap) and appears in place when first
-shown; it sits 8 units inside its window over a soft shadow, and a working
-dot has a halo. Buttons light under the pointer (`WM_SETCURSOR`; while one
+click, a key or the companion's timer is answered at once and an idle bar
+sleeps; no wait outlasts the tick. It glides after the pointer
+(`ease`, about 60 ms to cover most of a gap) and appears in place when first
+shown; near the right edge it sits on the pointer's left, with the face at the
+pointer's end. Buttons light under the pointer (`WM_SETCURSOR`; while one
 is lit idle looks every 50 ms for the pointer leaving), only one action is
 amber (Ask, or Send while the panel is open), and the reply card's scrollbar
 shows only when its text overflows. Its size and offset follow the
 scaling of the monitor under the pointer (`GetDpiForMonitor`), and the offset
 grows with the Accessibility pointer size (`CursorBaseSize`, read at start).
-Brain › Setup "companion" (settings.json `companion_idle`, only a literal
-true, off by default) keeps a breathing, blinking resting dot there when
-Orbyn is idle; an estimate from one 20 s session run on 2026-11-13 put it at
-about 0.9% of one core at the earlier 30 ms rate (not a captured file, so not
-evidence; D034; the wait loop changed on 14 Nov and this was not re-measured
-over a session). Speaking is not shown:
+Brain › Setup "companion" (settings.json `companion_idle`, on unless literally
+false) set to off shows it only while Orbyn is busy or listening. Speaking is not shown:
 the workspace process never speaks. Resize and display-change handling clamp
 the capsule to the current monitor's work area. A shortcut conflict leaves
 Hide unavailable. On shutdown the voice listener tolerates an already-exited
@@ -302,7 +302,7 @@ from an existing goal. Brain separates Personal memory, Company knowledge
 and Setup with an in-page section control. `company_brain_available` in the
 local state prevents presenting Company controls when no knowledge store was
 configured; Setup holds the picture policy, the company-model and
-crash-report opt-ins (when the organisation offers them), the resting-dot
+crash-report opt-ins (when the organisation offers them), the companion
 switch, accounts, readiness and scalar statistics. Settings writes take one
 lock, so two switches flipped at once on the threaded page server both stick. These views invoke only their existing actions.
 The empty Chat view shows a one-time getting-started card until dismissed or a

@@ -226,11 +226,11 @@ def set_keep_secrets_hidden(on: bool, path: Path | None = None) -> None:
 
 
 def companion_idle(path: Path | None = None) -> bool:
-    """settings.json "companion_idle": true keeps a small resting dot beside
-    the pointer when Orbyn is idle (HeyClicky's docked companion). Off by
-    default: the badge shows only while Orbyn is busy or listening."""
+    """Orbyn's face stays beside the pointer when it is idle (D212, owner
+    decision). settings.json "companion_idle": false shows it only while
+    Orbyn is busy or listening."""
 
-    return load(path).get("companion_idle") is True
+    return load(path).get("companion_idle") is not False
 
 
 def set_companion_idle(on: bool, path: Path | None = None) -> None:

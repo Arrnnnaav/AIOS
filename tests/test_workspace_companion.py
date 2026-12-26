@@ -1,5 +1,4 @@
-"""The cursor companion: a status badge beside the OS pointer (HeyClicky's
-cursor companion). It says only generic state and never takes a position
+"""The cursor companion: Orbyn's face beside the OS pointer (D212). It says only generic state and never takes a position
 from anything but the pointer."""
 
 import ctypes
@@ -12,12 +11,19 @@ import pytest
 from ghostcursor.workspace import companion as companion_module
 from ghostcursor.workspace.companion import (
     OFFSET,
-    SIZE,
+    OPEN_STEPS,
+    WAITING,
     Companion,
+    Endings,
+    beat,
+    gaze,
     label,
     placement,
-    pulse,
+    render,
+    size_px,
 )
+
+SIZE = (132, 28)
 
 
 def _app(busy=""):
@@ -77,11 +83,48 @@ def test_placement_sits_beside_the_pointer_and_stays_on_the_work_area():
     assert placement((1925, 5), SIZE, second) == (1925 + OFFSET[0], 5 + OFFSET[1])
 
 
-def test_pulse_breathes_between_zero_and_one():
-    assert pulse(0) == 0
-    assert pulse(0.6) == pytest.approx(1)
-    assert pulse(1.2) == pytest.approx(0, abs=1e-9)
-    assert all(0 <= pulse(t / 10) <= 1 for t in range(40))
+def test_an_open_question_and_an_ending_are_said():
+    app = _app("Acting")
+    app.status = ["[act] step 2"]
+    assert label(app, None) == "Acting"
+    for line in ("[approve] 1. Click Save", "[confirm_risk] Delete?"):
+        app.status.append(line)
+        assert label(app, None) == WAITING, line
+    app.status.append("[act] step 3")
+    assert label(app, None) == "Acting"
+    assert label(_app(), None, idle=True, ended="Done") == "Done"
+    assert label(_app("Thinking"), None, ended="Done") == "Thinking"
+    assert label(_app(), _listener(held=[]), ended="Done") == "Listening"
+    assert label(_app(), None, ended="Done", fullscreen=True) is None
+
+
+def test_a_run_says_how_it_ended_for_a_moment():
+    for state, said in (("finished", "Done"), ("stopped", "Stopped"), ("failed", "Could not finish"), ("odd", "")):
+        app, ends = _app("Acting"), Endings()
+        app.activity = [{"label": "Acting", "state": state}]
+        assert ends.look(app, 10.0) == ""
+        app.busy = ""
+        assert ends.look(app, 12.0) == said and ends.look(app, 14.0) == said
+        assert ends.look(app, 14.6) == ""
+    app, ends = _app("Opening"), Endings()  # over in a blink: nothing to say
+    app.activity = [{"label": "Opening", "state": "finished"}]
+    ends.look(app, 10.0)
+    app.busy = ""
+    assert ends.look(app, 10.5) == ""
+    assert Endings().look(_app(), 5.0) == ""  # nothing has run
+
+
+def test_the_face_looks_at_the_pointer():
+    assert gaze((100, 100), (80, 80)) == (-1, -1)
+    assert gaze((100, 100), (200, 101)) == (1, 0)
+    assert gaze((100, 100), (100, 100)) == (0, 0)
+    badge = object.__new__(Companion)
+    badge.text, badge.flip, badge.at, badge.pointer = "", False, None, None
+    assert badge.look() == (-1, -1)
+    badge.at, badge.pointer = (110, 112), (100, 100)
+    assert badge.look() == (-1, -1)
+    badge.pointer = (900, 130)  # flung to the right: it looks after it
+    assert badge.look() == (1, 0)
 
 
 def test_companion_position_comes_only_from_the_pointer():
@@ -143,7 +186,7 @@ def test_native_companion_is_click_through_follows_and_hides():
         win32gui.UpdateWindow(companion.hwnd)  # paints without raising
         companion.show(None)
         assert not win32gui.IsWindowVisible(companion.hwnd)
-        companion.show("")  # the resting dot
+        companion.show("")  # the resting face
         assert win32gui.IsWindowVisible(companion.hwnd)
         win32gui.UpdateWindow(companion.hwnd)
         companion.show(None)
@@ -165,6 +208,7 @@ def test_a_failed_move_never_ends_the_session(monkeypatch):
     badge = object.__new__(Companion)
     badge.cursor, badge.hwnd, badge.at, badge.pointer = (lambda: (100, 100)), 0, None, None
     badge.arrow = 1.0
+    badge.text, badge.flip = "", False
     badge.follow()
     assert badge.at is None  # retried on the next timer tick
     badge.follow()  # same pointer, but the move failed: it tries again
@@ -174,29 +218,28 @@ def test_a_failed_move_never_ends_the_session(monkeypatch):
     assert badge.at is not None
 
 
-def test_the_resting_dot_is_opt_in_and_yields_to_activity():
+def test_the_resting_face_yields_to_activity():
     from ghostcursor.workspace.companion import blinking
 
-    assert label(_app(), None) is None  # off by default
-    assert label(_app(), None, idle=True) == ""  # a dot, no words
+    assert label(_app(), None) is None  # switched off
+    assert label(_app(), None, idle=True) == ""  # a face, no words
     assert label(_app("Thinking"), None, idle=True) == "Thinking"
     assert label(_app(), _listener(held=[]), idle=True) == "Listening"
     assert label(_app(), None, idle=True, fullscreen=True) is None
     assert not blinking(0) and not blinking(4.84)
     assert blinking(4.85) and blinking(4.99) and not blinking(5.0)
-    assert blinking(9.9)
 
 
-def test_companion_idle_setting_is_off_unless_literally_true(tmp_path):
+def test_the_face_stays_beside_the_pointer_unless_switched_off(tmp_path):
     import json
 
     from ghostcursor import settings
 
     path = tmp_path / "settings.json"
-    assert settings.companion_idle(path) is False
-    for value, on in ((True, True), (False, False), ("true", False), (1, False)):
+    assert settings.companion_idle(path) is True  # D212
+    for value in (True, False):
         path.write_text(json.dumps({"companion_idle": value}), encoding="utf-8")
-        assert settings.companion_idle(path) is on, value
+        assert settings.companion_idle(path) is value
 
 
 def test_two_switches_flipped_at_once_both_stick(tmp_path):
@@ -214,17 +257,18 @@ def test_two_switches_flipped_at_once_both_stick(tmp_path):
     assert all(settings.load(path).get(k) is True for k in keys)
 
 
-def test_the_dot_changes_only_a_few_times_a_second():
-    """The timer repaints only when radius() changes (13 Nov: 1.2% of a core
+def test_a_frame_changes_only_a_few_times_a_second():
+    """The timer repaints only when the frame changes (13 Nov: 1.2% of a core
     when it repainted every 30 ms)."""
-    from ghostcursor.workspace.companion import radius
 
-    for text in ("", "Thinking"):
-        frames = [radius(text, t * 0.03) for t in range(200)]  # 6 s at 30 ms
+    for text, most in (("", 1), ("Thinking", 10), ("Listening", 10), (WAITING, 10), ("Done", 0)):
+        frames = [beat(text, t * 0.03) for t in range(200)]  # 6 s at 30 ms
         changes = sum(a != b for a, b in zip(frames, frames[1:]))
-        assert 0 < changes <= 6 * 8, (text, changes)
-    assert radius("", 4.9) == 0  # blink
-    assert radius("", 0) == 3 and radius("Thinking", 0) == 4 and radius("Thinking", 0.6) == 6
+        assert changes <= 6 * most, (text, changes)
+    assert beat("", 4.9) == -1 and beat("", 0) == 0  # a blink
+    # With Windows' animations off nothing moves by itself.
+    assert {beat(x, t / 10, False) for x in ("Thinking", "Listening") for t in range(99)} == {3}
+    assert {beat("", t / 10, False) for t in range(99)} == {0}
 
 
 def test_the_timer_repaints_when_the_dot_changes_and_not_otherwise(monkeypatch):
@@ -236,13 +280,14 @@ def test_the_timer_repaints_when_the_dot_changes_and_not_otherwise(monkeypatch):
     monkeypatch.setattr(companion_module.win32gui, "InvalidateRect", lambda h, r, e: painted.append(h))
     badge = object.__new__(Companion)
     badge.text, badge.frame, badge.started = "", None, time.monotonic()
-    badge.follow = lambda: None
+    badge.moving, badge.flip, badge.at, badge.pointer = True, False, None, None
+    badge.follow = badge.pace = lambda: None
     monkeypatch.setitem(companion_module._windows, 4242, badge)
     tick = lambda: companion_module._wnd_proc(4242, win32con.WM_TIMER, companion_module.TIMER_ID, 0)
     tick()
     assert painted == [4242]  # first frame
     tick()
-    assert painted == [4242]  # same radius: no repaint
+    assert painted == [4242]  # same frame: no repaint
     badge.started = time.monotonic() - 4.9  # now in a blink
     tick()
     assert painted == [4242, 4242]
@@ -272,21 +317,57 @@ def test_the_badge_renders_with_soft_edges_at_the_display_scale():
     """Real per-pixel alpha: the corners are clear, the pill is solid, and
     its curve has partly transparent pixels (anti-aliased, not stepped)."""
 
-    assert companion_module.size_px(1.25) == (185, 55)  # a 132x28 pill, 8 clear all round
     for scale in (1.0, 1.25, 2.0):
-        image = companion_module.render("Thinking", 5, scale)
-        assert image.size == companion_module.size_px(scale)
+        image = render("Thinking", 5, scale=scale)
+        assert image.size == size_px(scale, "Thinking")
         alpha = image.getchannel("A")
         width, height = image.size
         assert alpha.getpixel((0, 0)) == 0 and alpha.getpixel((width - 1, 0)) == 0
-        assert alpha.getpixel((height // 2, height // 2)) > 200  # inside the pill
+        assert alpha.getpixel((width // 2, height // 2)) > 200  # inside the pill
         pad = round(companion_module.PAD * scale)
         edge = [alpha.getpixel((x, pad)) for x in range(height)]
         assert any(0 < a < 230 for a in edge)  # the curve is smoothed
-        below = alpha.getpixel((width // 3, height - pad + round(2 * scale)))
+        below = alpha.getpixel((width // 2, height - pad + round(2 * scale)))
         assert 0 < below < 140  # a soft shadow under the pill, not a hard edge
-    dot = companion_module.render("", 3, 1.0)
-    assert dot.getchannel("A").getpixel((dot.width - 1, dot.height // 2)) == 0  # just the disc
+    face = render("")
+    assert face.size == size_px(1.0) and face.width == face.height  # no pill
+    assert face.getchannel("A").getpixel((face.width - 3, face.height // 2)) == 0
+
+
+def test_every_state_has_its_own_look_and_fits():
+    from ghostcursor.workspace.app import ACTIVITY_LABELS
+
+    states = ["", "Listening", "Thinking", WAITING, "Done", "Stopped", "Could not finish"]
+    assert len({render(text).tobytes() for text in states}) == len(states)
+    for text in ACTIVITY_LABELS:
+        assert size_px(1.0, text)[0] <= companion_module.MAX_TEXT + 70, text
+    assert size_px(1.0, "Acting")[0] > size_px(1.0, "Editing")[0] + 30  # says Esc stops
+    long = companion_module._words("W" * 200, 1.0)
+    assert long[0].endswith("\u2026") and long[2] <= companion_module.MAX_TEXT
+    # The pill opens away from the pointer: the face keeps its end of it.
+    shut, wide = render("Thinking", opened=0), render("Thinking", opened=OPEN_STEPS)
+    right = lambda image: image.getchannel("A").getpixel((image.width - 14, image.height // 2))
+    assert right(shut) < 60 < right(wide)
+    assert right(render("Thinking", opened=0, flip=True)) > 200
+
+
+def test_the_face_is_next_to_the_pointer_at_the_right_edge(monkeypatch):
+    """It used to jump a whole empty pill away from the pointer there."""
+
+    monkeypatch.setattr(companion_module, "monitor_scale", lambda monitor: 1.0)
+    monkeypatch.setattr(companion_module, "_scale", 1.0)
+    monkeypatch.setattr(companion_module.win32gui, "SetWindowPos", lambda *a: None)
+    monkeypatch.setattr(companion_module.win32api, "MonitorFromPoint", lambda *a: 1)
+    monkeypatch.setattr(companion_module.win32api, "GetMonitorInfo", lambda m: {"Work": (0, 0, 1000, 800)})
+    for text in ("", "Thinking"):
+        badge = object.__new__(Companion)
+        badge.cursor, badge.hwnd, badge.at, badge.pointer = (lambda: (990, 400)), 7, None, None
+        badge.arrow, badge.text, badge.flip = 1.0, text, False
+        badge.follow()
+        assert badge.flip and badge.at[0] + size_px(1.0, text)[0] == 990 - OFFSET[0]
+        badge.cursor = lambda: (400, 400)
+        badge.follow()
+        assert not badge.flip
 
 
 def test_the_badge_bitmap_is_premultiplied_bgra():
@@ -320,9 +401,10 @@ def test_the_badge_takes_the_pointer_monitors_scaling_and_a_large_pointer(monkey
     badge = object.__new__(Companion)
     badge.cursor, badge.hwnd, badge.at, badge.pointer = (lambda: (100, 100)), 7, None, None
     badge.arrow = 2.0
+    badge.text, badge.flip = "", False
     badge.follow()
     assert companion_module._scale == 1.5
-    assert moves[-1][2:6] == (100 + round(OFFSET[0] * 3), 100 + round(OFFSET[1] * 3), *companion_module.size_px(1.5))
+    assert moves[-1][2:6] == (100 + round(OFFSET[0] * 3), 100 + round(OFFSET[1] * 3), *size_px(1.5))
     assert painted == [7]  # repainted at the new size
     badge.pointer = None  # same monitor, moved: no repaint for the scaling
     badge.follow()

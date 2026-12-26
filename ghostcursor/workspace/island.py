@@ -26,7 +26,7 @@ import win32gui
 from PIL import Image, ImageDraw
 
 from ghostcursor.overlay.window import ensure_class
-from ghostcursor.workspace.companion import Companion, label as companion_label
+from ghostcursor.workspace.companion import Companion, Endings, label as companion_label
 
 CLASS = "OrbynWorkspaceIsland"
 # Above IDOK/IDCANCEL: IsDialogMessage turns Enter into the default button
@@ -512,6 +512,7 @@ class Island:
             _font, _bold = _make_fonts()
         # Before the bar: if this fails no bar window is left behind.
         self.companion = Companion(lambda: _cursor())  # the OS pointer only
+        self.endings = Endings()
         try:
             ensure_class(CLASS, _wnd_proc, _brush)
             screen = win32api.GetSystemMetrics(win32con.SM_CXSCREEN)
@@ -980,6 +981,7 @@ class Island:
                 self.listener,
                 fullscreen=_fullscreen(),
                 idle=self.app.companion_idle,
+                ended=self.endings.look(self.app, now),
             )
         )
         _pump_dialog(self.hwnd)

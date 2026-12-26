@@ -141,10 +141,10 @@ on the same card, and the bar steps aside for full-screen apps. The island expan
 work runs and briefly when a background job ends. **Hide** dismisses it
 while idle; **Ctrl+Alt+O**, or resting the pointer where it was, recalls it.
 Work and new results reveal a hidden island and it tucks away again
-afterwards; **Open** goes to Activity while a job runs or has a new result. While
-Orbyn works or listens, a click-through label beside the pointer says what it
-is doing ("Listening", "Thinking"), never your question; Settings › Setup › This
-computer › Companion keeps a resting dot there when idle (off by default). **Stop** signals the
+afterwards; **Open** goes to Activity while a job runs or has a new result. Orbyn's
+face stays beside your pointer; clicks go through it. While it works or listens
+it says what it is doing ("Listening", "Thinking"), never your question. Settings ›
+Setup › This computer › Companion shows it only then. **Stop** signals the
 current run; **Quit** exits Orbyn. If the shortcut is already taken, Hide stays
 unavailable. The full workspace remains local behind a per-launch token.
 With no account connected, Chat shows a short getting-started guide. Check

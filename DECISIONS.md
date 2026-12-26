@@ -8990,3 +8990,20 @@ after). On real Word, dictation typed into a blank page and refused a protected
 one. A live Teach run pointed without acting and a live Act run did both steps
 of a two-step plan on a test window; the plan was approved by the test script,
 not by a person. Two independent reviews (D210, D211): no BLOCKING.
+
+## D212 — Orbyn's face stays beside the pointer (owner decision)
+
+**Decision (27 Dec 2026).** The owner asked for the product to look better: keep
+the island, and have Orbyn follow and stay at the cursor. The cursor companion
+was a small pill seen only while Orbyn worked; now it is Orbyn's face, always
+there, and a pill opens from it when there is something to say (FLOW.md, Cursor
+companion). It is on unless switched off, which reverses the opt-in default of
+12 Nov.
+
+**Borrowed as ideas, no code copied:** states that each have a look, and an
+ending in plain words (Freefall, MIT); "Waiting for you" (Benson, MIT); the
+glide (opendive, MIT). **Not borrowed:** a Stop button on the companion. It is
+click-through (rule 4); Esc and the island's Stop already stop.
+
+**Unchanged:** it follows only the operating system's pointer (rule 3), says
+only generic words, and is kept out of screen captures (rule 6).
