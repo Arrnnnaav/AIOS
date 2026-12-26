@@ -50,6 +50,49 @@ def test_utterances_split_on_silence_and_skip_blips():
     assert len(found) == 1 and 1.5 <= found[0] <= 2.0  # the blip is dropped
 
 
+def _frames(*parts):
+    audio = np.concatenate(parts)
+    return (audio[i : i + listen.FRAME] for i in range(0, len(audio), listen.FRAME))
+
+
+def test_the_microphone_button_stops_by_itself_when_the_person_pauses():
+    """One press, talk, done: a short breath does not end it, a pause does."""
+
+    frames = _frames(_tone(0.5, 0.001), _tone(1.0, 0.1), _tone(1.0, 0.001), _tone(1.0, 0.1), _tone(9.0, 0.001))
+    said = listen.record_utterance(lambda: False, frames=frames)
+    assert 3.0 <= len(said) / RATE <= 4.6
+    assert next(frames, None) is None  # the microphone was let go
+
+
+def test_pressing_the_button_again_keeps_what_was_said():
+    looks = iter([False] * 60 + [True])
+    said = listen.record_utterance(lambda: next(looks), frames=_frames(_tone(5.0, 0.1)))
+    assert 1.0 <= len(said) / RATE <= 1.3
+
+
+def test_nobody_speaking_ends_and_a_dead_microphone_is_named():
+    assert len(listen.record_utterance(lambda: False, frames=_frames(_tone(60.0, 0.001)))) == 0
+    with pytest.raises(ValueError, match="only silence"):
+        listen.record_utterance(lambda: False, frames=_frames(_tone(60.0, 0.00003)))
+
+
+def test_without_the_better_model_the_small_one_writes_the_request(monkeypatch):
+    import sys
+    import types
+
+    def whisper(name, **_kw):
+        if name != "tiny.en":
+            raise OSError("not on this computer")
+        return name
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=whisper))
+    listen._model.cache_clear()
+    try:
+        assert listen._model("base.en") == "tiny.en"
+    finally:
+        listen._model.cache_clear()
+
+
 class Clock:
     now = 0.0
 

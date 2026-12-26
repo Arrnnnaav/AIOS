@@ -252,7 +252,7 @@ has priority if it uses the same chord. Work or a new research
 result reveals a hidden island automatically; a bar revealed that way hides
 again once work ends and the pointer has left it. A hidden bar also peeks
 back while the pointer rests within 24 px of it or above it to the screen
-edge (as HeyClicky's notch does). Open goes directly to the Work tab while a
+edge (as HeyClicky's notch does). Open goes directly to History while a
 background job is running or has a new result.
 
 Cursor companion (`ghostcursor/workspace/companion.py`, D212): the island
@@ -315,11 +315,12 @@ shortcut step fails. A completion marker distinguishes a finished swap from
 an interrupted rollback on the next invocation. It refuses to update while
 Orbyn is running. Workspace data remains
 under `%LOCALAPPDATA%\GhostCursor`, outside the replaceable app directory.
-The Work tab's card board previews the current run, newest visible finished
-research result, current in-memory turn text and plan steps. Its controls open
-the saved result, Chat or Plan, or call the existing Stop API; they add no
-execution authority or persisted result. The board is a
-focusable region with keyboard card navigation. The Work tab reads the latest
+The chat is the one main view (D214); History and Settings open over it. The
+plan is a card in the chat. Show me and Do it beside Send call `plan` with the
+typed text, which becomes the goal; they only draft. The card's own buttons
+call `teach` or `act` for one window: the app the goal names, else the one last
+in front, shown on the card and changeable. If that window is gone when the
+person presses, nothing starts. History reads the latest
 20 generic operation labels and terminal states
 from a per-topic local activity file. `App.run()` writes a running record before
 the worker starts and a terminal record afterward; startup changes stale
@@ -419,11 +420,8 @@ The PyInstaller build includes `win32timezone` because frozen pywin32
 Credential Manager reads require it. Before a frozen app launches the external
 Ollama server, `_ensure_ollama()` temporarily clears PyInstaller's DLL search
 directory, then restores it, so Ollama does not hold or load Orbyn's binaries.
-The page places reusable agent creation and launch in Work, beside recent
-status cards. Those cards route to the existing Chat or Plan view; an active
-card's Stop control uses the same `stop` API as the live bar. Card links only
-navigate; history holds no result identity. The tabs have keyboard arrow,
-Home and End navigation. Deleting a saved agent asks for confirmation.
+The page places reusable agent creation and launch in History, which holds no
+result identity. Deleting a saved agent asks for confirmation.
 Work also offers a one-off file question: the browser reads an explicitly
 selected text file (at most 400 KB and 100,000 characters) and sends its contents
 and the question to the token-protected `ask_file` API. That action validates

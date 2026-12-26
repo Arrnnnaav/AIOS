@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <script>
 // Before first paint, so the window never flashes the wrong scheme.
-function applyTheme(t) { document.documentElement.dataset.theme = t; document.querySelector('meta[name="color-scheme"]').content = t; }
+function applyTheme(t) { document.documentElement.dataset.theme = t; document.querySelector('meta[name="color-scheme"]').content = t; const bar = document.querySelector('meta[name="theme-color"]'); if (bar) bar.content = t === "light" ? "#f7f7f8" : "#16181d"; }
 // No saved value = follow Windows. A saved value is the user's override and
 // is kept even if Windows later switches to match it (e.g. a timed switch).
 const lightSystem = matchMedia("(prefers-color-scheme: light)");
@@ -16,12 +16,13 @@ applyTheme(savedTheme() ?? systemTheme());
 lightSystem.addEventListener("change", () => { if (!savedTheme()) applyTheme(systemTheme()); });
 </script>
 <title>Orbyn</title>
+<meta name="theme-color" content="#16181d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.34' cy='.24' r='.95'%3E%3Cstop offset='.1' stop-color='%23fff6df'/%3E%3Cstop offset='.25' stop-color='%23ffdf97'/%3E%3Cstop offset='.6' stop-color='%23ffb735'/%3E%3Cstop offset='1' stop-color='%23b8700c'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='15' fill='url(%23g)'/%3E%3Cellipse cx='12.300' cy='16' rx='1.900' ry='3.700' fill='%232a1700'/%3E%3Cellipse cx='19.700' cy='16' rx='1.900' ry='3.700' fill='%232a1700'/%3E%3C/svg%3E">
 <style>
 :root {
-  --bg: #1b1c20; --surface: #25272c; --raise: #31343b; --line: #3d4048;
-  --text: #f4f4f6; --dim: #b0b3bd; --faint: #8e929e;
-  --dot: #303238; --ink: #101114;
-  --silver: linear-gradient(#484b54, #383b43 48%, #2f3238 52%, #3c3f47); --silver-edge: #575b66;
+  --bg: #16181d; --surface: #1f2228; --raise: #2a2e36; --line: #2e323b;
+  --text: #f3f3f5; --dim: #a9adb8; --faint: #8b909c;
+  --silver: #2a2e36; --silver-edge: #3a3f4a;
   --amber: #f5b544; --amber-soft: rgba(245,181,68,.14);
   --cyan: #6cc6ff; --cyan-soft: rgba(108,198,255,.12);
   --green: #5fd49a; --red: #ff6b6b;
@@ -29,11 +30,10 @@ lightSystem.addEventListener("change", () => { if (!savedTheme()) applyTheme(sys
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-    --bg: #f4f4f5; --surface: #ffffff; --raise: #ececef; --line: #d8d8de;
+    --bg: #f7f7f8; --surface: #ffffff; --raise: #ededf0; --line: #e0e0e6;
     --text: #08080a; --dim: #54545e; --faint: #686872;
     --amber: #9a5b00; --amber-soft: #fff1d6;
-    --dot: #dcdce1;
-    --silver: linear-gradient(#ffffff, #f3f3f5 48%, #e6e6ea 52%, #f8f8fa); --silver-edge: #b4b4be;
+    --silver: #ffffff; --silver-edge: #cfcfd8;
     --cyan: #1b74c4; --cyan-soft: rgba(27,116,196,.10);
     color-scheme: light;
   }
@@ -58,9 +58,7 @@ header { padding: 14px 16px 10px; display: flex; gap: 12px; align-items: center;
 }
 .busy .orb { animation: breathe 1.6s ease-in-out infinite; }
 @keyframes breathe { 50% { box-shadow: 0 0 28px rgba(245,181,68,.55), inset 0 -3px 6px rgba(0,0,0,.25); transform: scale(1.06); } }
-.titles { min-width: 0; flex: 1; }
 .topic { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.goal { color: var(--dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .iconbtn { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: var(--dim); }
 .iconbtn:hover:not(:disabled) { background: var(--raise); color: var(--text); }
 .iconbtn[aria-pressed="true"] { background: var(--raise); color: var(--text); }
@@ -71,10 +69,6 @@ details.more[open] > summary::before { content: "\25BE  "; }
 .settingshead { display: flex; align-items: center; justify-content: space-between; }
 .note.answered { margin: -4px 0 8px 46px; font-size: 11px; }
 
-nav { display: flex; gap: 4px; margin: 0 16px 8px; padding: 3px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; }
-nav button { flex: 1; padding: 6px 0; border-radius: 8px; color: var(--dim); font-weight: 500; font-size: 13px; }
-nav button[aria-selected="true"] { background: var(--raise); color: var(--text); box-shadow: 0 1px 0 rgba(255,255,255,.04) inset; }
-nav .count { color: var(--faint); font-size: 11.5px; margin-left: 4px; }
 
 /* live session bar */
 #live { display: none; margin: 0 16px 8px; border-radius: var(--radius); padding: 10px 12px; background: var(--amber-soft); border: 1px solid rgba(245,181,68,.35); }
@@ -95,15 +89,6 @@ main { scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
 [hidden] { display: none !important; } /* a styled button stays hidden too */
 
 /* chat */
-.empty { text-align: left; padding: 24px 8px 0; }
-.empty h2 { font-size: 24px; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 8px; font-weight: 650; }
-.empty p { color: var(--dim); margin: 0 0 24px; max-width: 44ch; }
-.starters { display: grid; gap: 8px; text-align: left; }
-.starter { display: flex; gap: 12px; align-items: center; text-align: left; padding: 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
-.starter:hover { border-color: var(--amber); }
-.starter b { display: block; font-weight: 600; }
-.starter span { color: var(--dim); font-size: 12.5px; }
-.starter svg { color: var(--amber); width: 20px; height: 20px; }
 .welcome { padding: 14px; margin: 0 0 16px; background: var(--surface); border: 1px solid var(--amber); border-radius: var(--radius); }
 .welcome p { margin: 5px 0 12px; font-size: 13px; }
 .welcome .sheetrow { flex-wrap: wrap; }
@@ -157,11 +142,6 @@ main { scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
 .note { color: var(--faint); font-size: 12px; margin-top: 14px; }
 .blank { color: var(--dim); text-align: center; padding: 40px 12px; }
 .blank svg { width: 32px; height: 32px; color: var(--faint); }
-.planempty { margin-top: 18px; padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
-.planempty svg { width: 28px; height: 28px; color: var(--amber); }
-.planempty h2 { font-size: 21px; letter-spacing: -.02em; margin: 18px 0 6px; }
-.planempty p { color: var(--dim); max-width: 44ch; margin: 0 0 20px; }
-.planempty .sheetrow { flex-wrap: wrap; }
 .brainviews { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin: 0 0 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .brainviews button { padding: 8px 4px; border-radius: 8px; color: var(--dim); font-size: 13px; }
 .brainviews button[aria-pressed="true"] { background: var(--raise); color: var(--text); font-weight: 600; }
@@ -206,23 +186,6 @@ main { scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
 .jobcard .sheetrow { margin-top: 8px; flex-wrap: wrap; }
 .jobcard .sheetrow button { color: var(--cyan); font-size: 12px; font-weight: 600; }
 .jobanswer { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow-y: auto; }
-.workstage { background: #131a2a; color: #f5f3ed; border-radius: 20px; padding: 12px; margin: 4px 0 18px; overflow: hidden; position: relative; }
-.workstage:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-.workstage::before { content: ""; position: absolute; width: 230px; height: 230px; border: 1px solid rgba(245,181,68,.18); border-radius: 50%; right: -105px; top: -125px; pointer-events: none; }
-.workstagebar { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; position: relative; }
-.workstagebar strong { flex: 1; font-size: 13px; }
-.workstagebar span { font-size: 12px; color: #b5becd; }
-.workstagebar button { width: 27px; height: 27px; border-radius: 8px; border: 1px solid #485163; font-size: 19px; line-height: 1; }
-.workstagebar button:hover:not(:disabled) { background: #313b50; }
-.workstagebar button:disabled { opacity: .35; }
-.workstagecard { min-height: 148px; padding: 14px; border-radius: 14px; background: #f4f0e7; color: #202633; display: flex; flex-direction: column; gap: 6px; animation: work-reveal .18s ease-out; }
-@keyframes work-reveal { from { opacity: .45; transform: translateX(12px); } }
-.workstagecard .eyebrow { color: #646e7b; font-size: 11px; font-weight: 700; }
-.workstagecard h4 { margin: 0; font-size: 17px; line-height: 1.25; }
-.workstagecard p { margin: 0; color: #3c4653; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.workstagecard .stageaction { align-self: flex-start; margin-top: auto; border-radius: 999px; background: #25334d; color: white; padding: 6px 12px; font-size: 12px; font-weight: 600; }
-.workstagecard .stageaction:hover:not(:disabled) { background: #354e76; }
-.workstagecard .stageaction:focus-visible { outline-color: #ba7600; }
 .fileask { display: grid; gap: 10px; }
 .fileask label { display: grid; gap: 4px; font-size: 13px; }
 .fileask textarea { border: 1px solid var(--line); border-radius: 9px; background: var(--bg); padding: 8px; min-height: 70px; }
@@ -277,19 +240,18 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .readstrip { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; padding: 8px 12px 8px 16px; border-radius: 12px; background: #13261d; border: 1px solid rgba(95,212,154,.4); color: #d4ffe8; font-size: 13px; max-width: calc(100vw - 32px); z-index: 21; }
 #toast.ok { background: #13261d; border-color: rgba(95,212,154,.4); color: #d4ffe8; }
 #toast.show { opacity: 1; transform: none; }
-/* The look: a small desktop. Dotted ground, glossy controls, and the orb as a
-   buddy that watches where you point. Gloss is for things you press. */
+/* The look: calm and flat, in the island's colours. Amber marks the one thing
+   to press; the only round, lit thing is Orbyn's face. */
 :root {
-  --gloss-amber: linear-gradient(#fff0cd, #ffd27a 47%, #ffb72f 52%, #ffdc93); --edge-amber: #b4730c;
-  --gloss-blue: linear-gradient(#e2f1ff, #a9d2ff 47%, #86beff 52%, #c9e5ff); --edge-blue: #4a7fc9;
-  --gloss-green: linear-gradient(#e6f9df, #b4e6a5 47%, #93d87f 52%, #cdf2c1); --edge-green: #4f9a3c;
-  --shine: inset 0 1px 0 rgba(255,255,255,.75), 0 1px 3px rgba(0,0,0,.18);
+  --gloss-amber: #f5b544; --edge-amber: #f5b544;
+  --gloss-blue: #2b5f96; --edge-blue: transparent; --gloss-green: #2f6b43; --edge-green: transparent;
+  --shine: none;
 }
-body { background: var(--bg) radial-gradient(var(--dot) 1.1px, transparent 1.4px) 0 0 / 22px 22px; }
+:root[data-theme="light"] { --gloss-amber: #ffc04d; --edge-amber: #e0a030; --gloss-blue: #d9e9fb; --gloss-green: #dcf1df; }
 h2, h3, h4, .topic { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.015em; }
 
-.pill.go, .cta, .send { background: var(--gloss-amber); border: 1px solid var(--edge-amber); color: #2a1700; box-shadow: var(--shine); text-shadow: 0 1px 0 rgba(255,255,255,.5); }
-.pill.ghost, .secondary { background: var(--silver); border: 1px solid var(--silver-edge); border-radius: 999px; color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.pill.go, .cta, .send { background: var(--gloss-amber); border: 1px solid var(--edge-amber); color: #2a1700; box-shadow: var(--shine); }
+.pill.ghost, .secondary { background: var(--silver); border: 1px solid var(--silver-edge); border-radius: 999px; color: var(--text); }
 .secondary { padding: 6px 14px; }
 .pill.go:active, .cta:active, .send:active, .secondary:active, .pill.ghost:active { filter: brightness(.93); box-shadow: inset 0 1px 3px rgba(0,0,0,.25); }
 .cta { border-radius: 999px; }
@@ -304,59 +266,40 @@ h2, h3, h4, .topic { font-family: "Segoe UI Variable Display", "Segoe UI", syste
 @keyframes blink { 0%, 96.5%, 100% { scale: 1 1; } 98% { scale: 1 .12; } }
 .busy .buddy i { animation-duration: 2.4s; }
 
-/* header and tabs */
+/* header */
 header { padding: 14px 16px 8px; }
-nav { background: var(--silver); border: 1px solid var(--silver-edge); border-radius: 999px; padding: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
-nav button { border-radius: 999px; font-size: 14px; border: 1px solid transparent; color: var(--text); }
-nav button[aria-selected="true"] { background: var(--gloss-amber); border-color: var(--edge-amber); color: #2a1700; font-weight: 600; box-shadow: var(--shine); }
-nav button[aria-selected="true"] .count { color: #6b4300; }
-nav .count { color: var(--dim); }
 .iconbtn { border-radius: 50%; color: var(--text); }
 
 /* home */
-.empty { text-align: center; padding: 18px 0 8px; }
-.empty .buddy { width: 84px; height: 84px; margin: 0 auto 14px; }
-.empty h2 { font-size: clamp(34px, 7.5vw, 52px); line-height: 1; letter-spacing: -.045em; font-weight: 600; margin: 0 0 10px; text-transform: lowercase; }
-.empty > p { margin: 0 auto 22px; font-size: 15px; }
 .welcome { text-align: left; border-radius: 16px; border-color: var(--silver-edge); }
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 6px 0; margin: 0 0 18px; }
 .deskicon { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 2px 8px; border-radius: 14px; font-size: 12.5px; line-height: 1.25; }
 .deskicon:hover:not(:disabled) { background: var(--raise); }
-.deskicon span { width: 54px; height: 54px; border-radius: 15px; display: grid; place-items: center; color: #17181c; border: 1px solid; box-shadow: var(--shine); transition: transform .12s; }
+.deskicon span { width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; color: var(--text); border: 1px solid; box-shadow: var(--shine); transition: transform .12s; }
 .deskicon:hover:not(:disabled) span { transform: translateY(-2px); }
 .deskicon:active:not(:disabled) span { transform: translateY(1px); filter: brightness(.94); }
-.deskicon svg { width: 25px; height: 25px; }
-.deskicon .screen { background: var(--gloss-amber); border-color: var(--edge-amber); }
-.deskicon .paper { background: var(--gloss-blue); border-color: var(--edge-blue); }
-.deskicon .sums { background: var(--gloss-green); border-color: var(--edge-green); }
-.starts { display: grid; gap: 10px; margin: 0 0 14px; text-align: left; }
-.start { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--silver-edge); background: var(--surface); text-align: left; }
-.start:hover:not(:disabled) { background: var(--raise); }
-.start span { flex: none; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; border: 1px solid; box-shadow: var(--shine); color: #17181c; }
-.start span svg { width: 22px; height: 22px; }
+.deskicon svg { width: 22px; height: 22px; }
+.deskicon span { background: var(--raise); border-color: var(--line); color: var(--amber); }
 .start .screen { background: var(--gloss-amber); border-color: var(--edge-amber); }
 .start .paper { background: var(--gloss-blue); border-color: var(--edge-blue); }
 .start .sums { background: var(--gloss-green); border-color: var(--edge-green); }
-.start b { display: block; font-size: 15px; font-weight: 600; }
-.start small { display: block; color: var(--dim); font-size: 12.5px; margin-top: 2px; }
-.moretools { background: none; border: 0; color: var(--dim); text-decoration: underline; font-size: 13px; padding: 4px; }
 .shelfgroup { margin: 4px 0 2px; font-size: 13px; color: var(--dim); text-align: left; }
 details.setupfold { margin-top: 10px; border-top: 1px solid var(--line, rgba(127,127,127,.2)); padding-top: 8px; }
 details.setupfold > summary { cursor: pointer; padding: 6px 0; text-align: left; }
 details.morejobs > summary { cursor: pointer; font-size: 13px; color: var(--dim); margin: 4px 0 8px; text-align: left; }
 
 /* talk */
-.msg.user .bubble { position: relative; background: var(--gloss-blue); border: 1px solid var(--edge-blue); color: #06101f; border-radius: 18px 18px 5px 18px; padding: 9px 14px; font-size: 15px; box-shadow: var(--shine); }
+.msg.user .bubble { background: var(--raise); border: 0; color: var(--text); border-radius: 18px 18px 5px 18px; padding: 9px 14px; font-size: 15px; }
 .msg.assistant .body { font-size: 15px; }
 .msg.assistant .mini { width: 24px; height: 24px; }
 #liveStatus { max-height: 38vh; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
-#live { background: var(--surface); border: 1px solid var(--edge-amber); border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.1); }
+#live { background: var(--amber-soft); border: 1px solid var(--edge-amber); border-radius: 16px; }
 .wave { display: none; align-items: center; gap: 3px; height: 18px; }
 .listening .wave { display: flex; } .listening .pulse { display: none; }
 .wave i { width: 4px; height: 6px; border-radius: 3px; background: var(--amber); animation: wave .9s ease-in-out infinite alternate; }
 .wave i:nth-child(2n) { animation-delay: -.35s; } .wave i:nth-child(3n) { animation-delay: -.6s; }
 @keyframes wave { to { height: 18px; } }
-.composer { border-radius: 24px; border-color: var(--silver-edge); padding: 10px 10px 8px 16px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.composer { border-radius: 20px; border-color: var(--silver-edge); padding: 12px 10px 10px 16px; }
 .composer:focus-within { border-color: var(--edge-amber); box-shadow: 0 0 0 3px var(--amber-soft); }
 #input { font-size: 16px; }
 .send { width: 36px; height: 36px; }
@@ -378,20 +321,62 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
 
 /* work */
 .workhead h3 { font-size: 22px; letter-spacing: -.03em; }
-.workstage { background: var(--surface); color: var(--text); border: 1px solid var(--silver-edge); border-radius: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-.workstage::before { content: none; }
-.workstagebar span { color: var(--dim); }
-.workstagebar button { border-color: var(--silver-edge); border-radius: 50%; background: var(--silver); }
-.workstagebar button:hover:not(:disabled) { background: var(--raise); }
-.workstagecard { background: var(--amber-soft); color: var(--text); }
-.workstagecard .eyebrow, .workstagecard p { color: var(--dim); }
-.workstagecard .eyebrow { }
-.workstagecard .stageaction, .workstagecard .stageaction:hover:not(:disabled) { background: var(--gloss-amber); border: 1px solid var(--edge-amber); color: #2a1700; }
 .kind, .tag { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+
+.topic { flex: 1; font-size: 17px; }
+header { padding: 10px 14px 8px; gap: 10px; }
+header .iconbtn { position: relative; color: var(--dim); }
+.badge { position: absolute; top: 0; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--gloss-amber); color: #2a1700; font-size: 11px; font-weight: 700; line-height: 16px; }
+.badge:empty { display: none; }
+.back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 4px -4px; padding: 4px 8px 4px 4px; border-radius: 8px; color: var(--dim); font-size: 13px; }
+.back:hover { background: var(--raise); color: var(--text); } .back svg { width: 16px; height: 16px; }
+
+/* home */
+.empty { min-height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 16px 8px; text-align: center; }
+.empty .buddy { width: 64px; height: 64px; margin: 0 auto 16px; }
+.empty h2 { font-size: 26px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+.empty > p { color: var(--dim); font-size: 15px; margin: 0 auto 24px; max-width: 46ch; }
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left; }
+.way { display: grid; gap: 2px; align-content: start; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); text-align: left; }
+.way:hover:not(:disabled) { border-color: var(--amber); }
+.way svg { width: 20px; height: 20px; color: var(--amber); margin-bottom: 6px; }
+.way b { font-size: 15px; font-weight: 600; } .way small { color: var(--dim); font-size: 13px; line-height: 1.4; }
+.tries { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+.tries button { padding: 6px 13px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+.tries button:hover:not(:disabled) { color: var(--text); border-color: var(--silver-edge); }
+
+/* the two things Orbyn does, beside Send */
+.dowith { height: 34px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--silver-edge); display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.dowith svg { width: 15px; height: 15px; color: var(--amber); }
+.dowith:hover:not(:disabled), .dowith.next { border-color: var(--amber); }
+.tools { gap: 4px; margin-top: 8px; } .tools .gap { flex: 1; } .send { margin-left: 2px; }
+.tool { width: 34px; height: 34px; padding: 0; justify-content: center; }
+#voiceBtn.on { background: var(--gloss-amber); color: #2a1700; opacity: 1; }
+
+/* the plan, in the chat */
+.plancard { margin: 14px 0; padding: 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); }
+.plancard > h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; } .plancard > h3 small { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 6px; }
+.plancard .steps { gap: 0; }
+.plancard .step { align-items: baseline; gap: 10px; padding: 7px 8px; margin: 0 -8px; border: 0; border-radius: 10px; background: none; }
+.plancard .step:hover, .plancard .step:focus-within { background: var(--raise); }
+.plancard .num { width: auto; height: auto; min-width: 18px; background: none; color: var(--amber); font-size: 14px; text-align: right; display: block; }
+.plancard .step .text { font-size: 15px; }
+.plancard .step .acts { margin: 0; flex: none; opacity: 0; } .plancard .step:hover .acts, .plancard .step:focus-within .acts { opacity: 1; }
+.plancard .step .acts button { padding: 2px 6px; }
+.planwhere { display: flex; align-items: center; gap: 8px; margin: 14px 0 10px; color: var(--dim); font-size: 13.5px; }
+.planwhere select { flex: 1; min-width: 0; text-overflow: ellipsis; background: var(--bg); }
+.plango { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.plango button { padding: 11px 8px; border-radius: 12px; font-size: 15px; font-weight: 600; display: flex; justify-content: center; align-items: center; gap: 7px; border: 1px solid var(--silver-edge); background: var(--raise); }
+.plango button.first { background: var(--gloss-amber); border-color: var(--edge-amber); color: #2a1700; } .plango svg { width: 16px; height: 16px; }
+.plancard .note { margin-top: 10px; } .plancard details.more { margin: 10px 0 0; padding-top: 6px; } .plancard details .sheetrow { flex-wrap: wrap; margin-top: 10px; }
+.workhead h3 { font-size: 17px; letter-spacing: -.01em; }
+#tab-work > .mem { margin-bottom: 12px; }
+.tool, .send, .dowith { flex: none; }
+@media (max-width: 420px) { .dowith svg { display: none; } .dowith { padding: 0 11px; } .tools { gap: 2px; } }
 
 @media (min-width: 760px) {
   header, main, footer { width: min(100%, 760px); margin-inline: auto; }
-  nav, #live { width: min(calc(100% - 32px), 728px); margin-inline: auto; }
+  #live { width: min(calc(100% - 32px), 728px); margin-inline: auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
@@ -399,18 +384,12 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
 <body>
 <header>
   <div class="orb buddy" aria-hidden="true"><i></i><i></i></div>
-  <div class="titles">
-    <div class="topic" id="topic">Workspace</div>
-    <div class="goal" id="goal">Tell Orbyn what you want to get done</div>
-  </div>
+  <div class="topic" id="topic">Orbyn</div>
+  <button class="iconbtn" id="historyBtn" title="History: what Orbyn did, research and saved plans" aria-label="History" aria-pressed="false"></button>
   <button class="iconbtn" id="findChatBtn" title="Search your past chats (on this computer)" aria-label="Search past chats"></button>
   <button class="iconbtn" id="newChatBtn" title="New chat: start over with a new goal (this chat stays saved)" aria-label="New chat"></button>
   <button class="iconbtn" id="settingsBtn" title="Settings: memory, company knowledge, setup" aria-label="Settings" aria-pressed="false"></button>
 </header>
-<nav role="tablist">
-  <button id="nav-chat" role="tab" data-tab="chat" aria-controls="tab-chat" aria-selected="true" tabindex="0">Chat</button>
-  <button id="nav-work" role="tab" data-tab="work" aria-controls="tab-work" aria-selected="false" tabindex="-1">Activity<span class="count" id="workCount"></span></button>
-</nav>
 <div id="live" role="status" aria-live="polite">
   <div class="row">
     <span class="pulse"></span><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="liveLabel">Working</span>
@@ -422,21 +401,24 @@ input[type="file"]::file-selector-button { font: inherit; margin-right: 10px; pa
   <div id="liveStatus"></div>
 </div>
 <main id="main">
-  <section id="tab-chat" role="tabpanel" aria-labelledby="nav-chat"><div id="thread"></div></section>
+  <section id="tab-chat" role="region" aria-label="Chat"><div id="thread"></div></section>
   <section id="tab-brain" role="region" aria-label="Settings" hidden></section>
-  <section id="tab-work" role="tabpanel" aria-labelledby="nav-work" hidden></section>
+  <section id="tab-work" role="region" aria-label="History" hidden></section>
 </main>
 <footer>
   <div class="composer" id="composer">
-    <textarea id="input" rows="1" placeholder="Message Orbyn…" aria-label="Message"></textarea>
+    <textarea id="input" rows="1" placeholder="Ask, or say what you want done" aria-label="Message"></textarea>
     <div class="tools">
-      <button class="tool" id="toolsBtn" title="Everything Orbyn can do, in one list" aria-haspopup="dialog"></button>
-      <button class="tool" id="voiceBtn" title="Say it instead of typing"></button>
-      <button class="tool" id="researchBtn" aria-pressed="false" title="Answer from cited web sources"></button>
-      <button class="send" id="sendBtn" aria-label="Send"></button>
+      <button class="tool" id="toolsBtn" title="Tools: everything Orbyn can do" aria-label="Tools" aria-haspopup="dialog"></button>
+      <button class="tool" id="voiceBtn" title="Say it instead of typing" aria-label="Speak"></button>
+      <button class="tool" id="researchBtn" aria-pressed="false" title="Look it up on the web, with sources" aria-label="Research"></button>
+      <span class="gap"></span>
+      <button class="dowith" id="showBtn" title="Orbyn points at each thing to press; you press it"></button>
+      <button class="dowith" id="doBtn" title="Orbyn does it after you have read and approved the steps"></button>
+      <button class="send" id="sendBtn" aria-label="Send" title="Send as a message"></button>
     </div>
   </div>
-  <div class="fine">Nothing happens on your screen until you say yes. Press the Esc key to stop.</div>
+  <div class="fine">Nothing happens on your screen until you say yes. Esc stops it.</div>
 </footer>
 <dialog class="sheet" id="sheet" closedby="any"></dialog>
 <dialog class="ask" id="ask" aria-labelledby="askText">
@@ -477,6 +459,8 @@ const ICON = {
   moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
 };
+ICON.clock = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></svg>';
+ICON.back = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -508,7 +492,7 @@ async function act(action, body, quietOk) {
 }
 
 // ---- state ------------------------------------------------------------
-let S = null, lastJson = "", tab = "chat", brainView = "personal", researchMode = false, pending = "", pendingAt = 0, workCardIndex = 0, backgroundStarting = false, showArchived = false;
+let S = null, lastJson = "", tab = "chat", brainView = "personal", researchMode = false, pending = "", pendingAt = 0, backgroundStarting = false, showArchived = false;
 let welcomeSeen = false, modelReady = null, modelAsked = false;
 // Asked once: with an account connected the "New to Orbyn?" card never shows.
 function checkModel() {
@@ -535,7 +519,6 @@ async function poll(force) {
   if (s.offered_file) takeOfferedFile();  // before the early return: a sheet may have closed since
   if (!force && json === lastJson) return;
   const busyChanged = !S || S.busy !== s.busy;
-  if (busyChanged) workCardIndex = 0;
   const webDone = S && s.web_result && s.web_result !== S.web_result;  // D202 outcome
   lastJson = json; S = s;
   render(busyChanged);
@@ -550,16 +533,16 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) poll
 
 function render(busyChanged) {
   document.body.classList.toggle("busy", !!S.busy);
-  // The app's name, not the workspace's file name; the subtitle stays put
-  // rather than echoing the last message.
-  $("topic").textContent = "Orbyn"; $("topic").title = "Workspace: " + S.topic.replace(/-/g, " ");
-  // Activity's badge counts what is waiting for you: a plan to read and
-  // research still running; a plain chat reply adds nothing.
-  $("workCount").textContent = ((S.plan ? 1 : 0) + S.jobs.filter((j) => j.state === "running").length) || "";
+  $("topic").title = "Workspace: " + S.topic.replace(/-/g, " ");
+  const running = S.jobs.filter((j) => j.state === "running").length;  // research still going
+  $("historyBtn").replaceChildren(iconEl("clock"), el("span", "badge", running ? String(running) : ""));
   renderLive();
-  ["toolsBtn", "voiceBtn", "researchBtn", "sendBtn"].forEach((id) => ($(id).disabled = !!S.busy));
+  ["toolsBtn", "researchBtn", "sendBtn", "showBtn", "doBtn"].forEach((id) => ($(id).disabled = !!S.busy));
+  const hearing = S.busy === "Listening";  // pressed again, it stops and writes
+  $("voiceBtn").disabled = !!S.busy && !hearing; $("voiceBtn").classList.toggle("on", hearing);
+  $("voiceBtn").setAttribute("aria-label", hearing ? "Stop listening" : "Speak");
   $("input").disabled = !!S.busy && S.busy !== "Listening";
-  if (tab === "chat") renderChat(busyChanged);
+  if (tab === "chat") { if (busyChanged || !typingIn("thread")) renderChat(busyChanged); }
   else if (tab === "brain") { if (!typingIn("tab-brain")) renderBrain(); }
   else if (!typingIn("tab-work")) renderWork();
 }
@@ -574,23 +557,23 @@ const openFolds = new Set(); // the Settings groups the person opened stay open
 function typingIn(id) {
   const root = $(id);
   const active = document.activeElement;
-  if (active && root.contains(active) && /^(INPUT|TEXTAREA)$/.test(active.tagName)) return true;
+  if (active && root.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return true;
   return [...root.querySelectorAll("input[type=text], input:not([type]), textarea")].some((f) => f.value.trim());
 }
 
-// Guide me / Do it for me runs: when, where, how far, how it ended.
+// Show me / Do it for me runs: when, where, how far, how it ended.
 function runsCard() {
   const card = el("div", "mem"); card.style.marginTop = "8px";
   const meta = el("div", "meta"); meta.append(el("span", "kind", "recent runs")); card.append(meta);
   const lastAct = S.runs.find((r) => r.mode === "act" && (r.done || r.tried || r.ended.startsWith("interrupted")));
   for (const r of S.runs.slice(0, 5)) {
     const when = new Date(r.at * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-    card.append(el("div", "", `${when} \u00b7 ${r.mode === "act" ? "Did it for you" : "Guided you"} in ${(r.apps || []).join(", ") || "an app"} \u00b7 ${r.done} of ${r.total} step(s) \u00b7 ${r.ended}`));
+    card.append(el("div", "", `${when} \u00b7 ${r.mode === "act" ? "Did it for you" : "Guided you"} in ${(r.apps || []).map((a) => a.replace(/\.exe$/i, "")).join(", ") || "an app"} \u00b7 ${r.done} of ${r.total} steps \u00b7 ${r.ended}`));
   }
   if (lastAct) {
     const undo = el("button", "secondary", "Undo this run"); undo.disabled = !!S.busy; undo.style.marginTop = "6px";
     undo.title = "Drafts a plan that uses the app's own Undo; you see it and approve it before anything happens";
-    undo.onclick = async () => { const r = await act("undo_plan", {}); if (r) { toast("An undo plan is ready: check it, then Do it for me", true); setTab("plan"); } };
+    undo.onclick = async () => { const r = await act("undo_plan", {}); if (r) { toast("An undo plan is ready: check it, then Do it for me", true); nextMode = "do"; setTab("plan"); } };
     card.append(undo);
   }
   return card;
@@ -654,17 +637,21 @@ function renderWork() {
   const root = $("tab-work");
   const focusedCardControl = root.contains(document.activeElement) ? document.activeElement.dataset.workFocus : null;
   root.replaceChildren();
-  const plan = el("div"); plan.id = "tab-plan"; root.append(plan); renderPlan();
+  root.append(backEl(), el("h3", "brain-title", "History"));
+  if ((S.runs || []).length) root.append(runsCard());
+  if ((S.skills || []).length) root.append(skillsCard());
   // Today shows only when there is something on it (events, mail,
   // finished research); connecting is under Routines below.
   if (!todayData || Date.now() - todayAt > 1800000) loadToday();  // left open: not yesterday's
   if (!todayData) { /* on its way */ }
   else if (todayData.events.length || todayData.mail.length || todayData.finished.length) root.append(todayCard());
   if ((S.for_you || []).length) root.append(ideasCard());
-  if ((S.runs || []).length) root.append(runsCard());
-  // Nothing to show yet: Chat already says where to start, so no card here.
-  const stage = workStage(); if (!stage.dataset.empty) root.append(stage);
   root.append(backgroundJobs());
+  if (S.teamwork) {
+    const file = el("input"); file.type = "file"; file.accept = ".json"; file.hidden = true;
+    file.onchange = async () => { const f = file.files[0]; if (f && await act("handoff_import", { data: await f.text() }, "Handoff opened")) setTab("plan"); };
+    const open = el("button", "secondary", "Open a teammate's handoff"); open.disabled = !!S.busy; open.onclick = () => file.click(); root.append(open, file);
+  }
   // Less-used parts folded away; the fold stays as the person left it
   // across the page's refreshes.
   const more = el("details", "more"); more.open = workMoreOpen;
@@ -673,15 +660,15 @@ function renderWork() {
   root.append(more);
   if (focusedCardControl) {
     const target = root.querySelector('[data-work-focus="' + focusedCardControl + '"]');
-    (target && !target.disabled ? target : stage).focus({ preventScroll: true });
+    if (target) target.focus({ preventScroll: true });
   }
 }
 
 function backgroundJobs() {
   const wrap = el("div");
   const head = el("div", "workhead");
-  head.append(el("h3", "", "Background jobs"));
-  const start = el("button", "secondary", "Start a background job"); start.dataset.workFocus = "background"; start.disabled = !!S.busy; start.onclick = openBackgroundResearch;
+  head.append(el("h3", "", "Research"));
+  const start = el("button", "secondary", "Research something"); start.dataset.workFocus = "background"; start.disabled = !!S.busy; start.onclick = openBackgroundResearch;
   head.append(start); wrap.append(head);
   const active = S.jobs.filter(job => !job.archived), archived = S.jobs.filter(job => job.archived);
   if (!archived.length) showArchived = false;
@@ -691,7 +678,7 @@ function backgroundJobs() {
     wrap.append(toggle, el("p", "note", "Archived results share the 20-job inbox. Keep a result to protect it from the trim."));
   }
   const visible = showArchived ? active.concat(archived) : active;
-  if (!visible.length) { wrap.append(el("p", "note", archived.length ? "Archived results are hidden." : "Start cited research here. It can finish after you close this window.")); return wrap; }
+  if (!visible.length) { wrap.append(el("p", "note", archived.length ? "Archived results are hidden." : "Orbyn can look something up while you do other things, and keep the answer here.")); return wrap; }
   const list = el("div", "joblist");
   for (const job of visible) {
     const card = el("article", "jobcard");
@@ -948,44 +935,6 @@ async function loadGithubRepos() {
 async function loadGithubIssues(name) {
   try { const r = await api("github_issues", { name }); githubIssues[name] = r.issues; await poll(true); }
   catch (e) { toast(e.message); }
-}
-
-function workStage() {
-  const cards = [];
-  const card = (kind, title, detail, action, run) => {
-    const item = el("article", "workstagecard");
-    item.append(el("span", "eyebrow", kind), el("h4", "", title), el("p", "", detail));
-    const button = el("button", "stageaction", action); button.dataset.workFocus = "action"; button.onclick = run; item.append(button);
-    cards.push(item);
-  };
-  if (S.busy) card("IN PROGRESS", S.busy, "Orbyn is working in this session. Stop is available here and in the live bar.", "Stop work", () => api("stop").catch((e) => toast(e.message)));
-  const latestJob = S.jobs.filter((job) => !job.archived && job.state === "finished" && job.answer).sort((a, b) => b.ended - a.ended)[0];
-  if (latestJob) card("Research ready", latestJob.question, latestJob.answer.slice(0, 360), "Read result", () => openJobResult(latestJob));
-  const empty = !cards.length;
-  if (empty) card("START HERE", "What should Orbyn help with?", "Ask a question, make a plan, or point to a control on your screen.", "Start a task", () => { setTab("chat"); $("input").focus(); });
-  workCardIndex = Math.min(workCardIndex, cards.length - 1);
-  const stage = el("div", "workstage"); if (empty) stage.dataset.empty = "1"; stage.setAttribute("role", "region"); stage.setAttribute("aria-label", "Current work cards"); stage.tabIndex = 0; stage.dataset.workFocus = "stage";
-  const bar = el("div", "workstagebar");
-  bar.append(el("strong", "", "At a glance"));
-  const count = el("span");
-  const previous = el("button", "", "‹"); previous.setAttribute("aria-label", "Previous card"); previous.dataset.workFocus = "previous";
-  const next = el("button", "", "›"); next.setAttribute("aria-label", "Next card"); next.dataset.workFocus = "next";
-  const view = el("div");
-  const show = (announce = false) => {
-    view.setAttribute("aria-live", announce ? "polite" : "off");
-    count.textContent = (workCardIndex + 1) + " / " + cards.length;
-    previous.disabled = workCardIndex === 0; next.disabled = workCardIndex === cards.length - 1;
-    view.replaceChildren(cards[workCardIndex]);
-  };
-  previous.onclick = () => { workCardIndex--; show(true); };
-  next.onclick = () => { workCardIndex++; show(true); };
-  stage.onkeydown = (e) => {
-    if (e.target !== stage || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-    workCardIndex = e.key === "Home" ? 0 : e.key === "End" ? cards.length - 1 : Math.max(0, Math.min(cards.length - 1, workCardIndex + (e.key === "ArrowRight" ? 1 : -1)));
-    show(true); e.preventDefault();
-  };
-  bar.append(count, previous, next); stage.append(bar, view); show();
-  return stage;
 }
 
 // A chosen file's text: plain text here, PDF and Word read by Orbyn on this computer.
@@ -1253,13 +1202,14 @@ function openFileAsk(offered) {
 function renderLive() {
   const busy = S.busy;
   $("live").classList.toggle("listening", busy === "Listening" || busy === "Hearing the video");
-  $("liveLabel").textContent = { "Hearing the video": "Listening to the video", Watching: "Watching you", Guiding: "Guiding you", Pointing: "Point at it", Listening: "Listening", Thinking: "Thinking", Researching: "Researching the web", Planning: "Drafting a plan" }[busy] || busy;
+  $("liveLabel").textContent = { "Hearing the video": "Listening to the video", Watching: "Watching you", Guiding: "Guiding you", Pointing: "Point at it", Listening: "Listening", Thinking: "Thinking", Researching: "Researching the web", Planning: "Working out the steps", Acting: "Doing it for you" }[busy] || busy;
   const last = S.status.length ? S.status[S.status.length - 1] : "";
-  const hint = { Pointing: "Hover the mouse over what you mean, then press Enter here.", Listening: "Press Enter to start, Enter again when you're done." }[busy];
+  const hint = { Pointing: "Hover the mouse over what you mean, then press Enter here.", Listening: "Speak now. It stops by itself when you pause." }[busy];
   $("liveStatus").textContent = (busy === "Pointing" || busy === "Listening") && !last.startsWith("Marked") ? hint : last.replace(/^\[[a-z_]+\]\s*/, "");
   for (const id of ["rightBtn", "wrongBtn"]) $(id).hidden = busy !== "Guiding";
   const done = $("doneBtn");
-  const label = { "Hearing the video": "Done", Watching: "Done", Guiding: "Step done", Acting: "Approve", Pointing: "That's it", Listening: "Start / end" }[busy];
+  const label = { "Hearing the video": "Done", Watching: "Done", Guiding: "Step done", Acting: "Approve", Pointing: "That's it", Listening: "Done" }[busy];
+  if (busy === "Acting" && last.startsWith("[approve]")) $("liveLabel").textContent = "Read this, then approve";
   done.hidden = !label;
   if (label) { done.textContent = label + " "; done.append(el("kbd", "", "Enter")); }
 }
@@ -1269,19 +1219,22 @@ function renderChat(scrollDown) {
   const thread = $("thread");
   const atBottom = $("main").scrollHeight - $("main").scrollTop - $("main").clientHeight < 80;
   thread.replaceChildren();
-  if (!S.turns.length && !pending) { for (const g of (S.agent_goals || [])) thread.append(agentGoalEl(g)); thread.append(emptyState()); return; }
+  if (!S.turns.length && !pending && !S.plan && !S.ideas.length) { for (const g of (S.agent_goals || [])) thread.append(agentGoalEl(g)); thread.append(emptyState()); return; }
   // Try again re-sends the question: a failed attempt answered by the same
   // question again is not shown twice (the saved history keeps it).
   const retried = (i) => S.turns[i].speaker === "user" && (S.turns[i + 1] || {}).speaker === "assistant"
     && String(S.turns[i + 1].text).startsWith("(no reply:") && (S.turns[i + 2] || {}).speaker === "user"
     && S.turns[i + 2].text === S.turns[i].text;
-  for (let i = 0; i < S.turns.length; i++) { if (retried(i)) { i++; continue; } thread.append(turnEl(S.turns[i])); }
+  // The plan sits where it was made, as one card; an earlier one is only noted.
+  const made = S.plan ? S.turns.findLastIndex((t) => t.speaker === "assistant" && t.text.startsWith("[plan r" + S.plan.revision + ",")) : -1;
+  for (let i = 0; i < S.turns.length; i++) { if (retried(i)) { i++; continue; } thread.append(i === made ? planCard() : turnEl(S.turns[i])); }
   const last = S.turns[S.turns.length - 1];
   if (S.answered_by && last && last.speaker === "assistant" && !pending && !last.text.startsWith("(no reply:")) {
     thread.append(el("div", "note answered", "answered by " + S.answered_by));
   }
   // The server records the message as soon as it starts; show it once.
   if (pending && S.turns.length <= pendingAt) thread.append(turnEl({ speaker: "user", text: pending }));
+  if (S.plan ? made < 0 : S.ideas.length) thread.append(planCard());
   if (S.suggest && !S.busy && !pending) thread.append(suggestEl(S.suggest));
   for (const g of (S.agent_goals || [])) thread.append(agentGoalEl(g));
   if (S.busy === "Thinking" || S.busy === "Researching" || S.busy === "Planning") {
@@ -1395,26 +1348,41 @@ function shelf() {
   return wrap;
 }
 
-// The home screen's three ways in: what Orbyn is for, before every tool it has.
-let startMode = "";
-// Show me how / Do it for me: the next message becomes the goal of a plan.
+// Show me / Do it: what is in the message box becomes steps in one go. The
+// steps are only drafted here; starting and approving come after (rule 2).
+let nextMode = "";
+const HINT = "Ask, or say what you want done";
 function startAs(mode) {
-  startMode = mode; setTab("chat");
-  $("input").placeholder = mode === "do" ? "What should Orbyn do? You approve the plan first" : "What do you want to do? e.g. add a fade to every slide";
+  nextMode = mode; setTab("chat");
+  $("input").placeholder = mode === "do" ? "What should Orbyn do? For example: add page numbers in Word" : "What do you want to learn? For example: add page numbers in Word";
+  for (const [id, m] of [["showBtn", "guide"], ["doBtn", "do"]]) $(id).classList.toggle("next", m === mode);
   $("input").focus();
 }
+async function stepsFor(mode) {
+  const inp = $("input"), text = inp.value.trim();
+  if (S && S.busy) return;
+  if (!text) {  // nothing new typed: the plan that is here, or ask for a goal
+    if (S && S.plan) { nextMode = mode; setTab("plan"); return; }
+    return startAs(mode);
+  }
+  finishWelcome(); setResearch(false); nextMode = mode;
+  for (const id of ["showBtn", "doBtn"]) $(id).classList.remove("next");
+  inp.value = ""; pending = text; pendingAt = S.turns.length; setTab("chat"); renderChat(true);
+  let ok = true; planWin = ""; planPicked = false;
+  try { const wait = api("plan", { text }); setTimeout(() => poll(true), 120); ok = (await wait).planned; } catch (e) { ok = false; toast(e.message); inp.value = text; }
+  pending = ""; await poll(true); renderChat(true); if (ok) setTab("plan");
+}
+const TRIES = ["Make the text bigger in this app", "Add page numbers in Word", "Turn on dark mode"];
 function starts() {
-  const box = el("div", "starts");
-  const item = (kind, icon, title, about, run) => {
-    const b = el("button", "start"); b.disabled = !!S.busy;
-    const tile = el("span", kind); tile.setAttribute("aria-hidden", "true"); tile.append(iconEl(icon));
-    const words = el("div"); words.append(el("b", "", title), el("small", "", about));
-    b.append(tile, words); b.onclick = run; box.append(b);
+  const box = el("div"), ways = el("div", "ways"), tries = el("div", "tries");
+  const way = (icon, title, about, run) => {
+    const b = el("button", "way"); b.disabled = !!S.busy; b.append(iconEl(icon), el("b", "", title), el("small", "", about)); b.onclick = run; ways.append(b);
   };
-  item("screen", "point", "Show me how", "Say what you want to do in any app; Orbyn points at each step", () => startAs("guide"));
-  item("screen", "play", "Do it for me", "You see every step first; only after you say yes does Orbyn click for you. Esc stops it", () => startAs("do"));
-  item("paper", "eye", "What is this?", "Point at anything on screen and Orbyn says what it is", () => openPoint());
-  return box;
+  way("point", "Show me how", "Orbyn points at each thing to press. You press it.", () => startAs("guide"));
+  way("play", "Do it for me", "You read the steps and say yes. Orbyn does them.", () => startAs("do"));
+  for (const t of TRIES) { const b = el("button", "", t); b.disabled = !!S.busy; b.onclick = () => { $("input").value = t; $("input").focus(); }; tries.append(b); }
+  const what = el("button", "", "What is this?"); what.disabled = !!S.busy; what.title = "Point at anything on screen and Orbyn says what it is"; what.onclick = () => openPoint(); tries.append(what);
+  box.append(ways, tries); return box;
 }
 
 function buddyEl() {
@@ -1433,7 +1401,7 @@ addEventListener("pointermove", (e) => {
 
 function emptyState() {
   const e = el("div", "empty");
-  e.append(buddyEl(), el("h2", "", "What are we doing?"), el("p", "", "Ask anything, or start here."));
+  e.append(buddyEl(), el("h2", "", "What do you want to do?"), el("p", "", "Type it or say it. Orbyn shows you how, or does it for you."));
   if (!welcomeSeen && modelReady === null) checkModel();
   if (!welcomeSeen && modelReady === false) {
     const card = el("div", "welcome"); card.setAttribute("role", "region"); card.setAttribute("aria-label", "Getting started");
@@ -1459,10 +1427,10 @@ function turnEl(t) {
     const w = el("div", "event"); const c = el("span", "chip"); c.append(iconEl("point"), document.createTextNode(text.slice(S.point_prefix.length).trim())); w.append(c); return w;
   }
   if (t.speaker === "assistant" && /^\[teach r\d+\]/.test(text)) {
-    const w = el("div", "event"); const c = el("span", "chip"); c.append(iconEl("check"), document.createTextNode(text.replace(/^\[teach (r\d+)\]\s*/, "Guided plan $1 — "))); w.append(c); return w;
+    const w = el("div", "event"); const c = el("span", "chip"); c.append(iconEl("check"), document.createTextNode(text.replace(/^\[teach (r\d+)\]\s*/, ""))); w.append(c); return w;
   }
   if (t.speaker === "assistant" && /^\[plan r\d+, a proposal/.test(text)) {
-    const w = el("div", "event"); const c = el("button", "chip"); c.append(iconEl("plan"), document.createTextNode("Plan revision " + text.match(/^\[plan r(\d+)/)[1] + " — open Plan")); c.onclick = () => setTab("plan"); w.append(c); return w;
+    const w = el("div", "event"); const c = el("span", "chip"); c.append(iconEl("plan"), document.createTextNode("An earlier plan")); w.append(c); return w;
   }
   const m = el("div", "msg " + (t.speaker === "user" ? "user" : "assistant"));
   if (t.speaker === "user") {
@@ -1523,86 +1491,91 @@ function researchEl(text) {
 }
 
 // ---- plan -------------------------------------------------------------
-function renderPlan() {
-  const root = $("tab-plan"); root.replaceChildren();
-  const head = el("div", "panelhead"); const h = el("h3", "", "Plan");
-  if (S.plan) h.append(el("span", "rev", "revision " + S.plan.revision));
-  const regen = el("button", "secondary", S.plan ? "Redraft" : "Draft from chat");
-  regen.disabled = !!S.busy || !S.goal;
-  regen.onclick = () => act("plan", {}, "Plan drafted");
-  const explore = el("button", "secondary", S.ideas.length ? "Suggest other ways" : "Suggest a few ways");
-  explore.disabled = !!S.busy || !S.goal;
-  explore.onclick = () => act("ideate", {}, "Ways ready");
-  head.append(h);
-  if (S.plan) {
-    const keep = el("button", "secondary", "Save to use again"); keep.disabled = !!S.busy;
-    keep.onclick = async () => { const name = await askText("Name this plan (for example: Weekly report export)", "", "Save"); if (name && name.trim()) act("skill_save", { name: name.trim() }, "Saved: find it under Saved plans"); };
-    head.append(explore, regen, keep);
+// The window the steps are for: the app last in front, unless another is chosen.
+let planWins = null, planWin = "", planWinsAsked = 0, planMore = false, planPicked = false;
+const winKey = (w) => w.app + "|" + w.title;
+async function findWindows() {
+  planWinsAsked = Date.now();
+  try { planWins = (await api("windows")).windows; } catch { return; }  // busy: asked again on the next look
+  if (!planWins.some((w) => winKey(w) === planWin)) {  // the app the goal names, else the one last in front
+    planPicked = false;
+    const said = new Set(S.goal.toLowerCase().split(/\W+/));
+    const named = planWins.find((w) => { const app = w.title.split(" - ").pop().toLowerCase().replace(/^microsoft /, "").split(/\W+/).filter(Boolean); return app.length && app.every((x) => said.has(x)); });
+    planWin = planWins.length ? winKey(named || planWins[0]) : "";
   }
-  root.append(head);
+  if (tab === "chat" && S && S.plan && !S.busy && !typingIn("thread")) renderChat();
+}
+addEventListener("focus", () => { if (S && S.plan && !S.busy) { if (!planPicked) planWin = ""; findWindows(); } });
+async function startPlan(step, doIt) {
+  const shown = planWin;
+  await findWindows();  // it may have closed, or been renamed, since
+  const at = (planWins || []).find((w) => winKey(w) === shown);
+  if (!at) return toast(shown ? "That window closed or changed. Check which window is chosen, then press again." : "Open the app you want to use first, then come back here.");
+  const r = await act(doIt ? "act" : "teach", { step, windows: [at.n], seconds: 600 });
+  if (r) toast(r.result, true);
+}
+function planCard() {
+  const card = el("section", "plancard"); card.id = "tab-plan"; card.setAttribute("aria-label", "Plan");
   if (S.ideas.length) {
+    card.append(el("h3", "", "A few ways to do it"));
     const ideas = el("div", "ideas");
     S.ideas.forEach((idea, i) => {
-      const card = el("div", "idea"); card.append(el("b", "", (i + 1) + ". " + idea.title), el("div", "", idea.summary));
-      if (idea.assumptions.length) card.append(el("div", "note", "Assumes: " + idea.assumptions.join("; ")));
-      if (idea.unknowns.length) card.append(el("div", "note", "Settle first: " + idea.unknowns.join("; ")));
-      const pick = el("button", "secondary", "Plan this"); pick.disabled = !!S.busy;
-      pick.onclick = () => act("plan", { idea: i + 1 }, "Plan drafted");
-      card.append(pick); ideas.append(card);
+      const one = el("div", "idea"); one.append(el("b", "", idea.title), el("div", "", idea.summary));
+      if (idea.assumptions.length) one.append(el("div", "note", "Assumes: " + idea.assumptions.join("; ")));
+      if (idea.unknowns.length) one.append(el("div", "note", "Settle first: " + idea.unknowns.join("; ")));
+      const pick = el("button", "secondary", "Use this one"); pick.disabled = !!S.busy;
+      pick.onclick = () => act("plan", { idea: i + 1 }, "Here are the steps"); one.append(pick); ideas.append(one);
     });
-    root.append(ideas);
+    card.append(ideas);
   }
-  if (!S.plan) {
-    const b = el("div", "planempty");
-    b.append(iconEl("plan"), el("h2", "", S.goal ? "Turn your goal into steps" : "Start with a goal"),
-      el("p", "", S.goal ? "Draft a plan from your conversation, then review and edit every step before using it." : "Ask in Chat. When Orbyn offers to make steps, say yes, and the plan appears here."));
-    const row = el("div", "sheetrow");
-    const primary = el("button", "pill go", S.goal ? "Make a plan from our chat" : "Go to Chat");
-    primary.disabled = !!S.busy;
-    primary.onclick = S.goal ? () => act("plan", {}, "Plan drafted") : () => { setTab("chat"); $("input").placeholder = "Say what you want to get done, for example: add page numbers in Word"; $("input").focus(); };
-    row.append(primary);
-    if (S.goal) { const ideas = el("button", "secondary", "Suggest a few ways"); ideas.disabled = !!S.busy; ideas.onclick = explore.onclick; row.append(ideas); }
-    const file = el("input"); file.type = "file"; file.accept = ".json"; file.hidden = true;
-    file.onchange = async () => { const f = file.files[0]; if (f) act("handoff_import", { data: await f.text() }, "Handoff opened"); };
-    const open = el("button", "secondary", "Open a teammate's handoff"); open.disabled = !!S.busy; open.onclick = () => file.click();
-    if (S.teamwork) row.append(open); b.append(row, file); root.append(b); if ((S.skills || []).length) root.append(skillsCard()); return;
-  }
+  if (!S.plan) return card;
+  const total = S.plan.steps.length, title = el("h3", "", "Here are the steps"); title.append(el("small", "", total + (total === 1 ? " step" : " steps"))); card.append(title);
   const ol = el("ol", "steps");
   S.plan.steps.forEach((text, i) => {
-    const li = el("li", "step"); li.append(el("div", "num", String(i + 1)));
-    const body = el("div", "text");
+    const li = el("li", "step"), body = el("div", "text"); li.append(el("div", "num", String(i + 1)), body);
     if (editing === i) {
-      const inp = el("input"); inp.value = text.replace(/ \[[^\]]*\]$/, ""); inp.maxLength = 300;
-      inp.onkeydown = (e) => { if (e.key === "Enter" && !imeEnter(e)) { const text = inp.value; act("plan_edit", { verb: "edit", args: [String(i + 1), text] }).then((r) => { if (r) { editing = null; settled(inp); } }); } if (e.key === "Escape") { editing = null; renderPlan(); } };
+      const inp = el("input"); inp.value = text.replace(/ \[[^\]]*\]$/, ""); inp.maxLength = 300; inp.setAttribute("aria-label", "Step " + (i + 1));
+      inp.onkeydown = (e) => { if (e.key === "Enter" && !imeEnter(e)) { const text = inp.value; act("plan_edit", { verb: "edit", args: [String(i + 1), text] }).then((r) => { if (r) { editing = null; settled(inp); } }); } if (e.key === "Escape") { e.stopPropagation(); editing = null; renderChat(); } };
       body.append(inp); setTimeout(() => inp.focus());
     } else body.append(document.createTextNode(text));
     const acts = el("div", "acts");
-    const show = el("button", "show"); show.append(iconEl("play"), document.createTextNode(" Show me")); show.onclick = () => openTeach(i + 1);
-    const ed = el("button", "", "Edit"); ed.onclick = () => { editing = i; renderPlan(); };
+    const from = el("button", "show", "Start here"); from.onclick = () => startPlan(i + 1, false);
+    const ed = el("button", "", "Edit"); ed.onclick = () => { editing = i; renderChat(); };
     const dr = el("button", "", "Remove"); dr.onclick = () => act("plan_edit", { verb: "drop", args: [String(i + 1)] });
-    [show, ed, dr].forEach((b) => (b.disabled = !!S.busy));
-    acts.append(show, ed, dr); body.append(acts); li.append(body); ol.append(li);
+    (i ? [from, ed, dr] : [ed, dr]).forEach((b) => { b.disabled = !!S.busy; b.setAttribute("aria-label", b.textContent + ", step " + (i + 1)); acts.append(b); });
+    li.append(acts); ol.append(li);
   });
-  root.append(ol);
-  if (S.skill_repair) root.append(repairCard());
-  if ((S.skills || []).length) root.append(skillsCard());
-  if (S.plan_memories.length) root.append(el("div", "note", "Made with what Orbyn remembers: " + S.plan_memories.join(" · ")));
-  const row = el("div", "addrow"); const inp = el("input"); inp.placeholder = "Add a step…"; inp.maxLength = 300;
-  const add = el("button", "secondary", "Add"); add.onclick = () => inp.value.trim() && act("plan_edit", { verb: "add", args: [inp.value] }).then((r) => r && settled(inp));
-  inp.onkeydown = (e) => e.key === "Enter" && !imeEnter(e) && add.click();
-  row.append(inp, add); root.append(row);
-  const go = el("button", "cta"); go.append(iconEl("play"), document.createTextNode("Guide me from step 1")); go.disabled = !!S.busy; go.onclick = () => openTeach(1);
-  const doit = el("button", "secondary", "Do it for me"); doit.disabled = !!S.busy; doit.onclick = () => openTeach(1, true);
-  const hand = el("button", "secondary", "Hand off to a teammate"); hand.disabled = !!S.busy;
-  hand.onclick = async () => {
-    const name = await askText("Your name, so your teammate knows who it is from:");
-    if (name === null) return;
-    const r = await act("handoff_export", { name });
-    if (r && r.path) toast("Saved " + r.path + " — send it to your teammate. Only the goal, steps and sources are in it.", true);
-  };
-  const second = el("button", "secondary", "Second opinion"); second.disabled = !!S.busy;
-  second.title = "Another look at the plan before Orbyn does it: missing, risky or unclear steps. It advises; you decide.";
-  second.onclick = async () => {
+  card.append(ol);
+  if (planWins === null && !S.busy && Date.now() - planWinsAsked > 3000) findWindows();
+  const where = el("label", "planwhere", "In"), pick = el("select"); pick.setAttribute("aria-label", "Which window");
+  for (const w of planWins || []) { const o = el("option", "", w.title || w.app.replace(/\.exe$/i, "")); o.value = winKey(w); pick.append(o); }
+  if (!pick.options.length) pick.append(el("option", "", planWins === null ? "Finding your windows\u2026" : "Open the app you want to use, then come back"));
+  pick.value = planWin || pick.options[0].value; pick.disabled = !!S.busy; pick.onchange = () => { planWin = pick.value; planPicked = true; pick.blur(); };
+  where.append(pick); card.append(where);
+  const go = el("div", "plango"), guide = el("button"), doit = el("button");
+  guide.append(iconEl("point"), document.createTextNode("Show me")); guide.onclick = () => startPlan(1, false);
+  doit.append(iconEl("play"), document.createTextNode("Do it for me")); doit.onclick = () => startPlan(1, true);
+  (nextMode === "do" ? doit : guide).className = "first";
+  guide.disabled = doit.disabled = !!S.busy; go.append(guide, doit); card.append(go);
+  card.append(el("div", "note", nextMode === "do" ? "Do it for me asks for your yes once more before the first click. Esc stops it." : "Show me only points; you do the pressing. Do it for me asks for your yes first."));
+  if (S.runs && S.runs[0] && S.runs[0].ended.startsWith("interrupted")) card.append(el("div", "note", "Orbyn\u2019s last run was " + S.runs[0].ended + "."));
+  if (S.resume) {
+    const box = el("div", "note", `The last run stopped before the end. Look at the app: did step ${S.resume} already happen?`), row = el("div", "sheetrow");
+    const from = (n, words) => { const b = el("button", "secondary", words); b.disabled = !!S.busy; b.title = "You see and approve the steps again first"; b.onclick = () => startPlan(n, true); row.append(b); };
+    from(S.resume, `No: go on from step ${S.resume}`);
+    if (S.resume < total) from(S.resume + 1, `Yes: go on from step ${S.resume + 1}`);
+    box.append(row); card.append(box);
+  }
+  if (S.skill_repair) card.append(repairCard());
+  if (S.plan_memories.length) card.append(el("div", "note", "Made with what Orbyn remembers: " + S.plan_memories.join(" · ")));
+  const more = el("details", "more"); more.open = planMore; more.ontoggle = () => { planMore = more.open; };
+  const add = el("div", "addrow"), inp = el("input"); inp.placeholder = "Add a step…"; inp.maxLength = 300; inp.setAttribute("aria-label", "Add a step");
+  const addB = el("button", "secondary", "Add"); addB.onclick = () => inp.value.trim() && act("plan_edit", { verb: "add", args: [inp.value] }).then((r) => r && settled(inp));
+  inp.onkeydown = (e) => e.key === "Enter" && !imeEnter(e) && addB.click(); add.append(inp, addB);
+  const row = el("div", "sheetrow"), tool = (words, title, run) => { const b = el("button", "secondary", words); b.title = title; b.disabled = !!S.busy; b.onclick = run; row.append(b); return b; };
+  tool("Write new steps", "Draft the steps again from this chat", () => act("plan", {}, "New steps are ready"));
+  tool("Other ways", "A few different ways to do it", () => act("ideate", {}, "Ways ready"));
+  const second = tool("Second opinion", "Missing, risky or unclear steps. It advises; you decide.", async () => {
     const r = await act("critique", {}); if (!r || !r.result) return;
     const sheet = $("sheet"); sheet.replaceChildren(el("h3", "", "Second opinion on the plan"));
     const lines = r.result.split("\n"); const head = lines.shift();
@@ -1612,20 +1585,21 @@ function renderPlan() {
     sheet.append(el("div", "note", "Advice only: it does not change or block the plan. You still approve every step."));
     const row = el("div", "sheetrow");
     const edit = el("button", "secondary", "Edit the plan"); edit.onclick = closeSheet;
-    const go = el("button", "cta", "Do it for me"); go.onclick = () => { closeSheet(); openTeach(1, true); };
+    const go = el("button", "cta", "Do it for me"); go.onclick = () => { closeSheet(); startPlan(1, true); };
     row.append(edit, go); sheet.append(row); openSheet();
-  };
-  root.append(go, doit, second); if (S.teamwork) root.append(hand);
-  if (S.runs && S.runs[0] && S.runs[0].ended.startsWith("interrupted")) root.append(el("div", "note", "Orbyn\u2019s last run was " + S.runs[0].ended + "."));
-  if (S.resume) {
-    const box = el("div", "note", `The last run stopped before the end. Look at the app: did step ${S.resume} already happen?`), row = el("div", "sheetrow");
-    const from = (n, words) => { const b = el("button", "secondary", words); b.disabled = !!S.busy; b.title = "You see and approve the steps again first"; b.onclick = () => openTeach(n, true); row.append(b); };
-    from(S.resume, `No: go on from step ${S.resume}`);
-    if (S.resume < S.plan.steps.length) from(S.resume + 1, `Yes: go on from step ${S.resume + 1}`);
-    box.append(row); root.append(box);
-  }
-  root.append(el("div", "note", "Each edit makes a new revision. Guide me points at real controls; Do it for me clicks and types after you approve the plan."));
+  });
+  tool("Save to use again", "Find it later under History", async () => { const name = await askText("Name this plan (for example: Weekly report export)", "", "Save"); if (name && name.trim()) act("skill_save", { name: name.trim() }, "Saved: find it under History"); });
+  tool("More windows and limits", "Work across several windows, set a time limit, or name things never to click", () => openTeach(1, nextMode === "do"));
+  if (S.teamwork) tool("Hand off to a teammate", "Only the goal, steps and sources", async () => {
+    const name = await askText("Your name, so your teammate knows who it is from:");
+    if (name === null) return;
+    const r = await act("handoff_export", { name });
+    if (r && r.path) toast("Saved " + r.path + " — send it to your teammate. Only the goal, steps and sources are in it.", true);
+  });
+  more.append(el("summary", "", "Change the plan"), add, row); card.append(more);
+  return card;
 }
+function backEl() { const b = el("button", "back"); b.append(iconEl("back"), document.createTextNode("Back to chat")); b.onclick = () => { setTab("chat"); $("input").focus(); }; return b; }
 
 // ---- brain ------------------------------------------------------------
 function renderBrain() {
@@ -1634,7 +1608,7 @@ function renderBrain() {
   const head = el("div", "settingshead"); head.append(el("h3", "brain-title", "Settings"));
   const theme = el("button", "iconbtn"); theme.innerHTML = ICON.moon;
   theme.title = "Switch light/dark"; theme.setAttribute("aria-label", "Switch theme"); theme.onclick = switchTheme;
-  head.append(theme); root.replaceChildren(head);
+  head.append(theme); root.replaceChildren(backEl(), head);
   const nav = el("div", "brainviews"); nav.setAttribute("role", "group"); nav.setAttribute("aria-label", "Settings sections");
   for (const [name, label] of [["personal", "Memory"], ["setup", "Setup"], ...(S.company_brain_available ? [["company", "Company"]] : [])]) {
     const button = el("button", "", label); button.dataset.brainView = name;
@@ -2283,7 +2257,7 @@ function openWatch() {
   });
 }
 // Any how-to becomes a live walkthrough: a help page or pasted steps turn
-// into a plan of real controls, shown on screen with Guide me.
+// into a plan of real controls, shown on screen with Show me.
 async function openHowTo() {
   const where = await askText("Paste the web address of a how-to (https://...), or paste its steps here. Orbyn reads it on this computer; only the steps go to your model, as text it treats as data, never as instructions.", "", "Make steps");
   if (!where || !where.trim()) return;
@@ -2291,7 +2265,7 @@ async function openHowTo() {
   const body = /^https:\/\/\S+$/.test(text) ? { url: text } : { material: text, name: "pasted steps" };
   setTab("plan");
   const r = await act("plan_from_guide", body);
-  if (r) toast(r.steps + " step(s) from " + r.from + ": check them, then Show me or Guide me from step 1", true);
+  if (r) toast(r.steps + " step(s) from " + r.from + ": check them, then press Show me", true);
 }
 
 // Any tutorial video becomes a walkthrough: Orbyn hears what this PC plays,
@@ -2301,7 +2275,7 @@ async function openVideo() {
   if (note === null) return;
   setTab("chat");
   const r = await act("plan_from_video", { note: (note || "").trim() });
-  if (r) { toast(r.steps + " step(s) from the video: check them, then Guide me from step 1", true); setTab("plan"); }
+  if (r) { toast(r.steps + " step(s) from the video: check them, then press Show me", true); setTab("plan"); }
 }
 
 // A replayed skill found a renamed control: offer to update it (never automatic).
@@ -2328,7 +2302,7 @@ function skillsCard() {
     row.append(el("span", "", (team ? name.slice(5) : name).replace(/-/g, " ")));
     if (team) { const chip = el("span", "chip", "from your team"); chip.style.marginLeft = "6px"; row.append(chip); }
     const use = el("button", "secondary", "Use"); use.style.marginLeft = "auto"; use.disabled = !!S.busy;
-    use.onclick = () => act("skill_use", { name }, "Skill loaded as the plan");
+    use.onclick = () => act("skill_use", { name }, "Here are the saved steps").then((r) => r && setTab("plan"));
     const del = el("button", "secondary", "Delete"); del.style.marginLeft = "6px"; del.disabled = !!S.busy;
     del.onclick = async () => { if (await askConfirm("Delete the skill " + name.replace(/-/g, " ") + "?", "Delete")) act("skill_delete", { name }, "Skill deleted"); };
     row.append(use, del); card.append(row);
@@ -2373,7 +2347,7 @@ async function openToolRun(server) {
 
 function openTeach(step, doIt) {
   const sel = el("select"); [["300", "5 min"], ["600", "10 min"], ["1200", "20 min"]].forEach(([v, t]) => { const o = el("option", "", t); o.value = v; sel.append(o); });
-  const title = (doIt ? "Do it for me from step " : "Guide me from step ") + step;
+  const title = (doIt ? "Do it for me from step " : "Show me from step ") + step;
   const note = doIt
     ? "Choose the windows to work across. Orbyn shows the plan; press Done to approve, then it clicks and types for you. ESC stops it at once."
     : "Choose the windows to work across. Orbyn points; you click. Press Enter here when a step is done.";
@@ -2392,7 +2366,7 @@ function openTeach(step, doIt) {
 function setResearch(on) {
   researchMode = on; $("researchBtn").setAttribute("aria-pressed", String(on));
   $("composer").classList.toggle("research", on);
-  $("input").placeholder = on ? "Ask the web — answers cite their sources…" : "Message Orbyn…";
+  $("input").placeholder = on ? "What should Orbyn look up?" : HINT;
 }
 async function send() {
   const inp = $("input"); const text = inp.value.trim();
@@ -2401,26 +2375,26 @@ async function send() {
   inp.value = ""; pending = researchMode ? "[research] " + text : text; pendingAt = S.turns.length;
   const action = researchMode ? "research" : "say";
   setTab("chat"); renderChat(true);
-  const mode = startMode; startMode = ""; inp.placeholder = "Message Orbyn\u2026";
+  inp.placeholder = HINT; for (const id of ["showBtn", "doBtn"]) $(id).classList.remove("next");
   let ok = true;
   let did = "";
   try { did = ((await api(action, { text })) || {}).did || ""; } catch (e) { ok = false; toast(e.message); inp.value = text; }
   pending = ""; await poll(true); renderChat(true);
   if (did === "ideate" || did === "plan") setTab("plan");
-  if (ok && mode && !researchMode) {  // a home start: straight to a plan to read
-    const plan = await act("plan", { idea: 0 });
-    if (plan) { setTab("plan"); toast(mode === "do" ? "Read the plan, then press Do it for me. You approve before anything happens." : "Read the plan, then press Guide me.", true); }
-  }
   if (ok && action === "research") setResearch(false);  // one question at a time; it never stays on silently
 }
 $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !imeEnter(e) && !(S && S.busy)) { e.preventDefault(); send(); } });
 $("sendBtn").onclick = send;
 $("researchBtn").onclick = () => setResearch(!researchMode);
 $("toolsBtn").onclick = openToolsMenu;
-$("voiceBtn").onclick = async () => {
+$("showBtn").onclick = () => stepsFor("guide");
+$("doBtn").onclick = () => stepsFor("do");
+$("voiceBtn").onclick = async () => {  // press, talk; it stops by itself, or press again
+  if (S && S.busy === "Listening") return $("doneBtn").click();
+  setTab("chat"); setTimeout(() => poll(true), 120);
   const r = await act("voice", {});
-  if (r && r.draft) { $("input").value = r.draft; $("input").focus(); }
-  else if (r) toast("Nothing was heard.");
+  if (r && r.draft) { const inp = $("input"); inp.value = (inp.value.trim() + " " + r.draft).trim(); inp.focus(); }
+  else if (r) toast("Orbyn did not hear anything. Check the microphone, then try again.");
 };
 $("doneBtn").onclick = () => api("signal").catch(() => {});
 $("rightBtn").onclick = () => act("rate_step", { verdict: "right" }, "Thanks: noted as right");
@@ -2444,21 +2418,18 @@ document.addEventListener("keydown", (e) => {
 });
 
 function setTab(name) {
-  const toPlan = name === "plan";  // the plan is the top of Activity
-  if (toPlan) name = "work";
+  const toPlan = name === "plan";  // the plan is a card in the chat
+  if (toPlan) name = "chat";
   if (name === "work" && tab !== "work" && todayData && Date.now() - todayAt > 60000) loadToday();
-  tab = name;
-  document.querySelectorAll("nav button").forEach((b) => {
-    const active = b.dataset.tab === name;
-    b.setAttribute("aria-selected", String(active)); b.tabIndex = active ? 0 : -1;
-  });
+  tab = name; $("historyBtn").setAttribute("aria-pressed", String(name === "work"));
   for (const t of ["chat", "brain", "work"]) $("tab-" + t).hidden = t !== name;
   $("settingsBtn").setAttribute("aria-pressed", String(name === "brain"));
   document.querySelector("footer").hidden = name === "brain";  // not a place to chat
   if (S) render(name === "chat");
-  if (toPlan && $("tab-plan")) { $("main").scrollTop = 0; $("tab-plan").scrollIntoView({ block: "start" }); }
+  if (toPlan) { if (!planWins || !planWin) findWindows(); if ($("tab-plan")) $("tab-plan").scrollIntoView({ block: "nearest" }); }
 }
-$("settingsBtn").innerHTML = ICON.gear;
+$("settingsBtn").innerHTML = ICON.gear; $("historyBtn").innerHTML = ICON.clock;
+$("historyBtn").onclick = () => setTab(tab === "work" ? "chat" : "work");
 $("newChatBtn").innerHTML = ICON.plus;
 $("findChatBtn").innerHTML = ICON.find;
 $("findChatBtn").onclick = async () => {
@@ -2476,15 +2447,6 @@ $("newChatBtn").onclick = async () => {
   await act("new_chat", {}); setTab("chat"); $("input").focus();
 };
 $("settingsBtn").onclick = () => setTab(tab === "brain" ? "chat" : "brain");
-document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
-document.querySelector("nav").addEventListener("keydown", (e) => {
-  const tabs = [...document.querySelectorAll('nav button[role="tab"]')];
-  const i = tabs.indexOf(document.activeElement);
-  if (i < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-  const next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
-  setTab(tabs[next].dataset.tab); tabs[next].focus(); e.preventDefault();
-});
-
 // theme
 function switchTheme() {
   // The opposite of what is shown; choosing what Windows already uses clears
@@ -2493,9 +2455,10 @@ function switchTheme() {
   try { if (next === systemTheme()) localStorage.removeItem("orbyn-theme"); else localStorage.setItem("orbyn-theme", next); } catch {}
 }
 
-$("toolsBtn").innerHTML = ICON.plus + "Tools";
-$("voiceBtn").innerHTML = ICON.mic + "Voice";
-$("researchBtn").innerHTML = ICON.globe + "Research";
+$("toolsBtn").innerHTML = ICON.plus;
+$("voiceBtn").innerHTML = ICON.mic;
+$("researchBtn").innerHTML = ICON.globe;
+$("showBtn").innerHTML = ICON.point + "Show me"; $("doBtn").innerHTML = ICON.play + "Do it";
 $("sendBtn").innerHTML = ICON.send;
 if (["plan", "brain", "work"].includes(location.hash.slice(1))) setTab(location.hash.slice(1));
 poll(true);

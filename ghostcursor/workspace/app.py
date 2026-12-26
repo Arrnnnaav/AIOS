@@ -1947,6 +1947,18 @@ class App:
 
             self.run("Signing in", lambda: chatgpt.sign_in(cancelled=self.stop.is_set))
             return {}
+        if action == "windows":
+            from ghostcursor.harness.binding import bindable_windows
+
+            self.windows = [
+                w for w in bindable_windows() if not w.title.startswith(APP_TITLE)
+            ]
+            return {
+                "windows": [
+                    {"n": n, "app": w.executable, "title": w.title[:80]}
+                    for n, w in enumerate(self.windows)
+                ]
+            }
         # Read-only actions above return before here and keep the offer;
         # anything that changes state belongs below this line.
         offered, about = ws.suggestion, self.offer_about
@@ -2213,10 +2225,16 @@ class App:
             return {}
         if action == "plan":
             idea = _whole(body.get("idea"))
+            if text:  # Show me / Do it: the message is the goal, and the steps come at once
+                ws._say("user", text)
+                ws.work_on(text)
             plan = self.run("Planning", lambda: ws.make_plan(idea, cancelled=self.stop.is_set))
+            if plan is None and text:  # in the chat, with Try again beside it
+                ws._say("assistant", "(no reply: no model answered, so there are no steps yet)")
+                return {"planned": False}
             if plan is None:
                 raise ValueError("No plan: the model is not available.")
-            return {}
+            return {"planned": True}
         if action == "chat_search":  # past chats on this computer; nothing leaves
             from ghostcursor.brief import search_briefs
 
@@ -2276,18 +2294,6 @@ class App:
             if undoing:  # still the undo, with one step changed
                 self._undo_plan = ws.plan
             return {}
-        if action == "windows":
-            from ghostcursor.harness.binding import bindable_windows
-
-            self.windows = [
-                w for w in bindable_windows() if not w.title.startswith(APP_TITLE)
-            ]
-            return {
-                "windows": [
-                    {"n": n, "app": w.executable, "title": w.title[:80]}
-                    for n, w in enumerate(self.windows)
-                ]
-            }
         if action == "point":
             hwnds = self.hwnds(body.get("windows", []))
             ref = self.run("Pointing", lambda: self._point(hwnds))
@@ -2796,16 +2802,35 @@ class App:
 
     def _voice(self):
         from ghostcursor.harness.teach_live import _escape_pressed
-        from ghostcursor.voice import dictate_goal
+        from ghostcursor.listen import record_utterance
+        from ghostcursor.voice import dictate_goal, transcribe
 
-        # Enter/Done starts and ends; the draft goes to the composer for the
-        # user to correct and send, so ``ask`` keeps it as is.
-        return dictate_goal(
+        # The button starts it; a pause, the button again or Done ends it. The
+        # draft goes to the composer for the user to correct and send, so
+        # ``ask`` keeps it as is.
+        pressed, failed = [True], []
+
+        def write_down(samples):
+            try:
+                return transcribe(samples)
+            except Exception as exc:  # noqa: BLE001 - said below, not "heard nothing"
+                failed.append(exc)
+                return ""
+
+        said = dictate_goal(
             time.monotonic() + 120,
             ask=lambda _prompt: "",
-            enter=self.signalled,
+            enter=lambda: pressed.pop() if pressed else self.signalled(),
             escape=lambda: _escape_pressed() or self.stop.is_set(),
+            record=record_utterance,
+            transcribe=write_down,
         )
+        if failed:
+            raise ValueError(
+                "Orbyn could not start its speech model. It is fetched once (about 145 MB): "
+                "check the internet connection and try again."
+            )
+        return said
 
     def _brain(self, body) -> str:
         brain = self.ws.brain

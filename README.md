@@ -43,32 +43,35 @@ application (D193).
 - **Voice dictation** — speak text with spoken punctuation and formatting
   commands; it saves to a file or the Brain, and never types into an app on its
   own (that stays behind the Act gate).
-- **Talk, no commands** — two tabs: Chat and Activity (Settings behind
-  the gear). After a reply Orbyn may ask "Want me to look this up on the web,
+- **Talk, no commands** — the chat is the one main view (History behind
+  the clock, Settings behind the gear). After a reply Orbyn may ask "Want me to look this up on the web,
   with sources?"; a plain yes (a fixed list of words, never a model's guess)
   starts it, anything else is an ordinary message (D200). Nothing on the
   screen moves without its own approval.
 - **Tools** — one button in the message box opens every tool once, under one
   name, with a find box (D201).
-- **Activity** — the current plan at the top, then today (when there is
-  something on it), recent runs, a card for running work and the newest
-  finished research, background research, and the folded routines and
-  reusable agents. Unfinished work is marked interrupted after restart.
+- **Show me / Do it** — type or say what you want and press one of the two: the
+  steps appear as a card in the chat, for the app last in front, and **Show me**
+  points while **Do it for me** asks for your yes and then does them (D214).
+- **Speak** — press the microphone and talk; it stops by itself when you pause
+  and puts your words in the box. Or hold Ctrl+Alt+Space, or say "Hey Bro".
+- **History** — today (when there is something on it), recent runs with Undo,
+  saved plans, research, and the folded routines and reusable agents. Unfinished work is marked interrupted after restart.
 - **Settings** — Memory (with an Add box; a key or password is refused),
   Setup (the account first, the rest folded: privacy, this computer, doing
   things for you, connections, working with others, checks), and Company
   when a Company Brain exists.
 - **Background research** — start cited research, deep research (which also
   files cited claims to the Brain for you to review) or a crew (a goal split
-  into read-only steps) in Activity, close the window, and return to a locally
+  into read-only steps) in History, close the window, and return to a locally
   saved answer. Download a finished result as Markdown
   directly from its card, ask a one-off follow-up about it (Orbyn sends only
   the parts that match your question), or Keep up to five important results at the top of
-  Activity so new jobs do not evict them. Archive hides a finished result until you
+  History so new jobs do not evict them. Archive hides a finished result until you
   choose Show archived; unkept archived results still age out of the 20-job
   inbox. One workspace job runs at a time;
   Stop cancels it cooperatively. A crash marks it interrupted without retry.
-- **Routines** — schedule hourly, daily, weekday or weekly research from Activity. Enabled
+- **Routines** — schedule hourly, daily, weekday or weekly research from History. Enabled
   routines run while Orbyn and the PC are awake, even with the window closed;
   pause, resume, run now, delete or Quit Orbyn there. A missed time runs once
   after wake, with no catch-up burst. A failed run (say a network blip) tries
@@ -141,7 +144,7 @@ on the same card, and the bar steps aside for full-screen apps. The island expan
 work runs and briefly when a background job ends. **Hide** dismisses it
 while idle; **Ctrl+Alt+O**, or resting the pointer where it was, recalls it.
 Work and new results reveal a hidden island and it tucks away again
-afterwards; **Open** goes to Activity while a job runs or has a new result. Orbyn's
+afterwards; **Open** goes to History while a job runs or has a new result. Orbyn's
 face stays beside your pointer; clicks go through it. While it works or listens
 it says what it is doing ("Listening", "Thinking"), never your question. Settings ›
 Setup › This computer › Companion shows it only then. **Stop** signals the

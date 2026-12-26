@@ -279,18 +279,9 @@ def transcribe(samples) -> str:
 
     if len(samples) < RATE // 10 or float(np.max(np.abs(samples))) < 1e-5:
         return ""
-    from faster_whisper import WhisperModel
+    from ghostcursor.listen import _model  # loaded once and kept, for every way to speak
 
-    print(
-        f"Loading {WHISPER_MODEL} (first use downloads model weights; no audio is sent)."
-    )
-    from ghostcursor import policy
-
-    # Never download weights unless the organisation lets Hugging Face be
-    # contacted: local-only, or an AllowedProviders list that omits it.
-    local = not policy.allows("huggingface")
-    model = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8", local_files_only=local)
-    segments, _ = model.transcribe(samples, language="en", beam_size=1, vad_filter=True)
+    segments, _ = _model(WHISPER_MODEL).transcribe(samples, language="en", beam_size=1, vad_filter=True)
     segments = list(segments)
     text = " ".join(s.text.strip() for s in segments)
     return apply_spoken_commands(

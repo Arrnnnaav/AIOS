@@ -21,17 +21,19 @@ what happened. Use made-up documents, not real customer data.
    type "no thanks" instead: it is an ordinary message and nothing starts.
 6b. Settings, Memory: add "I like short steps"; it is kept. Add "my password
    is hunter2": it is not kept.
-7. Tools (in the message box), Show me how: "save a file as PDF in Notepad";
-   the plan appears at the top of Activity.
-8. Guide me on step 1 with Notepad chosen: the pointer sits on a real control.
+7. Type "save a file as PDF in Notepad" and press Show me (beside Send): the
+   steps appear as a card in the chat, with the app they are for.
+7a. Press the microphone, say the same, and pause: it stops by itself and the
+   words are in the box.
+8. Show me on the card with Notepad chosen: the pointer sits on a real control.
    Press Right or Wrong. Esc stops it.
 9. Do it for me on a harmless plan: nothing happens before you approve; Esc
    stops it; a step that deletes or sends asks again.
 10. Tools, Watch me do it: two clicks in Notepad become a plan; Save to use
-    again; it is listed under Saved plans in Activity.
+    again; it is listed under Saved plans in History.
 11. Tools, Ask a file with a PDF and with a Word file. Find a tool: type
     "pdf" and only the file tools stay.
-12. Activity, Background jobs: start research, close the window, reopen, the
+12. History (the clock), Research: start research, close the window, reopen, the
     answer is there.
 
 ## By YC request (Winter 2027)

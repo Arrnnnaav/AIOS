@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A calmer window: the chat is the one main view, and steps appear in it as a
+  card. Type or say what you want, then press Show me or Do it; Orbyn picks the
+  app you were just in. History (the clock) keeps runs, saved plans, research.
+- Speaking takes one press: Orbyn stops by itself when you pause, and says so
+  when the microphone gives only silence or its speech model is missing.
 - Orbyn's face stays beside your pointer. It watches where you point, says
   what it is doing while it works or listens, says when it waits for you, and
   how the work ended. Settings, Setup, This computer turns it off when idle.

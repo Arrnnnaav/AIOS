@@ -448,7 +448,7 @@ def test_offline_dictation_never_downloads_whisper_weights(monkeypatch):
 
     import numpy as np
 
-    from ghostcursor import settings, voice
+    from ghostcursor import listen, settings, voice
 
     seen = {}
 
@@ -461,7 +461,9 @@ def test_offline_dictation_never_downloads_whisper_weights(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=Whisper))
     settings.set_local_only(True)
+    listen._model.cache_clear()
     voice.transcribe(np.full(voice.RATE, 0.1, dtype="float32"))
+    listen._model.cache_clear()
     assert seen.get("local_files_only") is True
 
 

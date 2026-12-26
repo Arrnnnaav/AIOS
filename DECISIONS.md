@@ -9022,3 +9022,23 @@ Chat and Activity (D201).
 which are tools of their own; handing a plan over (off unless teamwork is on);
 the two audit event names, so an older log still verifies. The code is in git
 before this change.
+
+## D214 — The chat is the one main view, and Show me / Do it is one press (owner decision)
+
+**Decision (27 Dec 2026).** The owner found the window and its Activity tab
+unclear and asked for the chat to stay on and for teaching and doing to be
+quick. The tabs of D201 are gone. The plan is a card in the chat where it was
+made. Show me and Do it, beside Send, turn the typed words into steps at once.
+The card starts for one window, chosen by Orbyn and shown, instead of the
+sheet of tick boxes, which stays under Change the plan for several windows,
+a time limit or a deny list. Activity becomes History, behind the clock.
+
+**Unchanged (rules 1 to 4):** drafting starts nothing; Do it for me still shows
+the whole plan and waits for the yes, asks again before risky controls, and Esc
+and the time limit stop it. A chosen window that is gone starts nothing.
+
+**Voice.** The microphone button needed Enter to start and Enter to end, and a
+missing speech model read as "heard nothing". Now one press listens, a pause
+ends it, the small model stands in when the better one cannot be had, and a
+microphone that gives only silence is named. The words still only fill the
+message box.

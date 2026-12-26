@@ -1317,14 +1317,12 @@ def test_chat_plan_and_brain_views_keep_a_clear_next_action(served):
             page = edge.new_page(viewport={"width": 500, "height": 800})
             page.goto(f"http://127.0.0.1:{port}/?t=secret-token#chat")
             page.get_by_role(
-                "heading", name="What are we doing?"
+                "heading", name="What do you want to do?"
             ).wait_for()
-            page.get_by_role("tab", name="Activity").click()  # the plan is the top of Activity
-            page.get_by_role("button", name="Go to Chat").click()
-            assert (
-                page.get_by_role("tab", name="Chat").get_attribute("aria-selected")
-                == "true"
-            )
+            assert page.get_by_role("tab").count() == 0  # the chat is the one main view
+            page.get_by_role("button", name="History").click()
+            page.get_by_role("button", name="Back to chat").click()
+            assert page.get_by_role("region", name="Chat").is_visible()
             assert (
                 page.evaluate("document.activeElement.getAttribute('aria-label')")
                 == "Message"
@@ -1347,6 +1345,50 @@ def test_chat_plan_and_brain_views_keep_a_clear_next_action(served):
                 page.locator("#tab-brain").get_by_text("[object Object]").count() == 0
             )
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        finally:
+            edge.close()
+
+
+@pytest.mark.interactive
+def test_typing_then_do_it_shows_the_steps_and_starts_in_the_shown_window(served, monkeypatch):
+    """Do it only drafts; the card's own button starts, in the window the card
+    shows, and a window that has gone starts nothing (D214)."""
+
+    playwright = pytest.importorskip("playwright.sync_api")
+    app, port = served
+    started, real = [], app.handle
+    windows = [{"n": 0, "app": "notepad.exe", "title": "notes - Notepad"},
+               {"n": 1, "app": "WINWORD.EXE", "title": "Report - Word"}]  # fmt: skip
+
+    def handle(action, body):
+        if action == "windows":
+            return {"windows": list(windows)}
+        if action in ("teach", "act"):
+            started.append((action, body))
+            return {"result": "ok"}
+        return real(action, body)
+
+    monkeypatch.setattr(app, "handle", handle)
+    with playwright.sync_playwright() as browser:
+        edge = browser.chromium.launch(executable_path=str(appmod.EDGE), headless=True)
+        try:
+            page = edge.new_page(viewport={"width": 500, "height": 800})
+            page.goto(f"http://127.0.0.1:{port}/?t=secret-token#chat")
+            page.get_by_role("textbox", name="Message").fill("add page numbers in Word")
+            page.get_by_role("button", name="Do it", exact=True).click()
+            card = page.get_by_role("region", name="Plan")
+            card.get_by_role("listitem").first.wait_for()
+            where = card.get_by_role("combobox", name="Which window")
+            card.get_by_role("option", name="Report - Word").wait_for(state="attached")
+            assert where.input_value() == "WINWORD.EXE|Report - Word"  # the app the goal names
+            assert started == []  # the steps alone start nothing
+            card.get_by_role("button", name="Do it for me").click()
+            page.wait_for_timeout(500)
+            assert started == [("act", {"step": 1, "windows": [1], "seconds": 600})]
+            windows.pop()  # Word was closed
+            card.get_by_role("button", name="Show me", exact=True).click()
+            page.get_by_text("That window closed or changed").wait_for()
+            assert len(started) == 1
         finally:
             edge.close()
 
@@ -1377,7 +1419,7 @@ def test_first_run_guide_uses_existing_setup_and_remembers_dismissal(served, mon
             )
             assert page.evaluate("document.activeElement.textContent") == "Setup"
             page.reload()
-            page.get_by_role("tab", name="Chat").click()
+            page.evaluate("setTab('chat')")
             assert page.get_by_role("region", name="Getting started").count() == 0
             assert page.evaluate("localStorage.getItem('orbyn-welcome-v1')") == "seen"
 
@@ -1422,9 +1464,7 @@ def test_saved_research_card_downloads_markdown(served, tmp_path):
                 accept_downloads=True, viewport={"width": 500, "height": 800}
             )
             page.goto(f"http://127.0.0.1:{port}/?t=secret-token#work")
-            stage = page.get_by_role("region", name="Current work cards")
-            stage.get_by_role("heading", name=question).wait_for()
-            stage.get_by_role("button", name="Read result").click()
+            page.get_by_role("button", name="View result").click()
             page.get_by_role("dialog", name="Research result").wait_for()
             page.get_by_role("button", name="Close", exact=True).click()
             page.get_by_role("button", name="Keep", exact=True).click()
@@ -1433,7 +1473,6 @@ def test_saved_research_card_downloads_markdown(served, tmp_path):
             page.get_by_role("button", name="Archive", exact=True).click()
             page.get_by_role("button", name="Show archived (1)").wait_for()
             assert page.get_by_role("button", name="View result").count() == 0
-            assert stage.get_by_role("button", name="Read result").count() == 0
             page.get_by_role("button", name="Show archived (1)").click()
             page.get_by_role("button", name="Restore").wait_for()
             page.get_by_role("button", name="Restore").click()
@@ -3184,6 +3223,48 @@ def test_chat_offers_a_job_and_a_plain_yes_starts_it(served):
     app.handle("say", {"text": "sure"})
     assert asked == ["solar subsidies in India"]
     assert said[-2:] == ["yes, but only for Kerala", "sure"]
+
+
+def test_show_me_and_do_it_make_the_steps_for_what_was_typed(served, monkeypatch):
+    """One press: the words are the goal and the steps come at once. Nothing
+    starts by itself, and a model that is away is said in the chat."""
+
+    app, _ = served
+    app.handle("say", {"text": "hello there"})
+    assert app.handle("plan", {"text": "add page numbers in Word"}) == {"planned": True}
+    assert app.ws.goal == "add page numbers in Word" and app.ws.plan is not None and not app.busy
+    assert [t.text for t in app.ws.turns if t.speaker == "user"][-1] == "add page numbers in Word"
+    monkeypatch.setattr(app.ws, "make_plan", lambda *_a, **_k: None)
+    assert app.handle("plan", {"text": "turn on dark mode"}) == {"planned": False}
+    assert app.ws.turns[-1].text.startswith("(no reply:")
+
+
+def test_looking_for_windows_keeps_the_offer_in_the_chat(served, monkeypatch):
+    from ghostcursor.harness import binding
+
+    monkeypatch.setattr(binding, "bindable_windows", lambda: [])
+    app, _ = served
+    app.ws.suggestion, app.offer_about = "research", "fees"
+    assert app.handle("windows", {}) == {"windows": []}
+    assert (app.ws.suggestion, app.offer_about) == ("research", "fees")
+
+
+def test_one_press_listens_and_a_missing_speech_model_is_said(served, monkeypatch):
+    from ghostcursor import listen, voice
+
+    app, _ = served
+    monkeypatch.setattr(appmod, "_voice_ready", lambda: True)
+    monkeypatch.setattr("ghostcursor.harness.teach_live._escape_pressed", lambda: False)
+    monkeypatch.setattr(listen, "record_utterance", lambda stop: [0.1])
+    monkeypatch.setattr(voice, "transcribe", lambda _s: "add page numbers")
+    assert app.handle("voice", {}) == {"draft": "add page numbers"}  # no second press
+
+    def missing(_samples):
+        raise OSError("no such model")
+
+    monkeypatch.setattr(voice, "transcribe", missing)
+    with pytest.raises(ValueError, match="speech model"):
+        app.handle("voice", {})
 
 
 def test_a_plain_yes_is_a_short_fixed_phrase():

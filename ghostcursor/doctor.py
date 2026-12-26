@@ -104,6 +104,17 @@ def _dep(name: str, ok: bool, install: str) -> Check:
     return Check(name, ok, "ready" if ok else install)
 
 
+def _speech_model() -> bool:
+    """Is the model that writes requests down already on this computer?"""
+
+    try:
+        from huggingface_hub import try_to_load_from_cache
+
+        return isinstance(try_to_load_from_cache("Systran/faster-whisper-base.en", "model.bin"), str)
+    except Exception:
+        return False
+
+
 def checks() -> list[Check]:
     """Every capability's readiness, best-effort. Always returns; never raises."""
 
@@ -111,13 +122,14 @@ def checks() -> list[Check]:
 
     out = [_models(), _local_model()]
     frozen = bool(getattr(sys, "frozen", False))  # the packaged app: no Python console
-    out.append(
-        _dep(
-            "voice (Whisper)",
-            _has("faster_whisper") and _has("sounddevice"),
-            "pip install faster-whisper sounddevice",
-        )
+    voice = _dep(
+        "voice (Whisper)",
+        _has("faster_whisper") and _has("sounddevice"),
+        "pip install faster-whisper sounddevice",
     )
+    if voice.ready and not _speech_model():
+        voice = Check(voice.name, True, "ready; its speech model (about 145 MB) is fetched on first use")
+    out.append(voice)
     try:
         import ghostcursor.listen_kws as kws
 
@@ -154,7 +166,7 @@ def checks() -> list[Check]:
     )
     out.append(
         _dep(
-            "Guide me and Do it for me",
+            "Show me and Do it for me",
             _has("win32api") and _has("win32gui"),
             "pip install pywin32 (Windows only)",
         )

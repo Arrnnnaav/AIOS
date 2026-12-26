@@ -56,8 +56,10 @@ class Utterances:
     finished utterance (samples) or None. The threshold follows the noise
     floor. ponytail: plain RMS gate; transcribe() runs Silero VAD after it."""
 
-    def __init__(self, *, floor: float = 0.004):
-        self.floor = floor
+    def __init__(
+        self, *, floor: float = 0.004, end: float = END_SILENCE_S, longest: float = MAX_UTTERANCE_S
+    ):
+        self.floor, self.end, self.longest = floor, end, longest
         self.speech: list[np.ndarray] = []
         self.quiet = 0
 
@@ -73,12 +75,64 @@ class Utterances:
         self.speech.append(frame)
         self.quiet = 0 if loud else self.quiet + 1
         length = len(self.speech) * len(frame) / RATE
-        if self.quiet * len(frame) / RATE >= END_SILENCE_S or length >= MAX_UTTERANCE_S:
+        if self.quiet * len(frame) / RATE >= self.end or length >= self.longest:
             voiced = (len(self.speech) - self.quiet) * len(frame) / RATE
             done = np.concatenate(self.speech)
             self.speech, self.quiet = [], 0
             return done if voiced >= 0.3 else None
         return None
+
+
+BUTTON_PAUSE_S = 1.3  # the microphone button waits a little longer: people think
+BUTTON_WAIT_S = 10.0  # nothing said for this long: stop, and say so
+DEAD_LEVEL, DEAD_S = 1e-4, 4.0  # a working microphone is never this quiet
+
+
+def record_utterance(stop, *, frames=None) -> np.ndarray:
+    """What is said after the microphone button is pressed: it ends by itself
+    when the person pauses, or at ``stop()``. ``frames`` replaces the
+    microphone in tests."""
+
+    if frames is None:  # pragma: no cover - needs a microphone
+        import sounddevice
+
+        heard: queue.Queue = queue.Queue()
+
+        def microphone():
+            with sounddevice.InputStream(
+                samplerate=RATE, channels=1, dtype="float32", blocksize=FRAME,
+                callback=lambda data, *_: heard.put(data[:, 0].copy()),
+            ):  # fmt: skip
+                while True:
+                    try:
+                        yield heard.get(timeout=0.2)
+                    except queue.Empty:
+                        yield np.zeros(0, "float32")  # look at stop() again
+
+        frames = microphone()
+    gate, waited, loudest = Utterances(end=BUTTON_PAUSE_S, longest=30.0), 0.0, 0.0
+    deadline = time.monotonic() + 45  # a microphone that sends nothing ends too
+    try:
+        for frame in frames:
+            if stop() or time.monotonic() > deadline:
+                break
+            if not len(frame):
+                continue
+            done = gate.feed(frame)
+            if done is not None:
+                return done
+            waited = 0.0 if gate.speech else waited + len(frame) / RATE
+            loudest = max(loudest, float(np.max(np.abs(frame))))
+            if waited >= DEAD_S and loudest < DEAD_LEVEL:
+                raise ValueError(
+                    "Windows hears only silence from the microphone. It may be switched off by a "
+                    "key on the keyboard, or another microphone may be chosen in Windows sound settings."
+                )
+            if waited >= BUTTON_WAIT_S:
+                break
+    finally:
+        frames.close()  # the microphone is let go at once
+    return np.concatenate(gate.speech) if gate.speech else np.zeros(0, "float32")
 
 
 @functools.lru_cache(maxsize=2)
@@ -90,7 +144,14 @@ def _model(name: str):
     # Offline, or a provider list without it: only weights already on this
     # computer; never download.
     local = not policy.allows("huggingface")
-    return WhisperModel(name, device="cpu", compute_type="int8", local_files_only=local)
+    try:
+        return WhisperModel(name, device="cpu", compute_type="int8", local_files_only=local)
+    except Exception:
+        if name == "tiny.en":
+            raise
+        # The better model is not here and cannot be fetched: the small one
+        # that hears "Hey Bro" can still write a request down.
+        return WhisperModel("tiny.en", device="cpu", compute_type="int8", local_files_only=True)
 
 
 def transcribe(samples: np.ndarray, model: str = "base.en", prompt: str = "") -> str:
@@ -245,6 +306,7 @@ class Listener:
 
         try:
             self.hear(np.zeros(RATE // 2, "float32"), "tiny.en")  # load tiny.en now
+            self.hear(np.zeros(RATE // 2, "float32"))  # and the one for requests
         except Exception:
             pass  # a warm-up failure never stops listening
 
