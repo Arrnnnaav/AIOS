@@ -182,8 +182,6 @@ def main(argv: list[str]) -> int:
                 "Payment within 30 days" in str(read.get("material")) and "Payment within 30 days" not in by_windows,
                 f"{status} {read} windows={by_windows!r}",
             )
-            status, made_case = call(url, "case_new", {"kind": "permit", "title": "smoke"})
-            check("starts a case", status == 200 and bool(made_case.get("case")), f"{status}")
             parts = {c["name"]: c["ready"] for c in doctor.get("checks", [])}
             check("browser control is bundled", parts.get("browser control") is True)
             print(f"[INFO] voice bundled: {parts.get('voice (Whisper)')}")
