@@ -9007,3 +9007,18 @@ click-through (rule 4); Esc and the island's Stop already stop.
 
 **Unchanged:** it follows only the operating system's pointer (rule 3), says
 only generic words, and is kept out of screen captures (rule 6).
+
+## D213 — Cases is removed (owner decision)
+
+**Decision (27 Dec 2026).** The owner asked for the whole Cases section to go:
+"not needed". It was for people who handle applications and claims (permits,
+benefits, denied insurance claims, loans, orders), not for the one person
+Orbyn is for now. The tab, its store, sharing a case and sending a letter
+(D194; both lived only there) are gone, so nothing but the owner's signed team
+bundle (D187) leaves the local stores; CLAUDE.md rule 6 says so. The tabs are
+Chat and Activity (D201).
+
+**Kept:** Check a document, Compare documents, Ask a file and reading scans,
+which are tools of their own; handing a plan over (off unless teamwork is on);
+the two audit event names, so an older log still verifies. The code is in git
+before this change.

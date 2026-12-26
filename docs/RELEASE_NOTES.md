@@ -2,19 +2,13 @@
 
 ## Unreleased
 
-- Send a case's letter: by email from your own account, after seeing exactly
-  what goes, or as a draft in your own mail app. Orbyn never picks who it
-  goes to, and refuses a letter with a blank or a hidden value in it.
-- Work with teammates, off until you turn it on (Settings, Setup): share a
-  case through a folder you all can open, encrypted with a code.
-- Cases: everything for one job in one place, for permits, benefits, denied
-  claims, equipment loans and supplier orders. Add the papers; Orbyn checks
-  them against your rules, compares them, writes the letter, watches the date
-  and, when papers come back, shows what was fixed. You confirm or correct
-  each finding. Papers are encrypted on this computer until you delete them.
+- Orbyn's face stays beside your pointer. It watches where you point, says
+  what it is doing while it works or listens, says when it waits for you, and
+  how the work ended. Settings, Setup, This computer turns it off when idle.
+- Cases, with its letters and sharing, is gone. Check a document, Compare
+  documents and Ask a file are in Tools.
 - Scans and photos of papers are read on this computer by Windows itself.
-- Monthly income from pay stubs; the order plan writes the supplier messages;
-  PDFs changed after they were made are marked worth a look.
+- Monthly income from pay stubs; the order plan writes the supplier messages.
 - New look: a small desktop with glossy controls and an icon for every job;
   the orb is a buddy that watches where you point. Light and dark.
 - A tool for each YC Winter 2027 request: US-made parts, Order plan, Machine

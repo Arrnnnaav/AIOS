@@ -12,6 +12,7 @@ import pytest
 from ghostcursor.workspace import handoff
 from ghostcursor.workspace.brain import Brain
 from ghostcursor.workspace.session import Workspace
+from tests.test_documents_check_rewrite import Gateway, made  # noqa: F401
 from tests.test_workspace_session import PLAN, FakeGateway
 
 
@@ -222,3 +223,31 @@ def test_a_plain_http_source_does_not_spoil_the_file(tmp_path):
     ws, _ = _sent(tmp_path)
     ws.research_graphs = [N(sources=[N(url="http://example.org/a", title="old"), N(url="https://example.org/b", title="b")])]
     assert handoff.parse(handoff.export(ws, "Asha"))["sources"] == (("https://example.org/b", "b"),)
+
+
+def test_orbyn_is_for_one_person_until_they_turn_teamwork_on(tmp_path):
+    import importlib.util
+
+    from ghostcursor import settings
+
+    path = tmp_path / "settings.json"
+    real = importlib.util.spec_from_file_location("settings_again", settings.__file__)
+    fresh = importlib.util.module_from_spec(real)
+    real.loader.exec_module(fresh)
+    assert fresh.teamwork(path) is False
+    for odd in ('{"teamwork": "yes"}', '{"teamwork": 1}', "{broken"):
+        path.write_text(odd, encoding="utf-8")
+        assert fresh.teamwork(path) is False
+    path.unlink()
+    fresh.set_teamwork(True, path)
+    assert fresh.teamwork(path) is True
+
+
+def test_handing_plans_over_is_off_with_teamwork(made, monkeypatch):  # noqa: F811
+    from ghostcursor import settings
+
+    app = made(Gateway())
+    monkeypatch.setattr(settings, "teamwork", lambda *a: False)
+    for action in ("handoff_export", "handoff_import"):
+        with pytest.raises(ValueError, match="switched off"):
+            app.handle(action, {})

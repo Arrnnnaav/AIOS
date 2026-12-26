@@ -43,7 +43,7 @@ application (D193).
 - **Voice dictation** — speak text with spoken punctuation and formatting
   commands; it saves to a file or the Brain, and never types into an app on its
   own (that stays behind the Act gate).
-- **Talk, no commands** — three tabs: Chat, Activity, Cases (Settings behind
+- **Talk, no commands** — two tabs: Chat and Activity (Settings behind
   the gear). After a reply Orbyn may ask "Want me to look this up on the web,
   with sources?"; a plain yes (a fixed list of words, never a model's guess)
   starts it, anything else is an ordinary message (D200). Nothing on the

@@ -340,3 +340,34 @@ def test_amounts_are_compared_to_the_cent():
 
     assert same("$123,456.10") != same("$123,456.20") and same("12,345.67") != same("12,345.71")
     assert same("$2,400.00") == same("2400") == same("2,400 USD") and same("$1,234,567.50") == same("1234567.5")
+
+
+PAY = "pay date,gross pay,employer\n2027-01-08,800,A\n2027-01-22,$900.00,A\n"
+
+
+def test_monthly_income_follows_the_federal_multiplier_unless_told():
+    run = worksheets.income
+    assert "**$1,827.50 a month**" in run({"often": "biweekly"}, PAY)  # 850 x 2.15
+    assert "**$3,655.00 a month**" in run({"often": "Weekly"}, PAY)  # x 4.3
+    assert "**$1,700.00 a month**" in run({"often": "twice a month"}, PAY)
+    assert "**$1,844.50 a month**" in run({"often": "biweekly", "factor": "2.17"}, PAY)
+    assert "$27.50 over" in run({"often": "biweekly", "limit": "1800"}, PAY)
+    assert "goes up and down" not in run({"often": "biweekly"}, PAY)
+    two = PAY + "2027-01-09,100,B\n"  # a second job adds to the first
+    assert "**$2,042.50 a month**" in run({"often": "biweekly"}, two)
+    for fields, text in (
+        ({"often": "daily"}, PAY),
+        ({"often": "weekly"}, PAY + "2027-01-08,1,A\n"),
+    ):
+        with pytest.raises(ValueError):
+            run(fields, text)
+
+
+def test_the_order_plan_writes_to_late_suppliers():
+    text = "item,supplier,lead weeks,needed by,price\nPump,Acme,40,2027-02-01,5\nFan,Bolt,1,2029-01-01,5\n"
+    out = worksheets.supply({"buffer": "0"}, text, today=datetime.date(2027, 1, 1))
+    assert (
+        "**To Acme**" in out
+        and "soonest you can ship" in out.replace("\n", " ")
+        and "**To Bolt**" not in out
+    )

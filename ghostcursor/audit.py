@@ -36,7 +36,7 @@ EVENTS = {
     "drive_approved": {"max_steps"},
     "egress": {"provider", "model", "failure", "images"},
     "team_publish": {"facts", "skills", "agents"},
-    # D194: that it happened, never to whom or what it said.
+    # D194, retired by D213: kept so a log that holds them still verifies.
     "letter_sent": {"outcome", "files"},
     "case_shared": {"outcome"},
     "mcp_call": {"outcome"},  # D197: that a tool ran, never which or with what

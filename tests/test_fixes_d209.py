@@ -13,7 +13,7 @@ from ghostcursor.harness import teach, watch as watch_mod
 from ghostcursor.harness.teach import HAND_OFF, HIGH_RISK, Phase
 from ghostcursor.providers import ExpectedChange as E
 from ghostcursor.providers import PlanStep, TeachPlan
-from ghostcursor.workspace import documents, mcp_client, sharing
+from ghostcursor.workspace import documents, mcp_client
 from ghostcursor.workspace.brain import Brain
 from ghostcursor.workspace.knowledge import Knowledge
 from tests.test_harness_act import _c, _choice, _frame, _nothing_held, _session  # noqa: F401
@@ -147,16 +147,6 @@ def test_a_file_waiting_for_the_reader_says_so_and_hears_stop(monkeypatch):
             documents.read_pictures([b"x", b"y"], progress=progress, cancelled=stop.is_set)
     assert seen == [(0, 2)] and documents._reader_lock.acquire(timeout=0)
     documents._reader_lock.release()
-
-
-def test_the_papers_a_teammate_changed_are_named():
-    def case(**docs):
-        return {"docs": [{"name": n.replace("_", "."), "text": t} for n, t in docs.items()]}
-
-    before = case(lease_pdf="a", id_pdf="b", old_pdf="c")
-    after = case(lease_pdf="A2", id_pdf="b", new_pdf="d")
-    assert sharing.papers_changed(before, after) == "added new.pdf; replaced lease.pdf; took away old.pdf"
-    assert sharing.papers_changed(before, before) == ""
 
 
 @pytest.mark.parametrize("stopped", [True, False])

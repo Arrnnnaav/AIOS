@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 
 import pytest
@@ -144,37 +143,6 @@ def test_another_currency_is_a_difference():
     assert "DIFFERENT" in _report(docs, {"f1": "price"}, {"f1": [["€2,400"], ["$2,400"]]}, set())
     assert "DIFFERENT" not in _report(docs, {"f1": "price"}, {"f1": [["€2,400"], ["2400"]]}, set())
     assert "DIFFERENT" in _report(docs, {"f1": "days"}, {"f1": [["5 days"], ["5"]]}, set())
-
-
-# --- cases ----------------------------------------------------------------------
-
-
-def test_the_right_paper_is_named_for_a_hidden_value():
-    from ghostcursor.providers.envelope import tainted_chunks
-    from ghostcursor.workspace.cases import together, where
-
-    docs = [{"name": "a.txt", "text": "Contact ann@one.example"}, {"name": "b.txt", "text": "Contact bob@two.example"}]
-    sent = tainted_chunks("papers", together(docs)[0])[0]
-    quotes = [part for part in sent.replace("Paper 2.", "|").replace("Paper 1.", "").split("|")]
-    assert [where(docs, q.strip()) for q in quotes] in (["a.txt", "b.txt"], ["a.txt, b.txt"] * 2)
-    if "_1]" in quotes[0]:
-        assert where(docs, quotes[1].strip()) == "b.txt"
-
-
-def test_the_31st_comes_back_after_february():
-    from ghostcursor.workspace.cases import later
-
-    feb = later(dt.date(2027, 1, 31), 1, 31)
-    assert (feb, later(feb, 1, 31)) == (dt.date(2027, 2, 28), dt.date(2027, 3, 31))
-
-
-def test_a_paper_taken_out_and_put_back_is_checked_again():
-    from ghostcursor.workspace.cases import forget, stale
-
-    case = {"rev": "r1", "rounds": [{"rev": "r1", "findings": [{"verdict": "met", "quote": "q", "why": "w", "doc": "a.pdf"}]}]}
-    assert not stale(case)
-    forget(case["rounds"], "a.pdf")
-    assert stale(case)
 
 
 # --- company brain ----------------------------------------------------------------

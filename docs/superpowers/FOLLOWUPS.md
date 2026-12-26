@@ -3473,3 +3473,5 @@ and covered by `test_installer_stages_updates_rolls_back_and_recovers`. Open:
 - A Latin-script language still not listed (Welsh, Uzbek...) reads as harmless.
 - One label size for every screen; a second screen at another scale is untested.
 - An all-digit password of up to 5 digits after an address reads as a port.
+- 27 Dec: Cases, sharing a case and sending letters are removed (D213); every
+  open point about them above is closed by that.

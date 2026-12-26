@@ -250,7 +250,7 @@ def set_read_aloud(on: bool, path: Path | None = None) -> None:
 
 def teamwork(path: Path | None = None) -> bool:
     """settings.json "teamwork": true shows and allows working with
-    teammates (shared cases, handoffs). Orbyn is for one person until they
+    teammates (handing plans over). Orbyn is for one person until they
     turn it on (D194); only a literal true does."""
 
     return load(path).get("teamwork") is True

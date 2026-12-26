@@ -112,11 +112,6 @@ ACTIVITY_LABELS = frozenset(
         "Testing a model",
         "Comparing documents",
         "Deciding",
-        "Checking a case",
-        "Comparing papers",
-        "Asking a case",
-        "Writing the letter",
-        "Sending the letter",
         "Counting",
         "Working on a web page",
         "Work",
@@ -368,12 +363,6 @@ class App:
         self._ideas_running = False
         self._ideas_lock = threading.Lock()
         self.offer_about = ""  # the message the chat's offer was made on
-        from ghostcursor.workspace.cases import Cases
-
-        self.cases = Cases(self.ws.root / "cases", clock=self.clock)
-        from ghostcursor.workspace.mailer import Outbox
-
-        self.outbox = Outbox()
         self.jobs.submit(self._refresh).result()
 
     # --- worker-side ------------------------------------------------------------
@@ -1946,8 +1935,6 @@ class App:
                 return measures(brain, ws.root, _trace_path())
             finally:
                 brain.close()
-        if action in ("case_list", "case_open"):  # looking is fine while Orbyn works
-            return self._case(action, body)
         if action == "reading":  # how far a scan is, and the page's Stop for it
             pages, stop = self.readings.get(str(body.get("reading"))[:40], ((0, 0), None))
             if stop is not None and body.get("stop") is True:
@@ -2060,10 +2047,6 @@ class App:
                 lambda: ws.ask(text, material, cancelled=self.stop.is_set),
             )
             return {"answer": answer, "sent": ws.last_sent}
-        if action.startswith("case_"):
-            return self._case(action, body)
-        if action.startswith("letter_"):
-            return self._letter(action, body)
         if action == "file_text":  # a PDF or Word file the person chose, read here
             import base64
             import binascii
@@ -2087,7 +2070,7 @@ class App:
                 )  # fmt: skip
             finally:
                 self.readings.pop(rid, None)
-            return {"material": text, "signs": documents.signs(name, data)}
+            return {"material": text}
         if action == "tools_list":  # the Work tab's More tools
             from ghostcursor.workspace import decide, worksheets
 
@@ -2393,160 +2376,6 @@ class App:
             raise ValueError(str(exc)[:300]) from exc
         raise ValueError(f"unknown action {action}")
 
-    def _case(self, action: str, body: dict) -> dict:
-        """The Cases tab (workspace/cases.py)."""
-
-        from ghostcursor.workspace import cases
-
-        store, ws, cid = self.cases, self.ws, str(body.get("id", ""))
-        if action == "case_list":
-            agreed, decided = store.agreement()
-            return {
-                "kinds": [{"key": k, "title": v[0], "about": v[1]} for k, v in cases.KINDS.items()],
-                "cases": [
-                    {k: view[k] for k in ("id", "kind", "title", "kind_title", "due", "days", "closed", "next")}
-                    for view in (store.view(c) for c in store.all())
-                ],
-                "agreed": agreed,
-                "decided": decided,
-                "folder": policy.team_folder() or "",
-            }
-        if action == "case_examples":  # for a model of their own, private details hidden
-            rows = store.examples()
-            if not rows:
-                raise ValueError("confirm or correct some findings first; each one becomes an example")
-            hide = lambda value: redact.scrub(value, terms=settings.private_terms())[0]
-            out = _fresh(self.downloads, "orbyn-decisions", ".jsonl")
-            out.write_text(
-                "".join(
-                    json.dumps({k: hide(v) for k, v in row.items()}, ensure_ascii=False) + "\n" for row in rows
-                ),
-                encoding="utf-8",
-                newline="\n",
-            )
-            return {"path": str(out), "examples": len(rows)}
-        if action == "case_delete":
-            store.delete(cid)
-            return {}
-        if action == "case_letter":
-            return cases.letter(store.load(cid), store.today())
-        if action == "case_ask":
-            question = " ".join(str(body.get("text", "")).split())
-            if not question or len(question) > 500:
-                raise ValueError("ask a question under 500 characters")
-            material = store.material(cid)
-            if not material:
-                raise ValueError("add the papers first")
-            return {
-                "answer": self.run(
-                    "Asking a case", lambda: ws.ask(question, material, cancelled=self.stop.is_set)
-                )
-            }
-        if action == "case_join":
-            case = store.join(body.get("folder", ""), body.get("code", ""), body.get("me", ""))
-            return {"case": store.view(case)}
-        if action == "case_share":
-            case = store.share(cid, body.get("folder", ""), body.get("me", ""))
-            from ghostcursor import audit
-
-            audit.record("case_shared", outcome="shared")
-        elif action == "case_unshare":
-            case = store.unshare(cid)
-        elif action == "case_new":
-            case = store.new(str(body.get("kind", "")), str(body.get("title", "")))
-        elif action == "case_open":
-            case = store.load(cid)
-        elif action == "case_edit":
-            case = store.edit(
-                cid, **{k: body[k] for k in ("title", "due", "renew", "rules", "facts") if k in body}
-            )
-        elif action == "case_add":
-            case = store.add(cid, str(body.get("name", "")), body.get("material"), body.get("signs") or ())
-        elif action == "case_drop":
-            case = store.drop(cid, str(body.get("name", "")))
-        elif action == "case_decide":
-            case = store.decide(cid, str(body.get("rule", "")), str(body.get("verdict", "")))
-        elif action == "case_close":
-            case = store.close(cid, body.get("closed") is True)
-        elif action == "case_argue":
-            case = self.run(
-                "Writing the letter",
-                lambda: self._answered(lambda: store.argue(cid, ws.gateway, cancelled=self.stop.is_set)),
-            )
-        elif action in ("case_check", "case_compare"):
-            work = store.check if action == "case_check" else store.compare
-            case = self.run(
-                "Checking a case" if action == "case_check" else "Comparing papers",
-                lambda: self._answered(
-                    lambda: work(cid, ws.gateway, cancelled=self.stop.is_set, say=self.say)
-                ),
-            )
-        else:
-            raise ValueError("unknown action")
-        if case.get("share"):  # teammates' changes in, this person's out
-            case = store.sync(case["id"])
-        return {"case": store.view(case)}
-
-    def _letter(self, action: str, body: dict) -> dict:
-        """Sending a letter (workspace/mailer.py, D194): shown whole first,
-        then sent once, exactly as shown."""
-
-        import base64
-        import binascii
-
-        from ghostcursor import audit
-        from ghostcursor.workspace import mailer
-
-        if action == "letter_account":
-            acc = mailer.account()
-            return {"user": acc["user"] if acc else ""}
-        if action == "letter_connect":
-            mailer.connect(body.get("host", ""), body.get("user", ""), body.get("password", ""))
-            return {}
-        if action == "letter_disconnect":
-            mailer.disconnect()
-            return {}
-        if action in ("letter_preview", "letter_draft"):
-            files = body.get("files") if isinstance(body.get("files"), list) else []
-            try:
-                files = [(str(f["name"]), base64.b64decode(f["data"], validate=True)) for f in files]
-            except (KeyError, TypeError, ValueError, binascii.Error):
-                raise ValueError("a file could not be read") from None
-            acc = mailer.account() if action == "letter_preview" else None
-            if action == "letter_preview" and acc is None:
-                raise ValueError("connect the mail account to send from first")
-            letter = mailer.prepare(
-                body.get("to", ""),
-                body.get("subject", ""),
-                body.get("text", ""),
-                files,
-                sender=acc["user"] if acc else "",
-            )
-            if action == "letter_preview":
-                ticket = self.outbox.show(letter, str(body.get("id", "")))
-                return {"ticket": ticket, "letter": letter.view()}
-            out = _fresh(self.downloads, "orbyn-letter", ".eml")
-            out.write_bytes(mailer.draft_file(letter))
-            os.startfile(out)  # the person's own mail app: they send it there
-            return {"path": str(out)}
-        if action == "letter_send":
-            letter, cid = self.outbox.take(body.get("ticket", ""))
-            outcome = "failed"
-            try:
-                self.run("Sending the letter", lambda: mailer.send(letter, stopped=self.stop.is_set))
-                outcome = "sent"
-            except mailer.Unsure:
-                outcome = "unsure"
-                raise
-            finally:
-                audit.record("letter_sent", outcome=outcome, files=len(letter.files))
-            try:  # it has gone: failing to note it must not read as failing to send
-                self.cases.note_sent(cid, letter.to, letter.subject)
-                return {"case": self.cases.view(self.cases.sync(cid))}
-            except Exception:  # noqa: BLE001 - an error here would get it sent twice
-                return {}
-        raise ValueError("unknown action")
-
     def _answered(self, fn):
         """FN's result, with a model failure said in plain words."""
 
@@ -2845,7 +2674,6 @@ class App:
         from ghostcursor.workspace import connectors
 
         out: dict = {"events": [], "mail": [], "finished": [], "notes": []}
-        out["cases"] = self.cases.due_soon()
         if connectors.calendar_connected():
             try:
                 out["events"] = connectors.agenda(days=1)
@@ -3114,7 +2942,7 @@ def make_server(app: App, token: str, port: int = 0) -> ThreadingHTTPServer:
                 length = -1
             # Only the page itself may send a large file, and only to be read.
             allowed = hmac.compare_digest(given.encode(), token.encode())
-            big = self.path in ("/api/file_text", "/api/letter_preview", "/api/letter_draft")
+            big = self.path == "/api/file_text"
             limit = MAX_FILE_BODY if allowed and big else MAX_BODY
             # Read the body even when refusing: closing with unread bytes
             # resets the connection instead of delivering the 403.
