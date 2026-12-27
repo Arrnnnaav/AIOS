@@ -47,7 +47,9 @@ and read only those entries. Never read the whole of `DECISIONS.md`, `FLOW.md`,
    exception (D215, owner decision): a message of the person's own that is
    exactly direct commands (`workspace/commands.py`: open, close, type, and
    since D217 the sound, playback, window size, lock and a search page), or
-   asks to open a project or Claude Code in it, is done as said. No model text ever reaches it; it opens only installed apps, folders
+   asks to open a project or to give Claude Code work in it, is done as said
+   (Claude Code's own permission requests are answered only by a press on the
+   card that shows them whole, D218). No model text ever reaches it; it opens only installed apps, folders
    and https pages, asks windows to close, and never presses Enter or types
    into a password field or a command line.
 3. **A pointer that is shown is a pointer at a real, observed control.** Never

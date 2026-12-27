@@ -682,36 +682,44 @@ def _claude() -> str | None:
     return exe if os.path.isfile(exe) else None
 
 
-def open_claude(folder, task: str) -> None:
-    """Start Claude Code in a project, in its own visible window, with the
-    person's own words TASK as its first message (D217). It is told to ask
-    before it changes anything, whatever its usual setting; no shell is
-    used, so nothing in TASK is a command or an option."""
+def claude_ready(folder) -> tuple:
+    """(claude.exe, the project's folder, its environment), or the reason why
+    Claude Code may not work there. Every start goes through here."""
 
     import os
-    import subprocess
 
-    from ghostcursor import audit, policy, settings
+    from ghostcursor import policy, settings
 
     path = _project(folder)
     if not policy.allows("anthropic"):  # the person's own switch, or the organisation's
         raise PermissionError(f"Claude Code sends code to Anthropic: {policy.why_offline('that')}.")
     if path.name in settings.private_projects():
         raise PermissionError(f"{path.name} is kept private, and Claude Code sends code to Anthropic. Turn off Keep private first.")
-    if len(task) > 2000 or not task.isprintable():
-        raise ValueError("Say the request in one shorter message.")
     exe = _claude()
     if exe is None:
         raise ValueError("Claude Code is not installed on this PC.")
-    look = "First read this project's own notes and last commits to see where it was left off."
-    prompt = f"My request: {task}\n\n{look}" if task else f"{look} Tell me in a few lines, then ask me what to do next."
     env = {
         k: v for k, v in os.environ.items()
         if not k.upper().startswith(("CLAUDE", "_PYI", "_MEI"))
         and (not k.upper().endswith("_API_KEY") or k.upper() == "ANTHROPIC_API_KEY")  # other providers' keys stay here
     }  # fmt: skip
+    return exe, path, env
+
+
+def open_claude(folder, session: str = "") -> None:
+    """Claude Code in a project, in its own visible window, for the person to
+    use themselves (D217); SESSION goes on with the talk Orbyn had (D218)."""
+
+    import re
+    import subprocess
+
+    from ghostcursor import audit
+
+    exe, path, env = claude_ready(folder)
+    if session and not re.fullmatch(r"[0-9a-f-]{36}", session):
+        raise ValueError("That conversation was not found.")
     try:
-        subprocess.Popen([exe, "--permission-mode", "manual", prompt], cwd=str(path), env=env,
+        subprocess.Popen([exe, "--permission-mode", "manual", *(["--resume", session] if session else [])], cwd=str(path), env=env,
                          close_fds=True, creationflags=subprocess.CREATE_NEW_CONSOLE)  # fmt: skip
     except OSError:
         raise ValueError("Windows could not start Claude Code.") from None

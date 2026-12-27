@@ -251,5 +251,6 @@ with the script named at the bottom; edit the curated table by hand.
 - D215 — Open, close and type are done as said (owner decision)
 - D216 — Orbyn knows the person's own projects, and has a natural voice
 - D217 — Hey Bro works reliably, more direct commands, and Claude Code in a project
+- D218 — Orbyn runs Claude Code itself, answers for no one, and judges the result
 
 _Generated from `DECISIONS.md` headings by `py -3.12 tools/render_decisions_index.py`._

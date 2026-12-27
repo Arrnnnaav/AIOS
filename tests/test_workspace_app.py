@@ -3519,7 +3519,7 @@ def test_projects_are_connected_opened_and_kept_private_from_the_page(served, mo
     playwright = pytest.importorskip("playwright.sync_api")
     from ghostcursor import settings
     from ghostcursor.harness import act
-    from ghostcursor.workspace import projects
+    from ghostcursor.workspace import claude_code, projects
 
     work = tmp_path / "work"
     (work / "MarketHub").mkdir(parents=True)
@@ -3534,7 +3534,7 @@ def test_projects_are_connected_opened_and_kept_private_from_the_page(served, mo
     monkeypatch.setattr(act, "open_project", lambda path, editor=True: opened.append(path.name) or "VS Code")
     asked = []
     monkeypatch.setattr(act, "_claude", lambda: "claude.exe")
-    monkeypatch.setattr(act, "open_claude", lambda path, task: asked.append((path.name, task)))
+    monkeypatch.setattr(claude_code.Run, "say", lambda run, text: asked.append((run.project, text)) or True)
     _, port = served
     with playwright.sync_playwright() as browser:
         edge = browser.chromium.launch(executable_path=str(appmod.EDGE), headless=True)
@@ -3552,8 +3552,8 @@ def test_projects_are_connected_opened_and_kept_private_from_the_page(served, mo
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.get_by_role("button", name="Work on it with Claude Code").click()
             page.locator("#askInput").fill("add a price chart")
-            page.get_by_role("button", name="Open Claude Code").click()
-            page.get_by_text("Claude Code is open in MarketHub").wait_for()
+            page.get_by_role("button", name="Start", exact=True).click()
+            page.get_by_text("Claude Code is working in MarketHub").wait_for()
             assert asked == [("MarketHub", "add a price chart")]
             page.evaluate("openProjects()")
             page.get_by_role("button", name="Keep MarketHub private").click()
@@ -3562,3 +3562,97 @@ def test_projects_are_connected_opened_and_kept_private_from_the_page(served, mo
         finally:
             edge.close()
             projects._seen["roots"] = None
+
+
+@pytest.mark.interactive
+def test_claude_code_is_watched_answered_and_judged_on_the_page(served, monkeypatch, tmp_path):
+    """D218: each request is read and pressed; a new one is not pressed by accident."""
+
+    playwright = pytest.importorskip("playwright.sync_api")
+    from ghostcursor import settings
+    from ghostcursor.harness import act
+    from ghostcursor.workspace import claude_code
+    import os
+
+    from tests.test_claude_code import Program
+
+    (tmp_path / "work" / "MarketHub").mkdir(parents=True)
+    monkeypatch.setattr(settings, "project_folders", lambda *a: [str(tmp_path / "work")])
+    monkeypatch.setattr(settings, "private_projects", lambda *a: [])
+    monkeypatch.setattr(settings, "local_only", lambda *a: False)
+    monkeypatch.setattr(act, "_claude", lambda: "claude.exe")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+
+    def script(p):
+        p.start()
+        p.does("Read", {"file_path": "chart.py"}, "x")
+        p.ask("Bash", {"command": "rm -rf build <b>now</b>"})
+        p.ask("Bash", {"command": "pytest -q"}, rid="r2")
+        p.replies = [p.read(), p.read()]
+        p.ask("AskUserQuestion", {"questions": [{"question": "Which colour?", "multiSelect": False, "options": [{"label": "Red", "description": "Like the logo"}, {"label": "Blue", "description": "Calm"}]}]}, rid="r3")
+        p.replies.append(p.read())
+        p.does("Edit", {"file_path": "chart.py"}, "ok")
+        p.does("Bash", {"command": "pytest -q"}, "2 failed, 3 passed")
+        p.end("I added the chart in blue. All tests pass.")
+
+    programs = []
+
+    def spawn(*a, **k):
+        programs.append(Program(script))
+        return programs[-1](*a, **k)
+
+    app, port = served
+    monkeypatch.setattr(claude_code, "end_tree", lambda p: p.kill())
+    real = claude_code.Run.__init__
+    monkeypatch.setattr(claude_code.Run, "__init__", lambda self, *a, **k: real(self, *a, spawn=spawn, **k))
+    monkeypatch.setattr(app.ws, "judge_work", lambda *a, **k: {"verdict": "done", "why": "The chart was added.", "next": ""})
+    shots = os.environ.get("ORBYN_SHOTS")
+    with playwright.sync_playwright() as browser:
+        edge = browser.chromium.launch(executable_path=str(appmod.EDGE), headless=True)
+        try:
+            page = edge.new_page(viewport={"width": 500, "height": 800})
+
+            def shot(name):
+                if shots:
+                    page.screenshot(path=f"{shots}/{name}.png")
+
+            page.goto(f"http://127.0.0.1:{port}/?t=secret-token#chat")
+            page.locator("#input").fill("work on MarketHub with claude code and add a chart")
+            page.keyboard.press("Enter")
+            card = page.get_by_role("region", name="Claude Code")
+            card.get_by_text("Is this your own project").wait_for()
+            shot("trust")
+            assert programs == []
+            card.get_by_role("button", name="Yes, start").click()
+            card.get_by_text("rm -rf build <b>now</b>").wait_for()
+            allow = card.get_by_role("button", name="Allow", exact=True)
+            card.get_by_text("Read this one closely").wait_for()
+            shot("ask")
+            allow.click()  # waits until it can be pressed
+            card.get_by_text("pytest -q", exact=True).wait_for()
+            assert allow.is_disabled() and len(app.claude._waiting) == 1  # the next one cannot be hit by a double press
+            allow.click()
+            card.get_by_role("button", name="Answer").click()
+            page.get_by_text("Answer each question first").wait_for()
+            card.get_by_label("Blue").check()
+            shot("question")
+            card.get_by_role("button", name="Answer").click()
+            card.get_by_role("heading", name="Partly done").wait_for()
+            shot("end")
+            assert [r["response"]["request_id"] for r in programs[0].replies] == ["r1", "r2", "r3"]
+            assert programs[0].replies[2]["response"]["response"]["updatedInput"]["answers"] == {"Which colour?": "Blue"}
+            card.get_by_text("Last test run failed", exact=True).wait_for()
+            assert page.get_by_text("I added the chart in blue").count() == 1  # said once, on the card
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            card.get_by_role("button", name="Use this").click()
+            box = card.get_by_label("Tell Claude Code what to do next")
+            playwright.expect(box).to_have_value("The last test run failed. Fix that and run the tests again.")
+            assert len(programs) == 1  # Orbyn's own words wait for the person's Send
+            card.get_by_role("button", name="Send").click()
+            card.get_by_role("button", name="Stop").click()
+            card.get_by_role("heading", name="Stopped").wait_for()
+            assert len(programs) == 2 and "--resume" in programs[1].args
+            card.get_by_role("button", name="Close").click()
+            page.get_by_text("Claude Code in MarketHub: Stopped.").wait_for()
+        finally:
+            edge.close()

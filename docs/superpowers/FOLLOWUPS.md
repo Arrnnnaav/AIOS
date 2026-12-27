@@ -3503,7 +3503,7 @@ and covered by `test_installer_stages_updates_rolls_back_and_recovers`. Open:
 - Measured with computer voices only; the owner's own voice and room are not.
 - Codex is not offered beside Claude Code: its npm start file is a `.cmd`,
   which reads the request as a command line.
-- Orbyn does not see what Claude Code did; it only starts it.
+- (Closed by D218.) Orbyn did not see what Claude Code did; it only started it.
 - No reminders or timers yet.
 - When only the spotter heard the name and Whisper wrote three words or fewer,
   Orbyn keeps listening for 8 s: the next thing said in the room is sent.
@@ -3513,3 +3513,17 @@ and covered by `test_installer_stages_updates_rolls_back_and_recovers`. Open:
   says in the last moment on slow Bluetooth speakers may not be recognised as
   its own (0.4 s is allowed, not measured on real speakers).
 - The Google page does not look at AllowedProviders, only at MaxEgress.
+
+## From running Claude Code inside Orbyn (D218, 2026-12-27)
+
+- The lines read from `claude -p` for permission requests (`control_request`)
+  are not in its public documentation; they were recorded from 2.1.358. If a
+  later version changes them, requests go unanswered and nothing is allowed.
+- One run at a time, in one project.
+- Changes made by a command (not by an edit tool) are in the steps but not in
+  the list of changed files.
+- In a trusted project, a tool server added to its `.mcp.json` later starts
+  without a new question (the window would ask).
+- Choosing Claude Code's model, and undoing its changes, are done in its window.
+- `git` is not run to compare before and after: Orbyn never runs Git in a
+  project folder (D216).

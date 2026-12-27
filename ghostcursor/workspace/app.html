@@ -391,6 +391,13 @@ header .iconbtn { position: relative; color: var(--dim); }
 .plango { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .plango button { padding: 11px 8px; border-radius: 12px; font-size: 15px; font-weight: 600; display: flex; justify-content: center; align-items: center; gap: 7px; border: 1px solid var(--silver-edge); background: var(--raise); }
 .plango button.first { background: var(--gloss-amber); border-color: var(--edge-amber); color: #2a1700; } .plango svg { width: 16px; height: 16px; }
+.cccard > p { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; } .cccard .now { color: var(--dim); }
+.cccard .facts { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--dim); font-size: 13px; margin-bottom: 10px; } .cccard .facts .bad { color: var(--red); } .cccard .facts .good { color: var(--green); }
+.cccard pre { margin: 0 0 10px; padding: 10px 12px; max-height: 260px; overflow: auto; border-radius: 10px; background: var(--bg); font: 12.5px/1.5 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cccard .want { padding: 12px 14px; margin: 0 0 12px; border-radius: 12px; background: var(--amber-soft); } .cccard .want p { margin: 0 0 10px; } .cccard .want h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.cccard .want label { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; cursor: pointer; } .cccard .want label small { display: block; color: var(--dim); }
+.cccard .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .cccard .row input, .cccard .want > input { flex: 1; min-width: 180px; width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; }
+.cccard .row input.next { flex-basis: 100%; } .cccard .want > input { margin: 4px 0 10px; } .cccard .did { list-style: none; margin: 8px 0; padding: 0; max-height: 240px; overflow: auto; font-size: 13px; color: var(--dim); } .cccard .did li { padding: 2px 0; overflow-wrap: anywhere; } .cccard .did .bad { color: var(--red); }
 .plancard .note { margin-top: 10px; } .plancard details.more { margin: 10px 0 0; padding-top: 6px; } .plancard details .sheetrow { flex-wrap: wrap; margin-top: 10px; }
 .workhead h3 { font-size: 17px; letter-spacing: -.01em; }
 #tab-work > .mem { margin-bottom: 12px; }
@@ -568,7 +575,7 @@ function render(busyChanged) {
   $("voiceBtn").disabled = !!S.busy && !hearing; $("voiceBtn").classList.toggle("on", hearing);
   $("voiceBtn").setAttribute("aria-label", hearing ? "Stop listening" : "Speak");
   $("aloudBtn").setAttribute("aria-pressed", String(!!S.read_aloud)); $("aloudBtn").title = S.read_aloud ? "Replies are said aloud. Press to keep them silent" : "Say the replies aloud";
-  $("aboutProj").hidden = !S.project || tab !== "chat"; $("aboutProj").querySelector("b").textContent = S.project || ""; $("ccBtn").hidden = !S.claude_code; $("ccBtn").disabled = !!S.busy;
+  $("aboutProj").hidden = !S.project || tab !== "chat"; $("aboutProj").querySelector("b").textContent = S.project || ""; $("ccBtn").hidden = !S.claude_code || ccRunning();
   $("input").disabled = !!S.busy && S.busy !== "Listening";
   if (tab === "chat") { if (busyChanged || !typingIn("thread")) renderChat(busyChanged); }
   else if (tab === "brain") { if (!typingIn("tab-brain")) renderBrain(); }
@@ -1247,7 +1254,7 @@ function renderChat(scrollDown) {
   const thread = $("thread");
   const atBottom = $("main").scrollHeight - $("main").scrollTop - $("main").clientHeight < 80;
   thread.replaceChildren();
-  if (!S.turns.length && !pending && !S.plan && !S.ideas.length) { for (const g of (S.agent_goals || [])) thread.append(agentGoalEl(g)); thread.append(emptyState()); return; }
+  if (!S.turns.length && !pending && !S.plan && !S.ideas.length && !S.claude) { for (const g of (S.agent_goals || [])) thread.append(agentGoalEl(g)); thread.append(emptyState()); return; }
   // Try again re-sends the question: a failed attempt answered by the same
   // question again is not shown twice (the saved history keeps it).
   const retried = (i) => S.turns[i].speaker === "user" && (S.turns[i + 1] || {}).speaker === "assistant"
@@ -1255,7 +1262,9 @@ function renderChat(scrollDown) {
     && S.turns[i + 2].text === S.turns[i].text;
   // The plan sits where it was made, as one card; an earlier one is only noted.
   const made = S.plan ? S.turns.findLastIndex((t) => t.speaker === "assistant" && t.text.startsWith("[plan r" + S.plan.revision + ",")) : -1;
-  for (let i = 0; i < S.turns.length; i++) { if (retried(i)) { i++; continue; } thread.append(i === made ? planCard() : turnEl(S.turns[i])); }
+  // Claude Code's card stands where its result was written, or last.
+  const cc = S.claude, judged = cc && !ccRunning() ? S.turns.findLastIndex((t) => t.speaker === "assistant" && t.text.startsWith("Claude Code in " + cc.project + ":")) : -1;
+  for (let i = 0; i < S.turns.length; i++) { if (retried(i)) { i++; continue; } thread.append(i === made ? planCard() : i === judged ? claudeCard() : turnEl(S.turns[i])); }
   const last = S.turns[S.turns.length - 1];
   if (S.answered_by && last && last.speaker === "assistant" && !pending && !last.text.startsWith("(no reply:")) {
     thread.append(el("div", "note answered", "answered by " + S.answered_by));
@@ -1263,6 +1272,7 @@ function renderChat(scrollDown) {
   // The server records the message as soon as it starts; show it once.
   if (pending && S.turns.length <= pendingAt) thread.append(turnEl({ speaker: "user", text: pending }));
   if (S.plan ? made < 0 : S.ideas.length) thread.append(planCard());
+  if (cc && judged < 0) thread.append(claudeCard());
   if (S.suggest && !S.busy && !pending) thread.append(suggestEl(S.suggest));
   for (const g of (S.agent_goals || [])) thread.append(agentGoalEl(g));
   if (S.busy === "Thinking" || S.busy === "Researching" || S.busy === "Planning") {
@@ -1270,6 +1280,93 @@ function renderChat(scrollDown) {
     const ty = el("div", "typing"); ty.append(el("i"), el("i"), el("i")); m.append(ty); thread.append(m);
   }
   if (scrollDown || atBottom) $("main").scrollTop = $("main").scrollHeight;
+}
+
+// ---- Claude Code, working for the person (D218) -----------------------
+const ccRunning = () => !!S.claude && (S.claude.state === "working" || S.claude.state === "checking");
+let ccSeen = "", ccSeenAt = 0, ccPicked = {}, ccOpen = false, ccFull = false;
+function claudeCard() {
+  const c = S.claude, card = el("section", "plancard cccard"); card.setAttribute("aria-label", "Claude Code");
+  const title = { working: c.asking ? "Claude Code needs your answer" : "Claude Code is working", checking: "Orbyn is checking what it did" }[c.state]
+    || { done: "Done", partly: "Partly done", not_done: "Not done yet", unclear: "Read this yourself: Orbyn can't tell", failed: "It did not work", stopped: "Stopped" }[c.verdict] || "Claude Code";
+  const h = el("h3", "", title); h.append(el("small", "", c.project)); card.append(h);
+  if (c.asking) card.append(claudeAsk(c.asking));
+  else if (c.state === "working") card.append(el("p", "now", c.steps.length ? c.steps[c.steps.length - 1].text : "Reading the project"));
+  if (c.why) card.append(el("p", "", c.why));
+  const facts = el("div", "facts");
+  if (c.files.length) facts.append(el("span", "", "Changed " + c.files.slice(0, 6).join(", ") + (c.files.length > 6 ? " and " + (c.files.length - 6) + " more" : "")));
+  else if (!ccRunning()) facts.append(el("span", "", "No files changed by its edit tools"));
+  if (c.tests) facts.append(el("span", c.tests === "passed" ? "good" : "bad", "Last test run " + c.tests));
+  if (facts.childNodes.length) card.append(facts);
+  const said = ccRunning() ? c.saying : c.report;
+  if (said && said !== c.why) {
+    const long = !ccRunning() && said.length > 700 && !ccFull;
+    card.append(el("p", ccRunning() ? "now" : "", long ? said.slice(0, 700) + "\u2026" : said));
+    if (long) { const more = el("button", "secondary", "Read all it says"); more.style.marginBottom = "10px"; more.onclick = () => { ccFull = true; renderChat(); }; card.append(more); }
+  }
+  if (c.count) {
+    const d = el("details", "more"), ol = el("ul", "did"); d.open = ccOpen; d.ontoggle = () => { ccOpen = d.open; };
+    d.append(el("summary", "", c.count === 1 ? "The 1 thing it did" : "All " + c.count + " things it did"));
+    for (const s of c.steps) ol.append(el("li", s.ok === false ? "bad" : "", s.text + (s.ok === false ? " (failed or refused)" : "")));
+    d.append(ol); card.append(d);
+  }
+  const row = el("div", "row"); row.style.marginTop = "10px";
+  if (ccRunning()) {
+    if (c.state === "working") { const stop = el("button", "secondary", "Stop"); stop.onclick = () => act("claude_stop", {}); row.append(stop); }
+  } else {
+    const inp = el("input", "next"); inp.type = "text"; inp.placeholder = "What next? Type / for its commands"; inp.setAttribute("aria-label", "Tell Claude Code what to do next"); inp.setAttribute("list", "ccCommands"); inp.maxLength = 8000;
+    const list = el("datalist"); list.id = "ccCommands"; for (const name of c.commands) { const o = el("option"); o.value = "/" + name; list.append(o); }
+    const send = async (text) => { if (!text.trim()) return inp.focus(); ccFull = false; if (await act("claude_say", { text })) { inp.value = ""; inp.blur(); renderChat(true); } };
+    inp.onkeydown = (e) => { if (e.key === "Enter" && !imeEnter(e)) { e.stopPropagation(); send(inp.value); } };
+    const go = el("button", "pill go", "Send"); go.onclick = () => send(inp.value);
+    const own = el("button", "secondary", "Open its window"); own.onclick = () => act("claude_window", {});
+    const shut = el("button", "secondary", "Close"); shut.onclick = () => act("claude_close", {});
+    // Orbyn's own suggestion only fills the box: the person reads and sends it.
+    if (c.next) { const fix = el("div", "row"); fix.style.marginBottom = "10px"; const b = el("button", "secondary", "Use this"); b.onclick = () => { inp.value = c.next; inp.focus(); }; fix.append(b, el("span", "note", "\u201c" + c.next + "\u201d")); card.append(fix); }
+    row.append(inp, list, go, own, shut);
+  }
+  card.append(row);
+  return card;
+}
+function claudeAsk(a) {
+  if (ccSeen !== a.id) { ccSeen = a.id; ccSeenAt = Date.now(); ccPicked = {}; }
+  const box = el("div", "want"), row = el("div", "row"); box.append(el("h4", "", a.title));
+  const yes = [], answer = (choice, more) => act("claude_answer", { id: a.id, choice, ...more });
+  if (a.kind === "question") {
+    a.questions.forEach((q, n) => {
+      const group = el("div"); group.setAttribute("role", "group"); group.setAttribute("aria-label", q.question); group.append(el("div", "", q.question));
+      const picked = ccPicked[n] = ccPicked[n] || { labels: [], own: "" };
+      for (const o of q.options) {
+        const line = el("label"), tick = el("input"), words = el("span", "", o.label); tick.type = q.many ? "checkbox" : "radio"; tick.name = "cc" + n; tick.checked = picked.labels.includes(o.label);
+        tick.onchange = () => { picked.labels = q.many ? picked.labels.filter((l) => l !== o.label).concat(tick.checked ? [o.label] : []) : [o.label]; };
+        if (o.about) words.append(el("small", "", o.about)); line.append(tick, words); group.append(line);
+      }
+      box.append(group);
+      const own = el("input"); own.type = "text"; own.placeholder = "Or say it in your own words"; own.setAttribute("aria-label", "Your own answer: " + q.question); own.value = picked.own; own.oninput = () => { picked.own = own.value; }; box.append(own);
+    });
+    const send = el("button", "pill go", "Answer");
+    send.onclick = () => {
+      const answers = {};
+      for (const [n, q] of a.questions.entries()) { const p = ccPicked[n], text = [...p.labels, ...(p.own.trim() ? [p.own.trim()] : [])].join(", "); if (!text) return toast("Answer each question first."); answers[q.question] = p.own.trim() && !q.many ? p.own.trim() : text; }
+      document.activeElement.blur(); answer("answer", { answers });
+    };
+    yes.push(send);
+  } else {
+    if (a.kind === "trust") box.append(el("p", "", a.detail));
+    else if (a.detail) {
+      const lines = a.detail.split("\n").length; box.append(el("pre", "", a.detail));
+      if (lines > 12 || a.detail.length > 800) box.append(el("p", "now", "Scroll to read all " + (lines > 1 ? lines + " lines" : "of it") + " before you decide."));
+    }
+    if (a.careful) box.append(el("p", "", "Read this one closely: it can delete, publish or download something."));
+    const ok = el("button", "pill go", { plan: "Go ahead", trust: "Yes, start" }[a.kind] || "Allow"); ok.onclick = () => answer("allow"); yes.push(ok);
+    if (a.edits) { const all = el("button", "secondary", "Allow all file changes this time"); all.title = "Also moving and deleting files in this project, until this work ends"; all.onclick = () => answer("edits"); yes.push(all); }
+  }
+  const no = el("button", "secondary", { plan: "Not like this", question: "Skip", trust: "No" }[a.kind] || "Don't allow"); no.onclick = () => answer("deny");
+  // A new request must not slide under a press meant for the last one.
+  const wait = 700 - (Date.now() - ccSeenAt);
+  if (wait > 0) { yes.forEach((b) => { b.disabled = true; }); setTimeout(() => yes.forEach((b) => { b.disabled = false; }), wait); }
+  row.append(...yes, no); box.append(row);
+  return box;
 }
 
 // A goal another agent suggested: the person decides; "Use this goal" only
@@ -1461,7 +1558,7 @@ async function openProject(name, folder) {
 async function workWithClaude(name) {
   if ($("sheet").open) $("sheet").close();
   const typed = $("input").value.trim();
-  const task = await askText("What should Claude Code do in " + name + "? Leave it empty to continue where you left off.", typed, "Open Claude Code");
+  const task = await askText("What should Claude Code do in " + name + "? Leave it empty to see where you left off.", typed, "Start");
   if (task === null || task === undefined) return;
   if (await act("project_claude", { name, task })) { if (typed && task === typed) $("input").value = ""; setTab("chat"); await poll(true); renderChat(true); }
 }
@@ -1492,7 +1589,7 @@ async function openProjects() {
       const dir = el("button", "secondary more", "Folder"); dir.setAttribute("aria-label", "Show the folder of " + p.name); dir.disabled = !!S.busy; dir.onclick = () => openProject(p.name, true);
       const hide = el("button", "secondary more", p.private ? "Private" : "Keep private"); hide.setAttribute("aria-pressed", String(p.private)); hide.setAttribute("aria-label", "Keep " + p.name + " private");
       hide.title = p.private ? "Its notes never go to a model. Press to allow." : "Never send its notes to a model"; hide.onclick = async () => { const r = await act("project_private", { name: p.name, on: !p.private }); if (r) { p.private = !p.private; draw(); if (r.new_chat) toast("Kept private. A new chat was started, so the old one is not sent again.", true); } };
-      const cc = el("button", "secondary", "Claude Code"); cc.setAttribute("aria-label", "Work on " + p.name + " with Claude Code"); cc.disabled = !!S.busy; cc.hidden = !S.claude_code || p.private; cc.onclick = () => workWithClaude(p.name);
+      const cc = el("button", "secondary", "Claude Code"); cc.setAttribute("aria-label", "Work on " + p.name + " with Claude Code"); cc.hidden = !S.claude_code || p.private; cc.onclick = () => workWithClaude(p.name);
       acts.append(hide, dir, cc, go); row.append(t, acts); list.append(row);
     }
     if (!list.children.length) list.append(el("div", "note", projs.folders.length ? "No project has that name." : "No folder added yet."));

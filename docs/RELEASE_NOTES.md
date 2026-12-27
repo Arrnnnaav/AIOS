@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Orbyn works with Claude Code: give it a request for a project, watch each
+  step, answer its questions, allow or refuse what it asks to do, and read
+  Orbyn's own judgement of the result. "Hey Bro" wakes Orbyn.
 - Orbyn knows your projects: add their folder once, then "work on MarketHub"
   opens it and says where you left off, and the chat knows it. Replies can be
   said aloud in a natural voice made on this PC.

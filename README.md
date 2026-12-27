@@ -65,8 +65,12 @@ application (D193).
   project from its notes and Git history, never its code; "Keep private" stops
   its notes going to any model (D216).
 - **Work on it with Claude Code** — press it on a project, or say "work on
-  MarketHub with Claude Code and add a price chart". Claude Code opens in that
-  project with your request, in the mode that asks before changes (D217).
+  MarketHub with Claude Code and add a price chart". Claude Code works inside
+  Orbyn: you see each step, answer its questions, and allow or refuse what it
+  asks to do. When it ends, Orbyn compares what you asked with what it really
+  did (files changed, commands, tests) and says done, partly done or not done.
+  Then tell it what to do next, or use one of its own / commands. Stop or Esc
+  ends it. Not for a private project.
 - **Hey Bro** — say it at any time while Orbyn runs, window open or not. Two soft
   notes mean it heard you; or say the whole thing in one go. "Hey Bro, stop"
   stops. Settings › This computer turns it off.

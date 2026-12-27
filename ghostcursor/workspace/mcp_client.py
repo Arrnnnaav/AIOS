@@ -162,6 +162,21 @@ def _job_for(proc):
         return None
 
 
+def end_tree(proc) -> None:
+    """End PROC and the children Windows still knows as its own."""
+
+    if proc.poll() is None:  # still running, so the PID is still ours
+        try:
+            subprocess.run(
+                [os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe"),
+                 "/PID", str(proc.pid), "/T", "/F"],
+                capture_output=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )  # fmt: skip
+        except (OSError, subprocess.SubprocessError):
+            pass
+        proc.kill()
+
+
 class _Server:
     """One running stdio server, spoken to one JSON-RPC line at a time."""
 
@@ -211,16 +226,7 @@ class _Server:
         """End the server and what it started: behind npx.cmd, ``proc`` is
         only cmd.exe and the tool itself is its child."""
 
-        if self.proc.poll() is None:  # still running, so the PID is still ours
-            try:
-                subprocess.run(
-                    [os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe"),
-                     "/PID", str(self.proc.pid), "/T", "/F"],
-                    capture_output=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                )  # fmt: skip
-            except (OSError, subprocess.SubprocessError):
-                pass
-            self.proc.kill()
+        end_tree(self.proc)
         self._end_job()
 
     def _end_job(self, *, kill: bool = True) -> None:

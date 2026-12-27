@@ -120,7 +120,7 @@ _MEASURED_INVENTORY = {
     "ghostcursor/perception": 3,  # uia, appinfo
     "ghostcursor/providers": 10,
     "ghostcursor/reasoning": 2,  # staleness
-    "ghostcursor/workspace": 49,  # + commands (D215); - cases, sharing, mailer (D213); + ideas (Dec 16), casecheck, documents, evals, writing, decide, packet, worksheets (Dec), guides, mcp_client (D197)
+    "ghostcursor/workspace": 50,  # + claude_code (D218), commands (D215); - cases, sharing, mailer (D213); + ideas (Dec 16), casecheck, documents, evals, writing, decide, packet, worksheets (Dec), guides, mcp_client (D197)
 }
 
 
@@ -142,7 +142,7 @@ def test_the_production_module_set_matches_the_measured_inventory():
         "the scanned production set no longer matches the measured inventory. "
         f"missing/changed: {set(_MEASURED_INVENTORY.items()) ^ set(counted.items())}"
     )
-    assert sum(_MEASURED_INVENTORY.values()) == len(modules) == 106
+    assert sum(_MEASURED_INVENTORY.values()) == len(modules) == 107
 
     for required in (
         "ghostcursor/agent_server.py",

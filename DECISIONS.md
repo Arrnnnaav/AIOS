@@ -9146,3 +9146,53 @@ voice can be misheard). It is refused for a private project, with "On this compu
 only" on, where an organisation allows no egress or not Anthropic, and where it
 lists apps. The Google and YouTube search pages are refused without egress too. Project notes are not put in the prompt: they may
 come from a stranger's repository; Claude Code is told to read them itself.
+
+## D218 — Orbyn runs Claude Code itself, answers for no one, and judges the result
+
+**Decision (27 Dec 2026).** The owner asked that Orbyn "control and use all the
+things in Claude Code", "read what is the output and judge it". D217 only opened
+a window and looked away.
+
+**Running it.** `workspace/claude_code.py` starts `claude -p` with JSON lines in and
+out, through the same checks as the window (`act.claude_ready`: a project in an
+added folder, not private, egress and organisation rules, no other provider's
+keys). The person's words go in as a message, never as an option. Its commands,
+skills, helpers and tool servers work as in its own window. A follow-up goes on in
+the same conversation, and its own window can be opened on that conversation.
+
+**A folder is trusted by the person, once.** In this mode Claude Code skips its trust
+question, and a project's own hooks, tool servers and Git setup could start programs.
+So before the first run in a folder the card asks "Is this your own project, or one you
+trust?", and nothing starts until Yes is pressed. A folder trusted in Claude Code itself
+is not asked again; trust in a folder above it does not count. The answer lasts, so what arrives in that
+folder later (a `git pull`) is not asked about; "Keep private" takes
+back a Yes given to Orbyn, not trust given in Claude Code itself.
+
+**Permission is the person's.** It always starts in "manual" mode. A request is shown
+whole and answered only by a press on the card for that request; no typed or
+spoken word and no model answers it. Commands that delete, publish or download are marked.
+Allow stays off for 0.7 s when the request changes, so a press meant for the last
+one cannot land on it. Every option of a request is on the card, and characters
+that hide or reorder text are shown by number. "Allow all file changes this time" uses Claude Code's
+own offer and ends with the run; lasting rules are never written. What the person's
+own Claude settings already allow is not asked again. A question (not a permission)
+may be answered in the person's words by voice.
+
+**Judging.** The request, the report and a record of what was seen (files changed,
+commands, how they ended, tests) go to Orbyn's model, the last two as tainted,
+scrubbed text. What was seen outranks the opinion: a last test run that failed is
+never "done", and a claim that tests pass without a passing run seen is "cannot
+tell". A run started in the background counts as not seen. Its suggestion for the
+next message only fills the box.
+
+**Stopping.** The Stop button, Esc in the window, "stop" by voice, an hour of work (waiting for
+the person not counted), making the project private, "Keep everything on this computer", removing
+its folder, or quitting. It is asked to stop, then it and all it started are ended
+1.5 s later, or at once when Stop is pressed again; new words wait for that. Closing
+the window does not stop it: the island shows it and says when it needs an answer.
+When it ends well, programs it left running end too.
+
+**Measured by hand on 2.1.358.** In a sample folder it asked before two commands
+and one edit, asked its question, fixed the bug, answered a follow-up from the
+same conversation, and stopped when told. The hidden JSON messages are not in the
+public documentation; if they change, nothing is allowed.

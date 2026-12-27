@@ -341,6 +341,9 @@ def _last_job(app):
 
 
 def _status(app, job):
+    run = getattr(app, "claude", None)
+    if run is not None and run.running and not app.busy:  # no project or request: the title is public
+        return "Claude Code", "Needs your answer: press Open" if run.asking else "Working"
     if app.busy:
         from ghostcursor.workspace.app import ACTIVITY_LABELS
 
@@ -922,7 +925,8 @@ class Island:
             self.listener is not None and self.listener.held is not None
         )  # hold-to-talk
         armed = self.listener is not None and self.listener.clock() < self.listener.armed_until
-        expanded = bool(self.app.busy) or listening or armed or self.clock() < self._notice_until
+        claude = getattr(self.app, "claude", None)
+        expanded = bool(self.app.busy) or listening or armed or bool(claude and claude.asking) or self.clock() < self._notice_until
         hovered = self._hovered()
         now = self.clock()
         if hovered:

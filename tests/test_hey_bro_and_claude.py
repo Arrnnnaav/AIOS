@@ -277,7 +277,7 @@ def test_only_the_media_keys_can_be_pressed():
 def test_an_organisation_that_turns_acting_off_stops_every_new_command(monkeypatch, tmp_path):
     monkeypatch.setattr(policy, "act_disabled", lambda: True)
     for call in (lambda: act.media_key("next"), act.show_desktop, act.lock_pc,
-                 lambda: act.resize_window(1, "minimise"), lambda: act.open_claude(tmp_path, "x")):  # fmt: skip
+                 lambda: act.resize_window(1, "minimise"), lambda: act.open_claude(tmp_path)):  # fmt: skip
         with pytest.raises(PermissionError):
             call()
     assert "organisation" in commands.run(commands.parse("volume up", apps=APPS), stop=lambda: False)
@@ -356,39 +356,38 @@ def test_which_project_is_asked_when_it_cannot_be_told(work):
     assert projects.asked_claude("ask claude code to add a chart", None) == (None, "add a chart")
 
 
-def test_claude_code_starts_there_asks_first_and_the_words_are_only_words(work, monkeypatch):
+def test_claude_codes_own_window_starts_there_and_asks_first(work, monkeypatch):
     monkeypatch.setenv("CLAUDECODE", "1")
     monkeypatch.setenv("NVIDIA_API_KEY", "x")
-    task = '--dangerously-skip-permissions" & calc.exe | /clear'
-    act.open_claude(work.root / "MarketHub", task)
+    act.open_claude(work.root / "MarketHub")
     ((args, how),) = work.started
-    assert args[:3] == [r"C:\claude.exe", "--permission-mode", "manual"] and len(args) == 4
-    assert args[3].startswith("My request: " + task)  # one argument, never an option or a slash command
+    assert args == [r"C:\claude.exe", "--permission-mode", "manual"]
     assert how["cwd"] == str(work.root / "MarketHub") and not how.get("shell")
     assert "CLAUDECODE" not in how["env"] and "NVIDIA_API_KEY" not in how["env"]
+    with pytest.raises(ValueError):
+        act.open_claude(work.root / "MarketHub", "--dangerously-skip-permissions")
+    assert len(work.started) == 1
 
 
 def test_claude_code_is_refused_where_nothing_may_leave(work, monkeypatch, tmp_path):
     work.private.append("MarketHub")
     with pytest.raises(PermissionError, match="kept private"):
-        act.open_claude(work.root / "MarketHub", "x")
+        act.open_claude(work.root / "MarketHub")
     with pytest.raises(PermissionError, match="folders you added"):
-        act.open_claude(tmp_path, "x")
+        act.open_claude(tmp_path)
     with pytest.raises(PermissionError, match="folders you added"):
-        act.open_claude(work.root / "MarketHub" / "..", "x")
-    with pytest.raises(ValueError):
-        act.open_claude(work.root / "tracker", "one\ntwo")
+        act.open_claude(work.root / "MarketHub" / "..")
     monkeypatch.setattr(settings, "local_only", lambda *a: True)
     with pytest.raises(PermissionError, match="this computer"):
-        act.open_claude(work.root / "tracker", "x")
+        act.open_claude(work.root / "tracker")
     monkeypatch.setattr(settings, "local_only", lambda *a: False)
     monkeypatch.setattr(policy, "allowed_providers", lambda: {"ollama"})
     with pytest.raises(PermissionError, match="organisation"):
-        act.open_claude(work.root / "tracker", "x")
+        act.open_claude(work.root / "tracker")
     monkeypatch.setattr(policy, "allowed_providers", lambda: None)
     monkeypatch.setattr(policy, "blocked_apps", lambda: ["claude.exe"])
     with pytest.raises(PermissionError, match="organisation"):
-        act.open_claude(work.root / "tracker", "x")
+        act.open_claude(work.root / "tracker")
     assert work.started == []
 
 
@@ -400,17 +399,6 @@ def app(tmp_path, work, monkeypatch):
     app = appmod.App("d217", make_workspace=lambda: _ws(tmp_path, "d217"))
     yield app
     app.close()
-
-
-def test_the_chat_opens_claude_code_and_a_question_does_not(app, work):
-    reply = app.handle("say", {"text": "work on MarketHub with claude code and add a chart", "spoken": True})["reply"]
-    assert "Claude Code is open in MarketHub" in reply and app.ws.current_project() == "MarketHub"
-    assert len(work.started) == 1
-    app.ws.project = ""
-    assert "Which project?" in app.handle("say", {"text": "ask claude code to add a chart"})["reply"]
-    work.private.append("tracker")
-    assert "kept private" in app.handle("project_claude", {"name": "tracker", "task": "x"})["reply"]
-    assert len(work.started) == 1
 
 
 def test_a_reply_from_a_model_never_starts_anything(app, work, monkeypatch):

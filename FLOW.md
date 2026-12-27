@@ -325,7 +325,7 @@ person presses, nothing starts. A named app without a window is offered as
 "Orbyn opens it" and opened when the run starts. `Workspace._context` adds the
 notes of the project a message names (`workspace/projects.py`, D216), and
 "work on X" opens it through `act.open_project`. Before any of this, `say` and
-`plan` give the message to `workspace/commands.py` (D215): exactly direct commands (open, close, type and, D217, the short ones in `_whole`) are run there and then, without a model. History reads the latest
+`plan` give the message to `workspace/commands.py` (D215): exactly direct commands (open, close, type and, D217, the short ones in `_whole`) are run there and then, without a model. Work for Claude Code goes to `workspace/claude_code.py` (D218): one run on its own thread, its requests on the card, its record judged by `Workspace.judge_work`. History reads the latest
 20 generic operation labels and terminal states
 from a per-topic local activity file. `App.run()` writes a running record before
 the worker starts and a terminal record afterward; startup changes stale

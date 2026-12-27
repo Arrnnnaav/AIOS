@@ -310,6 +310,7 @@ class App:
         self.pending_point = None
         self.memories: list[dict] = []
         self.seen = time.monotonic()  # the page's last poll
+        self.claude = None  # the Claude Code run on the card (D218)
         self.listener = None  # the wake-word Listener, when it runs
         self.voice_to = None  # the island's voice(text), when it is shown
         #: A file handed over by "Ask Orbyn about this file" (name, text),
@@ -1012,6 +1013,7 @@ class App:
             "read_aloud": settings.read_aloud(),
             "wake_word": settings.listening()[0],
             "claude_code": _claude_ready(),
+            "claude": self.claude.view() if self.claude else None,
             "teamwork": settings.teamwork(),
             "act_without_mouse": settings.act_without_mouse(),
             "guides": [
@@ -1193,8 +1195,12 @@ class App:
         if action == "take_offered_file":
             offered, self.offered_file = self.offered_file, None
             return {"name": offered[0], "material": offered[1]} if offered else {}
+        if action in ("claude_answer", "claude_stop", "claude_close", "claude_window", "claude_say"):
+            return self._claude_action(action, body)
         if action == "stop":
             self.stop.set()
+            if self.claude is not None:
+                self.claude.stop()
             if self._speaker is not None:
                 self._speaker.stop()
             return {}
@@ -1531,6 +1537,8 @@ class App:
                 # Never switched off by a malformed request.
                 raise ValueError("on must be true or false")
             settings.set_local_only(body["on"])
+            if body["on"]:
+                self._end_claude()  # it sends code to Anthropic
             return {}
         if action == "company_gateway":  # the person's own opt-in (D187)
             settings.set_company_gateway(body.get("on") is True)
@@ -2581,14 +2589,22 @@ class App:
 
         from ghostcursor.workspace import commands, projects
 
-        claude = None if guide else projects.asked_claude(text, self.ws.current_project())
+        if self.claude and not guide and _CLAUDE_HOW.fullmatch(text.strip()):
+            self.ws._say("user", text)
+            self.ws._say("assistant", reply := self._claude_now())
+            self.speak(reply)
+            return {"reply": reply, "did": "command", "planned": False}
+        window = _CLAUDE_WINDOW.search(text)
+        plain = text[: window.start()] + text[window.end() :] if window else text
+        now = self.claude.project if self.claude else self.ws.current_project()
+        claude = None if guide else projects.asked_claude(plain, now)
         if claude:
             self.ws._say("user", text)
             if claude[0] is None:
                 reply = "Which project? Say, for example, \u201cwork on " + (next((p.name for p in projects.scan()), "") or "my project") + " with Claude Code\u201d."
                 self.ws._say("assistant", reply)
             else:
-                reply = self.run("Doing it", lambda: self._open_claude(*claude))
+                reply = self._open_claude(claude[0]) if window and not claude[1] else self._ask_claude(*claude)
             self.speak(reply)
             return {"reply": reply, "did": "command", "planned": False}
         found = self._commands(text, **how)
@@ -2629,23 +2645,121 @@ class App:
         self.ws._say("assistant", reply)  # inside the job: "Keep private" waits for it
         return reply
 
-    def _open_claude(self, project, task: str) -> str:
-        """Claude Code in that project, with the person's own words (D217)."""
+    def _open_claude(self, project) -> str:
+        """Claude Code in its own window, for the person to use (D217)."""
 
         from ghostcursor.harness import act
+        from ghostcursor.workspace import claude_code
 
-        self.say("Opening Claude Code")
         try:
-            act.open_claude(project.path, task)
+            if self.claude and self.claude.running:
+                raise ValueError("Claude Code is still working here. Stop it first, or wait.")  # one talk, two hands
+            act.open_claude(project.path, claude_code.session_of(project.path))
             self.ws.project = project.name
-            reply = f"Claude Code is open in {project.name}" + (
-                " with your request. It starts in the mode that asks you before changes."
-                if task else ". It is looking at where you left off."
-            )  # fmt: skip
+            reply = f"Claude Code is open in {project.name}, in its own window."
         except (ValueError, PermissionError) as exc:
             reply = str(exc)
         self.ws._say("assistant", reply)
         return reply
+
+    def _ask_claude(self, project, task: str) -> str:
+        """Give Claude Code the person's own words, here, where Orbyn sees
+        each step, asks the person and judges the result (D218)."""
+
+        from ghostcursor import audit
+        from ghostcursor.workspace import claude_code
+
+        run = self.claude
+        try:
+            if run and run.running and run.project != project.name:
+                raise ValueError(f"Claude Code is still working in {run.project}. Stop it first, or wait.")
+            ask = run.asking if run and run.project == project.name else None
+            if ask and ask["kind"] == "question" and task:
+                run.answer(ask["id"], "answer", text=task)
+                reply = "Told Claude Code."
+            else:
+                if not run or run.project != project.name:
+                    run = claude_code.Run(project.name, project.path, judge=self.ws.judge_work, asks=self._claude_asks, ended=self._claude_ended)
+                before, self.claude = self.claude, run  # known first, so Stop and Keep private reach it
+                try:
+                    started = run.say(task)
+                except BaseException:
+                    if not run.running and self.claude is run:  # not when it was ended meanwhile
+                        self.claude = before
+                    raise
+                self.ws.project = project.name
+                if started:
+                    audit.record("act_step", via="command", action="open", outcome="done")
+                reply = (
+                    f"Claude Code is working in {project.name}. It asks you here when it needs your permission, and Orbyn checks the result."
+                    if started else "Claude Code gets that as soon as it has finished this part."
+                )  # fmt: skip
+        except (ValueError, PermissionError) as exc:
+            reply = str(exc)
+        except OSError:
+            reply = "Windows could not start Claude Code."
+        self.ws._say("assistant", reply)
+        return reply
+
+    def _end_claude(self) -> None:
+        run, self.claude = self.claude, None
+        if run is not None:
+            run.close()
+
+    def _claude_asks(self, run) -> None:
+        self.say("Claude Code needs your answer")
+        self.speak("Claude Code needs your answer.")
+
+    def _claude_ended(self, run) -> None:
+        from ghostcursor.workspace import projects
+
+        if run is not self.claude or projects.is_private(run.project):  # the chat goes to a model
+            return
+        text = run.summary()
+        self.ws._say("assistant", text)
+        self.say("Claude Code has finished")
+        self.speak(text.split("\n")[0])
+
+    def _claude_now(self) -> str:
+        from ghostcursor.workspace import projects
+
+        run = self.claude
+        if projects.is_private(run.project):  # the chat goes to a model
+            return "That project is kept private."
+        if run.asking:
+            return f"Claude Code waits for you: {run.asking['title']}."
+        if run.running:
+            last = run.steps[-1]["text"] if run.steps else "it is starting"
+            return f"Claude Code is still working in {run.project}. {len(run.steps)} steps so far. Last: {last[:200]}"
+        return run.summary()
+
+    def _claude_action(self, action: str, body: dict) -> dict:
+        """The card's own buttons: each is a press of the person."""
+
+        from ghostcursor.workspace import projects
+
+        run = self.claude
+        if run is None:
+            raise ValueError("Claude Code is not working here.")
+        text = str(body.get("text") or "").strip()
+        if action == "claude_answer":
+            answers = body.get("answers") if isinstance(body.get("answers"), dict) else None
+            run.answer(str(body.get("id")), str(body.get("choice")), answers, text)
+        elif action == "claude_stop":
+            run.stop()
+        elif action == "claude_close":
+            self._end_claude()
+        else:
+            project = projects.find(run.project)
+            if project is None:
+                raise ValueError("That project was not found in your folders.")
+            if action == "claude_window":
+                return {"reply": self._open_claude(project)}
+            if not text:
+                raise ValueError("Say what Claude Code should do next.")
+            self.ws._say("user", text)
+            return {"reply": self._ask_claude(project, text)}
+        return {}
 
     def _projects(self, action: str, body: dict) -> dict:
         from ghostcursor.workspace import projects
@@ -2656,6 +2770,8 @@ class App:
             return {"count": count}
         if action == "projects_remove":
             projects.remove_folder(str(body.get("folder") or ""))
+            if self.claude and projects.find(self.claude.project) is None:
+                self._end_claude()
             return {}
         if action == "projects_list":
             return {
@@ -2676,17 +2792,23 @@ class App:
         if action == "project_private":
             on = body.get("on") is True
             settings.set_private_project(project.name, on)
+            if on and self.claude and self.claude.project == project.name:
+                self._end_claude()  # it sends code to Anthropic
             # What this chat holds of it, or a reply or plan made from it (which
             # need not name it), would go with the next message: always start
             # a new one (rule 6).
-            if on and (self.ws.turns or self.ws.proposal):
+            fresh = on and bool(self.ws.turns or self.ws.proposal)
+            if fresh:
                 self.ws.new_chat()
                 self.ws.proposal = None
-                return {"new_chat": True}
-            return {}
+            if on:  # last: a file that cannot be written must not keep the rest from ending
+                from ghostcursor.workspace import claude_code
+
+                claude_code.forget_trust(project.path)  # and ask about it again
+            return {"new_chat": True} if fresh else {}
         if action == "project_claude":  # a press; the words are the person's own
             task = " ".join(str(body.get("task") or "").split())
-            return {"reply": self.run("Doing it", lambda: self._open_claude(project, task))}
+            return {"reply": self._ask_claude(project, task)}
         if action == "project_open":
             reply = self.run("Doing it", lambda: self._open_project(project, editor=body.get("folder") is not True))
             return {"reply": reply}
@@ -3082,6 +3204,8 @@ class App:
 
     def close(self) -> None:
         self.stop.set()
+        if self.claude is not None:
+            self.claude.close()
         self.jobs.submit(self.ws.brain.close).result()
         self.jobs.shutdown()
 
@@ -3488,6 +3612,12 @@ def _clear_lock() -> None:
 #: "Search the web for ...": the person asked for the web in so many words.
 _LOOK_UP = re.compile(
     r"(?:(?:hey bro|orbyn|please|can you|could you)[\s,]+)*(?:search|look)(?: on| in)?(?: the)? (?:web|internet|online)(?: for| about)?\s+(?P<q>.+)", re.I | re.S)  # fmt: skip
+
+
+#: Asking how it goes is answered from its record, not by a model.
+_CLAUDE_HOW = re.compile(
+    r"(?:(?:hey bro|orbyn|please)[\s,]+)*(?:what(?:'s| is| did| has)|how(?:'s| is)|is) (?:claude|cloud)(?: ?code)?(?: (?:doing|going|do|done|up to|finished|ready|say))?(?: now| so far)?[ ?.!]*", re.I)  # fmt: skip
+_CLAUDE_WINDOW = re.compile(r"\s+in (?:a|its own|a new|the) (?:window|terminal)\b", re.I)
 
 
 def _claude_ready() -> bool:
