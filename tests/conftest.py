@@ -165,3 +165,12 @@ def no_real_tool_server_folder(monkeypatch, tmp_path_factory):
 
     folder = tmp_path_factory.mktemp("tool-servers")
     monkeypatch.setattr(mcp_client, "_workdir", lambda: folder)
+
+
+@pytest.fixture(autouse=True)
+def _own_claude_code_store(monkeypatch, tmp_path):
+    """No test writes the person's own trusted folders and conversations (D218)."""
+
+    from ghostcursor.workspace import claude_code
+
+    monkeypatch.setattr(claude_code, "_store", lambda: tmp_path / "claude-sessions.json")
