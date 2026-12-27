@@ -57,6 +57,13 @@ application (D193).
   Notepad and type hello" and it is done, no plan needed (D215). Closing still
   lets the app ask about unsaved work; typing never presses Enter.
   In the chat, put the words to type in quotes, or press Do it.
+- **Your projects** — add the folder your projects are in once. The start
+  screen shows the ones you worked on last; press one, or say "work on
+  MarketHub", and it opens with where you left off. The chat then knows that
+  project from its notes and Git history, never its code; "Keep private" stops
+  its notes going to any model (D216).
+- **Replies aloud** — the speaker button says replies in a natural voice made
+  on this PC (Settings › Setup › This computer to get it, about 70 MB).
 - **Speak** — press the microphone and talk; it stops by itself when you pause
   and puts your words in the box (a command like the ones above is just done). Or hold Ctrl+Alt+Space, or say "Hey Bro".
 - **History** — today (when there is something on it), recent runs with Undo,

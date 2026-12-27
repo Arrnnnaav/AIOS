@@ -113,14 +113,14 @@ def _dynamic_devtool_references(source: str):
 _MEASURED_INVENTORY = {
     # D193 retired the per-app plugin system: 92 modules unreachable from the
     # product were removed, so these are the counts that remain.
-    "ghostcursor": 17,  # + loopback (27 Nov)
+    "ghostcursor": 18,  # + natural (D216), loopback (27 Nov)
     "ghostcursor/evaluation": 3,  # safety, teach_replay
     "ghostcursor/harness": 16,  # + ratings, watch (26-27 Nov), background (D202), events
     "ghostcursor/overlay": 4,
     "ghostcursor/perception": 3,  # uia, appinfo
     "ghostcursor/providers": 10,
     "ghostcursor/reasoning": 2,  # staleness
-    "ghostcursor/workspace": 48,  # + commands (D215); - cases, sharing, mailer (D213); + ideas (Dec 16), casecheck, documents, evals, writing, decide, packet, worksheets (Dec), guides, mcp_client (D197)
+    "ghostcursor/workspace": 49,  # + commands (D215); - cases, sharing, mailer (D213); + ideas (Dec 16), casecheck, documents, evals, writing, decide, packet, worksheets (Dec), guides, mcp_client (D197)
 }
 
 
@@ -142,7 +142,7 @@ def test_the_production_module_set_matches_the_measured_inventory():
         "the scanned production set no longer matches the measured inventory. "
         f"missing/changed: {set(_MEASURED_INVENTORY.items()) ^ set(counted.items())}"
     )
-    assert sum(_MEASURED_INVENTORY.values()) == len(modules) == 103
+    assert sum(_MEASURED_INVENTORY.values()) == len(modules) == 105
 
     for required in (
         "ghostcursor/agent_server.py",

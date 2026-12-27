@@ -46,6 +46,13 @@ class Speaker:
     def _run(self, voice) -> None:
         com = None
         if voice is None:
+            try:  # the natural voice, when it is on this PC (D216)
+                from ghostcursor import natural
+
+                voice = natural.Voice() if natural.available() else None
+            except Exception:
+                voice = None
+        if voice is None:
             try:
                 import pythoncom
                 import win32com.client

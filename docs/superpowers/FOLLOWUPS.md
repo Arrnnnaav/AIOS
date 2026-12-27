@@ -3488,3 +3488,12 @@ and covered by `test_installer_stages_updates_rolls_back_and_recovers`. Open:
 - `bring_forward`'s thread can still take the focus just after Stop.
 - The fast test lane writes a few made-up rows into the real
   `provider-requests.jsonl`.
+
+## From projects and the voice (D216, 2026-12-27)
+
+- Changed files that are not committed are not counted: Git is never run.
+- `state()` can scan the project folders once a minute on the page's own
+  request; a very slow drive could hold up the page for that moment.
+- A closed `Speaker` leaves its natural `Voice` thread and model loaded.
+- Cursor is not offered as the editor: whether it asks before trusting a
+  folder was not confirmed.

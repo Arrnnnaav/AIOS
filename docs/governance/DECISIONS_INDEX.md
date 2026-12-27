@@ -249,5 +249,6 @@ with the script named at the bottom; edit the curated table by hand.
 - D213 — Cases is removed (owner decision)
 - D214 — The chat is the one main view, and Show me / Do it is one press (owner decision)
 - D215 — Open, close and type are done as said (owner decision)
+- D216 — Orbyn knows the person's own projects, and has a natural voice
 
 _Generated from `DECISIONS.md` headings by `py -3.12 tools/render_decisions_index.py`._

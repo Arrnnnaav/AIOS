@@ -619,6 +619,50 @@ def open_target(target: str) -> None:
     audit.record("act_step", via="command", action="open", outcome="done")
 
 
+def _editor() -> str | None:
+    """VS Code, which asks before it trusts a folder it has not seen. From its
+    own install places only: a search could find a "code" in a project."""
+
+    import os
+
+    for place in (r"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe", r"%ProgramFiles%\Microsoft VS Code\Code.exe"):
+        if os.path.isfile(exe := os.path.expandvars(place)):
+            return exe
+    return None
+
+
+def open_project(folder, *, editor: bool = True) -> str:
+    """Open a project's folder (D216) in the code editor, or in Explorer if
+    there is none or it was asked for. Only a folder directly inside one the
+    person added; the folder is shown, and nothing in it is run. Returns what
+    it was opened in."""
+
+    import os
+    import subprocess
+    from pathlib import Path
+
+    from ghostcursor import audit, policy, settings
+
+    _may_act()
+    path = Path(folder).resolve()
+    if path.parent not in [Path(p).resolve() for p in settings.project_folders()] or not path.is_dir():
+        raise PermissionError("Orbyn opens only projects in the folders you added.")
+    if policy.allowed_apps() is not None or policy.blocked_apps():
+        raise PermissionError("Your organisation limits which apps Orbyn may use: open it yourself.")
+    exe = _editor() if editor else None
+    try:
+        if exe:
+            # Started from an editor's own terminal, this would make it a plain Node.
+            env = {k: v for k, v in os.environ.items() if k != "ELECTRON_RUN_AS_NODE"}
+            subprocess.Popen([exe, str(path)], env=env, close_fds=True)
+        else:
+            os.startfile(str(path) + os.sep)  # the folder, never a program of that name
+    except OSError:
+        raise ValueError("Windows could not open that project.") from None
+    audit.record("act_step", via="command", action="open", outcome="done")
+    return "VS Code" if exe else "File Explorer"
+
+
 def close_window(hwnd: int) -> None:
     """Ask the window to close, as its X does: the app may ask about unsaved
     work. Never ends a program by force."""

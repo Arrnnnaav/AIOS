@@ -3510,3 +3510,47 @@ def test_the_card_offers_to_open_a_closed_app_and_a_spoken_command_is_done(serve
             assert ran == ["Word"]
         finally:
             edge.close()
+
+
+@pytest.mark.interactive
+def test_projects_are_connected_opened_and_kept_private_from_the_page(served, monkeypatch, tmp_path):
+    """D216: add the folder, press a project, see where it was left off."""
+
+    playwright = pytest.importorskip("playwright.sync_api")
+    from ghostcursor import settings
+    from ghostcursor.harness import act
+    from ghostcursor.workspace import projects
+
+    work = tmp_path / "work"
+    (work / "MarketHub").mkdir(parents=True)
+    (work / "MarketHub" / "README.md").write_text("# M\n\nStock research for one person.\n", encoding="utf-8")
+    (work / "MarketHub" / "TODO.md").write_text("- [ ] add charts\n", encoding="utf-8")
+    opened, folders, private = [], [], []
+    monkeypatch.setattr(settings, "project_folders", lambda *a: list(folders))
+    monkeypatch.setattr(settings, "set_project_folders", lambda f, *a: folders.__setitem__(slice(None), f))
+    monkeypatch.setattr(settings, "private_projects", lambda *a: list(private))
+    monkeypatch.setattr(settings, "set_private_project", lambda name, on: private.append(name))
+    monkeypatch.setattr(projects, "suggested_folder", lambda: str(work))
+    monkeypatch.setattr(act, "open_project", lambda path, editor=True: opened.append(path.name) or "VS Code")
+    _, port = served
+    with playwright.sync_playwright() as browser:
+        edge = browser.chromium.launch(executable_path=str(appmod.EDGE), headless=True)
+        try:
+            page = edge.new_page(viewport={"width": 500, "height": 800})
+            page.goto(f"http://127.0.0.1:{port}/?t=secret-token#chat")
+            page.get_by_role("button", name="Connect your projects").click()
+            assert folders == []  # suggested, never added by itself
+            page.get_by_role("button", name="Add folder").click()
+            page.get_by_role("button", name="Open MarketHub", exact=True).wait_for()
+            page.keyboard.press("Escape")
+            page.get_by_role("region", name="Your projects").get_by_role("button", name="MarketHub").click()
+            page.get_by_text("add charts").wait_for()
+            assert opened == ["MarketHub"] and page.locator("#aboutProj").inner_text().startswith("About")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.evaluate("openProjects()")
+            page.get_by_role("button", name="Keep MarketHub private").click()
+            page.get_by_text("A new chat was started").wait_for()
+            assert private == ["MarketHub"] and page.get_by_text("add charts").count() == 0
+        finally:
+            edge.close()
+            projects._seen["roots"] = None

@@ -248,6 +248,32 @@ def set_read_aloud(on: bool, path: Path | None = None) -> None:
     _set("read_aloud", on, path)
 
 
+def _strings(key: str, path: Path | None) -> list[str]:
+    value = load(path).get(key)
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+def project_folders(path: Path | None = None) -> list[str]:
+    """D216: the folders whose projects Orbyn may read. None until added."""
+
+    return _strings("project_folders", path)
+
+
+def set_project_folders(folders: list[str], path: Path | None = None) -> None:
+    _set("project_folders", list(folders), path)
+
+
+def private_projects(path: Path | None = None) -> list[str]:
+    """Projects whose notes never go to any model (names, D216)."""
+
+    return _strings("private_projects", path)
+
+
+def set_private_project(name: str, on: bool, path: Path | None = None) -> None:
+    kept = [n for n in private_projects(path) if n != name]
+    _set("private_projects", [*kept, name] if on else kept, path)
+
+
 def teamwork(path: Path | None = None) -> bool:
     """settings.json "teamwork": true shows and allows working with
     teammates (handing plans over). Orbyn is for one person until they

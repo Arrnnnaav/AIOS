@@ -1,0 +1,296 @@
+"""Your projects (D216): the folders inside the ones the person added, what
+each is and where they left off, so "work on MarketHub" opens it and the chat
+knows it.
+
+Everything is read on this computer, when asked. Read are the notes at the top
+of a project (README, CLAUDE, TODO...) and Git's own record of the last
+commits: never code, never a settings or key file, and no program is run. The chat may send the parts
+that match the question to the person's model, scrubbed like any other text;
+a project marked private never goes. Folder paths are never part of that.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from ghostcursor import settings
+
+MAX_PROJECTS = 200
+MAX_NOTE_BYTES = 60_000
+CONTEXT_CHARS = 4_000
+FRESH_S = 60.0
+
+#: The only files read, first come first shown.
+NOTES = ("README.md", "README.txt", "README", "CLAUDE.md", "AGENTS.md", "TODO.md", "TASKS.md", "ROADMAP.md", "NOTES.md")
+_NEXT = ("TODO.md", "TASKS.md", "ROADMAP.md")
+_KINDS = (("package.json", "JavaScript"), ("pyproject.toml", "Python"), ("requirements.txt", "Python"),
+          ("Cargo.toml", "Rust"), ("go.mod", "Go"), ("pom.xml", "Java"), ("build.gradle", "Java"))  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Project:
+    name: str
+    path: Path
+    about: str = ""
+    kind: str = ""
+    changed: float = 0.0  # the last commit, else the folder's own time
+    last: str = ""  # the last commit's subject
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text.casefold())
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"[^\W_]+", text.casefold()))
+
+
+_DONE = re.compile(r"^\S+ \S+ .*> (\d{1,11}) [+-]\d{4}\t(?:commit(?: \([a-z]+\))?|cherry-pick|merge [^:]*|rebase \([a-z]+\)): (.+)$")
+
+
+def _commits(path: Path) -> list[tuple[float, str]]:
+    """(when, subject) of the commits made here, newest first, from Git's own
+    plain record of them. Git itself is never run: a downloaded repository's
+    settings can make it start a program (review of D216)."""
+
+    git = path / ".git"
+    log = git / "logs" / "HEAD"
+    try:
+        linked = any(p.is_symlink() or p.is_junction() for p in (git, log.parent, log))
+        if linked or not log.is_file():  # a link could lead to another computer
+            return []
+        with log.open("rb") as file:
+            file.seek(max(0, log.stat().st_size - MAX_NOTE_BYTES))
+            lines = file.read(MAX_NOTE_BYTES).decode("utf-8", "replace").splitlines()
+    except OSError:
+        return []
+    found: list[tuple[float, str]] = []
+    for line in reversed(lines):
+        if (m := _DONE.match(line)) and not m[2].startswith("returning to ") and m[2] not in [s for _, s in found]:  # an amended one once
+            found.append((float(m[1]), m[2][:160]))
+        if len(found) == 4:
+            break
+    return found
+
+
+def _read(path: Path) -> str:
+    try:
+        if path.is_symlink() or not path.is_file():
+            return ""
+        with path.open("rb") as file:
+            return file.read(MAX_NOTE_BYTES).decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def _about(text: str) -> str:
+    """The first plain sentence or two of a README."""
+
+    for part in re.split(r"\n\s*\n", re.sub(r"<[^>]*>|<!--.*?-->|```.*?```", " ", text, flags=re.S)):
+        line = " ".join(l.strip() for l in part.splitlines() if not re.match(r"\s*(#|!\[|\[!|[|>=-]{2,}|\* |- )", l))
+        line = " ".join(re.sub(r"!?\[([^\]]*)\]\([^)]*\)|[*_`]", r"\1", line).split())
+        if line.endswith(":") and ". " in line:  # it leads into a list: keep the sentences before
+            line = line[: line.rindex(". ") + 1]
+        if len(line) >= 25:
+            return line if len(line) <= 220 else line[:220].rsplit(" ", 1)[0] + "\u2026"
+    return ""
+
+
+def _look(path: Path) -> Project:
+    about = next((a for n in NOTES[:5] if (a := _about(_read(path / n)))), "")
+    kind = next((k for f, k in _KINDS if not (path / f).is_symlink() and (path / f).is_file()), "")
+    changed, last = next(iter(_commits(path)), (path.stat().st_mtime, ""))
+    return Project(path.name, path, about, kind, changed, last)
+
+
+_lock = threading.Lock()
+_seen: dict = {"at": 0.0, "roots": None, "found": ()}
+
+
+def roots() -> tuple[Path, ...]:
+    return tuple(Path(p) for p in settings.project_folders())
+
+
+def scan(*, fresh: bool = False) -> tuple[Project, ...]:
+    """Every project, the one worked on last first. Kept for a minute."""
+
+    folders = roots()
+    with _lock:
+        if not fresh and _seen["roots"] == folders and time.monotonic() - _seen["at"] < FRESH_S:
+            return _seen["found"]
+        paths = []
+        for folder in folders:
+            try:
+                paths += [p for p in folder.iterdir()
+                          if not p.is_symlink() and not p.is_junction() and p.is_dir() and p.name[0] not in ".$_"]  # fmt: skip
+            except OSError:
+                continue  # an unplugged drive: its projects are just not there
+        from concurrent.futures import ThreadPoolExecutor
+
+        def look(path):
+            try:
+                return _look(path)
+            except OSError:
+                return None
+
+        with ThreadPoolExecutor(8) as pool:
+            found = [p for p in pool.map(look, paths[:MAX_PROJECTS]) if p]
+        found = tuple(sorted(found, key=lambda p: -p.changed))
+        _seen.update(at=time.monotonic(), roots=folders, found=found)
+        return found
+
+
+def add_folder(folder: str) -> int:
+    """Add a folder that holds projects; returns how many it has now."""
+
+    path = Path(str(folder).strip().strip('"'))
+    if not path.is_absolute() or str(path).startswith("\\\\") or not path.is_dir():
+        raise ValueError("That folder was not found. Paste its full path, like D:\\Projects.")
+    if path == Path(path.anchor) or path.resolve() in (Path.home().resolve(), Path(os.environ.get("SystemRoot", "C:\\Windows")).resolve()):
+        raise ValueError("Choose the folder your projects are in, not a whole drive or your home folder.")
+    kept = [str(p) for p in roots()]
+    if path.resolve() not in [Path(p).resolve() for p in kept]:
+        settings.set_project_folders([*kept, str(path)])
+    return len(scan(fresh=True))
+
+
+def remove_folder(folder: str) -> None:
+    settings.set_project_folders([str(p) for p in roots() if str(p) != folder])
+    scan(fresh=True)
+
+
+def suggested_folder() -> str:
+    """A likely projects folder on this PC, offered and never added by itself."""
+
+    names = ("PROJECTS", "Projects", "source\\repos", "dev", "code", "repos")
+    places = [Path(f"{d}:\\") for d in "DEC"] + [Path.home(), Path.home() / "Documents"]
+    return next((str(p / n) for p in places for n in names if (p / n).is_dir()), "")
+
+
+# --- which project is meant ---------------------------------------------------
+
+
+def find(said: str, among=None) -> Project | None:
+    """The project SAID names: exactly, else as speech writes it ("market
+    hub"). Two that sound alike: the one spelled so, else the one that says
+    what it is, else the latest."""
+
+    among = scan() if among is None else among
+    exact = [p for p in among if p.name.casefold() == said.strip().casefold()]
+    want = _norm(said)
+    near = sorted((p for p in among if want and _norm(p.name) == want), key=lambda p: not p.about)
+    return next(iter(exact or near), None)
+
+
+_ASK = re.compile(
+    r"^(?:(?:hey|ok|okay)\s+(?:bro|orbyn)[\s,]+)?(?:please\s+|can you\s+|could you\s+|let'?s\s+|i want to\s+)*"
+    r"(?P<verb>open|work on|start on|continue|resume|go back to|get back to|show)\s+(?:with\s+|on\s+|working on\s+)?(?:my\s+|the\s+)?"
+    r"(?P<name>.+?)(?P<said>\s+(?:project|repo|repository|folder|codebase|code))?(?:\s+please)?[\s.!?]*$",
+    re.I,
+)
+
+
+def asked_to_open(message: str, among=None) -> tuple[Project, bool] | None:
+    """(the project, did they say it is one) when MESSAGE only asks to open
+    or continue one. A fixed form, never a model's reading of it."""
+
+    found = _ASK.match(message.strip()) if len(message) <= 200 and "\n" not in message.strip() else None
+    if not found:
+        return None
+    project = find(found["name"], among) or (found["said"] and find(found["name"] + found["said"], among)) or None
+    return (project, bool(found["said"]) or found["verb"].lower() not in ("open", "show")) if project else None
+
+
+def named_in(message: str, among=None) -> Project | None:
+    """The project MESSAGE is about. A name that is an ordinary word
+    ("tracker", "location") counts only when they say it is a project."""
+
+    text = f" {_words(message)} "
+    best = None
+    for project in scan() if among is None else among:
+        name, joined = _words(project.name), _norm(project.name)
+        if not joined:
+            continue
+        forms = {name, joined, _words(re.sub(r"(?<=[a-z])(?=[A-Z])", " ", project.name))}
+        plain = project.name.isalpha() and project.name[1:].islower() or len(joined) < 4 or project.name.islower() and project.name.isalpha()
+        for form in forms:
+            f = re.escape(form)
+            said = rf" (?:project|repo|repository|app|codebase|folder) {f} | {f} (?:project|repo|repository|app|codebase|folder) | (?:working|work|worked) on (?:my |the )?{f} "
+            if re.search(said if plain else f" {f} ", text):
+                if best is None or len(joined) > len(_norm(best.name)):
+                    best = project
+    if best is None:
+        return None
+    alike = [p for p in (scan() if among is None else among) if _norm(p.name) == _norm(best.name)]
+    spelled = [p for p in alike if p.name.casefold() in message.casefold()]
+    return find(spelled[0].name, spelled) if spelled else find(best.name.replace("-", " "), alike) or best
+
+
+_ALL = re.compile(r"\b(?:my|all|which|what|every|other)\s+(?:\w+\s+){0,2}projects\b|\bwhat (?:was|am|were|have) i (?:been )?(?:working|doing|building)|\bwhere did i leave off\b|\bwhat did i (?:do|build|work)", re.I)
+
+
+def about_all(message: str) -> bool:
+    return bool(_ALL.search(message))
+
+
+# --- what is known about one --------------------------------------------------
+
+
+def ago(when: float, now: float | None = None) -> str:
+    days = int(((time.time() if now is None else now) - when) // 86400)
+    return "today" if days < 1 else "yesterday" if days == 1 else f"{days} days ago" if days < 60 else f"{days // 30} months ago"
+
+
+def _next_steps(path: Path, limit: int = 5) -> list[str]:
+    for name in _NEXT:
+        found = re.findall(r"^\s*(?:[-*]|\d+\.)\s*\[ \]\s*(.+)$", _read(path / name), re.M)
+        if found:
+            return [" ".join(re.sub(r"[*_`]", "", f).split())[:160] for f in found[:limit]]
+    return []
+
+
+def left_off(project: Project) -> str:
+    """Where they left off, said by Git and their own notes; no model."""
+
+    lines = [f"{project.name}: {project.about}" if project.about else f"{project.name}."]
+    commits = [subject for _, subject in _commits(project.path)]
+    if commits:
+        lines.append(f"Last worked on {ago(project.changed)}:")
+        lines += [f"- {c[:140]}" for c in commits]
+    steps = _next_steps(project.path)
+    if steps:
+        lines.append("Next on your own list:")
+        lines += [f"- {s}" for s in steps]
+    return "\n".join(lines)
+
+
+def is_private(name: str) -> bool:
+    return name in settings.private_projects()
+
+
+def context(project: Project, question: str, limit: int = CONTEXT_CHARS) -> str:
+    """What a model may be given about it: where they left off, then the parts
+    of its notes that match QUESTION. Nothing but the name when private."""
+
+    from ghostcursor.workspace.session import relevant
+
+    if is_private(project.name):
+        return f"{project.name}: the person keeps this project's details private; say so if they are needed."
+    start = left_off(project)[: limit // 2]
+    notes = "\n\n".join(t for n in NOTES if (t := _read(project.path / n)))
+    return (start + "\n\n" + relevant(notes, question, limit - len(start))).strip()
+
+
+def overview(limit: int = 25) -> str:
+    """The person's projects in one line each, private ones left out."""
+
+    hidden = settings.private_projects()
+    return "\n".join(
+        f"{p.name} ({ago(p.changed)}): {(p.about or p.last or p.kind)[:140]}"
+        for p in [p for p in scan() if p.name not in hidden][:limit]
+    )

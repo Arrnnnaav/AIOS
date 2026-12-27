@@ -27,6 +27,9 @@ what happened. Use made-up documents, not real customer data.
    words are in the box.
 7b. Type "open Calculator", then "close it": both happen at once. Type "open
    Notepad and type hello": the word is there, and Enter was not pressed.
+7c. On the start screen press Connect your projects, add the folder and press
+   one: it opens in your editor and the chat says where you left off. Ask "what
+   is next on it?": the answer comes from its notes.
 8. Show me on the card with Notepad chosen: the pointer sits on a real control.
    Press Right or Wrong. Esc stops it.
 9. Do it for me on a harmless plan: nothing happens before you approve; Esc

@@ -9078,3 +9078,33 @@ saved (rule 6). A command line is never closed.
 **Plans.** When the goal names an installed app that is not open, the plan card
 says Orbyn opens it first; the steps still wait for the person's yes. A blocked
 run now says why on the screen.
+
+## D216 — Orbyn knows the person's own projects, and has a natural voice
+
+**Decision (27 Dec 2026).** The owner asked for a desktop helper that is
+"connected to all my projects", knows "the old context related to them", opens
+them when asked, and speaks. They add the folder their projects are in
+(suggested, never added by itself). `workspace/projects.py` then lists each
+project, what its README says and its last commits.
+
+**What is read.** Only notes at the top of a project (README, CLAUDE, AGENTS,
+TODO, TASKS, ROADMAP, NOTES) and Git's plain record of the commits made here
+(`.git/logs/HEAD`): never code or settings files. Git itself is never run: the
+independent review showed three ways a downloaded repository's settings make
+even `git log` or `git status` start a program. The price is that changed files
+not yet committed are not counted.
+
+**What the chat gets.** When a message names a project, or the chat is already
+about one, the parts of its notes that match the question, where it was left
+off, and earlier requests about it, as tainted, scrubbed text; no path. This
+goes to the person's model provider like the rest of the chat. "Keep private"
+gives a model only the name, and always starts a new chat; "On this computer only" keeps everything local.
+
+**Opening.** "Work on MarketHub" or a press opens the folder in VS Code
+(which asks before trusting a new folder), else in Explorer: only a folder directly inside one they added
+(`act.open_project`), and nothing in it is run. An app of the same name wins
+for a plain "open X". It is part of the D215 exception: the person's own words
+or press, never a model's.
+
+**Voice.** Replies can be said by a Piper voice (`natural.py`, public domain,
+checked by its SHA-256), made on this PC; without it, Windows' own voice.

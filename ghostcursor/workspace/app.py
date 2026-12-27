@@ -101,6 +101,7 @@ ACTIVITY_LABELS = frozenset(
         "Saving point",
         "Acting",
         "Doing it",
+        "Getting the voice",
         "Guiding",
         "Listening",
         "Watching",
@@ -943,6 +944,7 @@ class App:
             # Only while that very plan is the current one: an edit moves steps.
             "resume": self._resume[1] if self._resume and ws.plan is self._resume[0] else 0,
             "topic": ws.topic,
+            "project": ws.current_project(),
             "goal": ws.goal,
             "turns": [{"speaker": t.speaker, "text": t.text} for t in ws.turns[-200:]],
             "answered_by": getattr(ws.gateway, "last_answer_provider", None),
@@ -998,6 +1000,7 @@ class App:
             "crash_offered": policy.crash_endpoint() is not None,
             "crash_on": settings.crash_reports(),
             "companion_idle": self.companion_idle,
+            "natural_voice": self.natural_voice(),
             "autostart": autostart_on(),
             "read_aloud": settings.read_aloud(),
             "teamwork": settings.teamwork(),
@@ -1052,6 +1055,16 @@ class App:
             settings.set_read_aloud(body.get("on") is True)
             if not settings.read_aloud() and self._speaker is not None:
                 self._speaker.stop()
+            return {}
+        if action == "voice_install":  # one download, only when pressed (D216)
+            from ghostcursor import natural
+
+            self.run("Getting the voice", natural.install)
+            if self._speaker is not None:  # the next reply uses it
+                self._speaker.close()
+                self._speaker = None
+            settings.set_read_aloud(True)
+            self.speak("This is my new voice.")
             return {}
         if action == "today":  # asked for, never polled: it may reach the calendar and mail
             return self.today()
@@ -1167,6 +1180,8 @@ class App:
             return {"name": offered[0], "material": offered[1]} if offered else {}
         if action == "stop":
             self.stop.set()
+            if self._speaker is not None:
+                self._speaker.stop()
             return {}
         if action == "job_start":
             question = body.get("question")
@@ -2244,6 +2259,8 @@ class App:
             if plan is None:
                 raise ValueError("No plan: the model is not available.")
             return {"planned": True}
+        if action.startswith("project"):  # D216: the person's own project folders
+            return self._projects(action, body)
         if action == "chat_search":  # past chats on this computer; nothing leaves
             from ghostcursor.brief import search_briefs
 
@@ -2543,9 +2560,18 @@ class App:
         """Do TEXT now if it is only open, close and type commands, else None.
         TEXT is the person's own message and nothing else (rule 2)."""
 
-        from ghostcursor.workspace import commands
+        from ghostcursor.workspace import commands, projects
 
         found = self._commands(text, **how)
+        try:
+            asked = projects.asked_to_open(text) if projects.roots() and not guide else None
+        except OSError:
+            asked = None
+        if asked and (asked[1] or not found):  # "open Word" is the app, "open my Word project" is not
+            self.ws._say("user", text)
+            reply = self.run("Doing it", lambda: self._open_project(asked[0]))
+            self.speak(reply.splitlines()[-1] if "\n" not in reply else reply)
+            return {"reply": reply, "did": "command", "planned": False}
         if not found:
             return None
         self.ws._say("user", text)
@@ -2555,6 +2581,66 @@ class App:
         self.ws._say("assistant", reply)
         self.speak(reply)
         return {"reply": reply, "did": "command", "planned": False}
+
+    def _open_project(self, project, editor: bool = True) -> str:
+        """Open it, make it what this chat is about, and say where they left
+        off: from Git and their own notes, without a model (D216)."""
+
+        from ghostcursor.harness import act
+        from ghostcursor.workspace import projects
+
+        self.say(f"Opening {project.name}")
+        self.ws.project = project.name
+        where = act.open_project(project.path, editor=editor)
+        reply = f"Opened {project.name} in {where}."
+        if projects.is_private(project.name):  # the chat goes to a model
+            reply += " Its notes stay private."
+        else:
+            reply += "\n" + projects.left_off(project)
+        self.ws._say("assistant", reply)  # inside the job: "Keep private" waits for it
+        return reply
+
+    def _projects(self, action: str, body: dict) -> dict:
+        from ghostcursor.workspace import projects
+
+        name = body.get("name")
+        if action == "projects_add":
+            count = projects.add_folder(body.get("folder") if isinstance(body.get("folder"), str) else "")
+            return {"count": count}
+        if action == "projects_remove":
+            projects.remove_folder(str(body.get("folder") or ""))
+            return {}
+        if action == "projects_list":
+            return {
+                "folders": [str(p) for p in projects.roots()],
+                "suggested": "" if projects.roots() else projects.suggested_folder(),
+                "projects": [
+                    {"name": p.name, "about": p.about or p.last, "kind": p.kind, "when": projects.ago(p.changed),
+                     "private": projects.is_private(p.name)}
+                    for p in projects.scan(fresh=body.get("fresh") is True)
+                ],
+            }  # fmt: skip
+        if action == "project_leave":
+            self.ws.project = ""
+            return {}
+        project = projects.find(name) if isinstance(name, str) else None
+        if project is None:
+            raise ValueError("That project was not found in your folders.")
+        if action == "project_private":
+            on = body.get("on") is True
+            settings.set_private_project(project.name, on)
+            # What this chat holds of it, or a reply or plan made from it (which
+            # need not name it), would go with the next message: always start
+            # a new one (rule 6).
+            if on and (self.ws.turns or self.ws.proposal):
+                self.ws.new_chat()
+                self.ws.proposal = None
+                return {"new_chat": True}
+            return {}
+        if action == "project_open":
+            reply = self.run("Doing it", lambda: self._open_project(project, editor=body.get("folder") is not True))
+            return {"reply": reply}
+        raise ValueError("unknown action")
 
     def _to_open(self) -> str:
         """The app the goal names that has no window yet, or ""."""
@@ -2727,6 +2813,12 @@ class App:
             from ghostcursor.providers import TeachPlan
 
             self.skill_repair = {"skill": skill, "changes": changes, "plan": TeachPlan(tuple(steps))}
+
+    @staticmethod
+    def natural_voice() -> bool:
+        from ghostcursor import natural
+
+        return natural.available()
 
     def speak(self, text) -> None:
         """Read a reply aloud when the person turned that on (on this PC,

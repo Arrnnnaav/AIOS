@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Orbyn knows your projects: add their folder once, then "work on MarketHub"
+  opens it and says where you left off, and the chat knows it. Replies can be
+  said aloud in a natural voice made on this PC.
 - Say or type "open PowerPoint", "close it" or "open Notepad and type hello"
   and Orbyn does it. A plan for an app that is not open opens it first, and a
   run that could not go on says why.
