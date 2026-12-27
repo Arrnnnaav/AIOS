@@ -206,8 +206,9 @@ def asked_to_open(message: str, among=None) -> tuple[Project, bool] | None:
     return (project, bool(found["said"]) or found["verb"].lower() not in ("open", "show")) if project else None
 
 
-#: "Claude Code", and what speech recognition makes of it.
-_CLAUDE = r"(?:claude(?:[ -]?code)?|(?:cloud|clawed|clod|claud|quad|clot) ?code)"
+#: "Claude Code", and what speech recognition makes of it (heard so far: cloud
+#: code, clock code, cloudcode, chlorit code).
+_CLAUDE = r"(?:claude(?:[ -]?code)?|(?:ch?l(?!ean|ear|ever|ient|ass|oj)[a-z]{1,6}|quad) ?code)"
 _LEAD = re.compile(
     r"^(?:(?:hey|ok|okay)\s+(?:bro|orbyn)[\s,]+)?(?:(?:please|now|can you|could you|let'?s|i want (?:you )?to)[\s,]+)*", re.I)  # fmt: skip
 _QUESTION = re.compile(r"^(?:how|what|why|who|when|where|which|is|are|do|does|did|should|can|could)\b|\?\s*$", re.I)

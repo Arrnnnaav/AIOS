@@ -328,6 +328,9 @@ def work(tmp_path, monkeypatch):
         ("work on MarketHub with Claude Code", "MarketHub", ""),
         ("Hey bro, work on market hub with cloud code and add a price chart", "MarketHub", "add a price chart"),
         ("open MarketHub in Claude", "MarketHub", ""),
+        ("work on MarketHub with clock code and add a price chart", "MarketHub", "add a price chart"),
+        ("work on MarketHub with Cloudcode.", "MarketHub", ""),
+        ("work on Market Hub with Chlorit Code.", "MarketHub", ""),
         ("ask claude code to fix the login bug in tracker project", "tracker", "fix the login bug"),
         ("use Claude Code to continue MarketHub", "tracker", "continue MarketHub"),
         ("fix the login page in MarketHub using claude code", "MarketHub", "fix the login page"),
@@ -342,7 +345,7 @@ def test_asking_for_claude_code(work, said, name, task):
 
 @pytest.mark.parametrize(
     "said",
-    ["how do I work on MarketHub with claude code", "write a poem with claude", "is claude code good?", "work on MarketHub",
+    ["how do I work on MarketHub with claude code", "write a poem with claude", "is claude code good?", "work on MarketHub with clean code", "use client code to test MarketHub", "work on MarketHub",
      "what did claude do in MarketHub", "open cloud storage", "open claude", "open Claude and type hello", "use cloud storage for MarketHub"],
 )  # fmt: skip
 def test_not_asking_for_claude_code(work, said):
