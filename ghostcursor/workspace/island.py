@@ -921,7 +921,8 @@ class Island:
         listening = (
             self.listener is not None and self.listener.held is not None
         )  # hold-to-talk
-        expanded = bool(self.app.busy) or listening or self.clock() < self._notice_until
+        armed = self.listener is not None and self.listener.clock() < self.listener.armed_until
+        expanded = bool(self.app.busy) or listening or armed or self.clock() < self._notice_until
         hovered = self._hovered()
         now = self.clock()
         if hovered:
@@ -957,7 +958,8 @@ class Island:
             else win32con.SW_SHOWNA,
         )
         title, detail = (
-            ("Listening", "Release to send") if listening else _status(self.app, job)
+            ("Listening", "Release to send") if listening
+            else ("Listening", "Say what you need") if armed and not self.app.busy else _status(self.app, job)
         )
         if (title, detail) != (self.title, self.detail):
             self.title, self.detail = title, detail

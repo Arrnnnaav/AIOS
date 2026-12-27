@@ -3,11 +3,12 @@
 Holding the hotkey records until it is released (hold-to-talk); a quick tap
 arms the next utterance instead.
 
-Everything is local: an energy gate finds speech, faster-whisper ``tiny.en``
-checks short utterances for the wake phrase, ``base.en`` transcribes the
+Everything is local: an energy gate finds speech, a keyword spotter and
+faster-whisper ``tiny.en`` both check for the wake phrase (either alone misses
+some voices, D217), ``base.en`` transcribes the
 request. Audio stays in memory and is never written or sent. The request
-becomes a message to Orbyn. Only an open, close or type command is done as said
-(D215); anything else that acts still needs the user to approve the plan.
+becomes a message to Orbyn. Only the person's own direct commands are done as said
+(D215, D217); anything else that acts still needs the user to approve the plan.
 """
 
 from __future__ import annotations
@@ -24,8 +25,8 @@ from ghostcursor.voice import RATE, filter_whisper, strip_fillers
 
 WAKE = "hey bro"
 #: What Whisper hears for "hey bro" in practice.
-_WAKE_FORMS = ("hey bro", "hey bruh", "hey bra", "hey brow", "hay bro", "a bro",
-               "hey bros", "hey, bro", "hey brother", "heybro")  # fmt: skip
+_WAKE_FORMS = ("hey bro", "hey bruh", "hey bra", "hey brow", "hay bro",
+               "hey bros", "hey, bro", "hey brother", "heybro", "hey bruce")  # fmt: skip
 DEFAULT_HOTKEY = "ctrl+alt+space"
 FRAME = RATE // 50  # 20 ms
 END_SILENCE_S = 0.8
@@ -37,6 +38,17 @@ HOLD_S = 0.35  # the hotkey still down after this is hold-to-talk, not a tap
 
 def _words(text: str) -> list[str]:
     return re.sub(r"[^a-z' ]", " ", text.casefold()).split()
+
+
+#: Whole requests of one word; any other single word is the start of one.
+ONE_WORD = {"stop", "cancel", "quiet", "mute", "unmute", "pause", "play", "resume", "next", "previous", "louder", "quieter"}
+
+
+STOP_WORDS = {"stop", "stop it", "cancel", "stop now", "be quiet", "quiet", "stop talking"}
+
+
+def _key(text: str) -> str:
+    return " ".join(_words(text))
 
 
 def wake_match(text: str) -> str | None:
@@ -65,7 +77,8 @@ class Utterances:
 
     def feed(self, frame: np.ndarray) -> np.ndarray | None:
         rms = float(np.sqrt(np.mean(np.square(frame)))) if len(frame) else 0.0
-        loud = rms > max(0.012, self.floor * 3)
+        # Low, for a quiet laptop microphone; the room's own noise raises it.
+        loud = rms > max(0.002, self.floor * 3)
         if not self.speech:
             if loud:
                 self.speech, self.quiet = [frame], 0
@@ -78,6 +91,9 @@ class Utterances:
         if self.quiet * len(frame) / RATE >= self.end or length >= self.longest:
             voiced = (len(self.speech) - self.quiet) * len(frame) / RATE
             done = np.concatenate(self.speech)
+            if length >= self.longest:  # a fan came on, say: that is the floor now
+                levels = [float(np.sqrt(np.mean(np.square(f)))) for f in self.speech]
+                self.floor = max(self.floor, float(np.percentile(levels, 20)))
             self.speech, self.quiet = [], 0
             return done if voiced >= 0.3 else None
         return None
@@ -86,6 +102,10 @@ class Utterances:
 BUTTON_PAUSE_S = 1.3  # the microphone button waits a little longer: people think
 BUTTON_WAIT_S = 10.0  # nothing said for this long: stop, and say so
 DEAD_LEVEL, DEAD_S = 1e-4, 4.0  # a working microphone is never this quiet
+NO_SOUND = (
+    "Windows hears only silence from the microphone. It may be switched off by a "
+    "key on the keyboard, or another microphone may be chosen in Windows sound settings."
+)
 
 
 def record_utterance(stop, *, frames=None) -> np.ndarray:
@@ -141,11 +161,15 @@ def _model(name: str):
 
     from ghostcursor import policy
 
-    # Offline, or a provider list without it: only weights already on this
-    # computer; never download.
-    local = not policy.allows("huggingface")
+    try:  # what is on this computer first: no network call to load it
+        return WhisperModel(name, device="cpu", compute_type="int8", local_files_only=True)
+    except Exception:  # noqa: BLE001 - not here yet
+        pass
     try:
-        return WhisperModel(name, device="cpu", compute_type="int8", local_files_only=local)
+        # Offline, or a provider list without it: never download.
+        if not policy.allows("huggingface"):
+            raise FileNotFoundError(f"the {name} speech model is not on this computer")
+        return WhisperModel(name, device="cpu", compute_type="int8", local_files_only=False)
     except Exception:
         if name == "tiny.en":
             raise
@@ -154,11 +178,53 @@ def _model(name: str):
         return WhisperModel("tiny.en", device="cpu", compute_type="int8", local_files_only=True)
 
 
+def boosted(samples: np.ndarray) -> np.ndarray:
+    """A quiet microphone made loud enough to be understood."""
+
+    if not len(samples):
+        return samples
+    peak = float(np.percentile(np.abs(samples), 99.5))  # one click is not the level
+    return np.clip(samples * min(30.0, max(1.0, 0.5 / max(peak, 1e-6))), -1, 1).astype("float32")
+
+
+@functools.lru_cache(maxsize=1)
+def _tone() -> bytes:
+    """Two short soft notes, as a WAV in memory."""
+
+    import io
+    import wave
+
+    t = np.arange(int(RATE * 0.07)) / RATE
+    fade = np.minimum(1, np.minimum(t, t[::-1]) / 0.012)
+    notes = np.concatenate([np.sin(2 * np.pi * f * t) * fade for f in (660, 880)])
+    out = io.BytesIO()
+    with wave.open(out, "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(RATE)
+        file.writeframes((notes * 5000).astype("<i2").tobytes())
+    return out.getvalue()
+
+
+def chime() -> None:
+    """Orbyn heard its name. Shorter than speech, so it is never taken for it."""
+
+    import winsound
+
+    def play():
+        try:
+            winsound.PlaySound(_tone(), winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+        except RuntimeError:
+            pass  # no speaker: the screen says Listening too
+
+    threading.Thread(target=play, daemon=True).start()
+
+
 def transcribe(samples: np.ndarray, model: str = "base.en", prompt: str = "") -> str:
     # Silero VAD (bundled with faster-whisper) drops room noise before Whisper
     # can read it as words: live, noise became "die somewhere." without it.
     segments, _ = _model(model).transcribe(
-        samples, language="en", beam_size=1, initial_prompt=prompt or None, vad_filter=True
+        boosted(samples), language="en", beam_size=1, initial_prompt=prompt or None, vad_filter=True
     )
     segments = list(segments)
     text = " ".join(s.text.strip() for s in segments)
@@ -196,9 +262,13 @@ class Listener:
         wake: bool = True,
         clock=time.monotonic,
         hear=transcribe,
+        sound=lambda: None,
+        own_voice=None,
     ):
+        from ghostcursor import speech
+
         self.on_request, self.say, self.clock, self.hear = on_request, say, clock, hear
-        self.hotkey, self.wake = hotkey, wake
+        self.hotkey, self.wake, self.sound = hotkey, wake, sound
         self.armed_until = 0.0
         #: Frames from the open microphone while the hotkey is held, else None.
         self.held: list[np.ndarray] | None = None
@@ -209,6 +279,12 @@ class Listener:
         #: (D185 fast path). None means the Whisper wake path is used.
         self._kws = None
         self._kws_tried = False
+        #: It spotted the wake words inside the utterance now being said.
+        self._spotted = False
+        #: Orbyn itself was talking during that utterance.
+        self.own_voice, self._own = own_voice or speech.was_speaking, False
+        self._gate = Utterances()
+        self._level, self._silent_s = 0.02, 0.0
 
     # --- decisions (pure enough to test) ---------------------------------
 
@@ -217,6 +293,7 @@ class Listener:
 
         speech.silence_all()  # the person is talking: Orbyn stops mid-sentence
         self.armed_until = self.clock() + ARMED_FOR_S
+        self.sound()
         self.say(f"Listening ({why})… say what you need.")
 
     def pressed(self, down, why: str = "hotkey") -> None:
@@ -253,14 +330,41 @@ class Listener:
 
     def utterance(self, samples: np.ndarray) -> None:
         seconds = len(samples) / RATE
+        spotted, self._spotted = self._spotted, False
+        own, self._own = self._own, False
+        if own:
+            if not self.wake and self.clock() >= self.armed_until:
+                return
+            # Partly or wholly Orbyn reading a reply aloud, and a reply can say
+            # anything. Only its name and "stop" are taken from it.
+            text = self.hear(samples, "tiny.en")
+            rest = wake_match(text)
+            if _key(text if rest is None else rest) in STOP_WORDS:
+                self.on_request("stop")
+            elif rest == "" and self.clock() >= self.armed_until:
+                self.arm("Hey Bro")
+            elif rest is not None or self.clock() < self.armed_until:
+                self.say("Orbyn was still talking. Say it again, please.")
+            return
         if self.clock() < self.armed_until:
-            self.armed_until = 0.0
+            until, self.armed_until = self.armed_until, 0.0
             text = self.hear(samples)
+            if not text:  # a cough or the chime: still listening
+                self.armed_until = until
+                return
             # KWS arms while the wake words are still being spoken, so this
             # utterance can be "Hey Bro" itself: never send that as a request.
-            rest = wake_match(text) if text else None
-            if rest is not None and len(rest.split()) < 2:
-                self.arm("Hey Bro")
+            rest = wake_match(text)
+            if rest is None and spotted:
+                # "Um, hey bro ...": the wake words are in here, not at the start.
+                said = text.split()
+                rest = next((r for i in range(1, min(5, len(said))) if (r := wake_match(" ".join(said[i:]))) is not None), None)
+                if rest is None and len(said) > 3:
+                    self.say("That did not sound like Hey Bro.")
+                    return  # "Okay bro whatever ...": talk that was not for Orbyn
+                rest = rest or ""
+            if rest is not None and len(rest.split()) < 2 and _key(rest) not in ONE_WORD:
+                self.armed_until = self.clock() + ARMED_FOR_S  # it has chimed already
                 return
             text = rest if rest is not None else text
             if text:
@@ -268,8 +372,7 @@ class Listener:
             return
         if not self.wake:
             return
-        if self._kws is not None:
-            return  # the KWS fast path arms the wake; no Whisper wake check here
+        # Also with the spotter on: it misses some voices completely (D217).
         # No initial prompt: Whisper drops a prompted phrase as "already said".
         heard = self.hear(samples[: int(RATE * WAKE_MAX_S)], "tiny.en")
         rest = wake_match(heard)
@@ -283,7 +386,7 @@ class Listener:
                 wake_words = len(_words(heard)) - len(rest.split())
                 whole = " ".join(full.split()[wake_words:])
             rest = whole
-        if len(rest.split()) >= 2:
+        if len(rest.split()) >= 2 or _key(rest) in ONE_WORD:
             self.on_request(rest)
         else:
             self.arm("Hey Bro")
@@ -323,11 +426,46 @@ class Listener:
                 if exc.args[0] != 1444:  # hotkey thread has already exited
                     raise
 
+    def frame(self, frame: np.ndarray, own: bool | None = None) -> None:
+        """20 ms from the microphone. ``own``: Orbyn was talking when it was
+        recorded, which can be seconds before it is looked at here."""
+
+        own = self.own_voice() if own is None else own
+        held = self.held
+        if held is not None:  # hold-to-talk owns the microphone
+            if not own:
+                held.append(frame)
+            return
+        peak = float(np.abs(frame).max())
+        if self._silent_s is not None:
+            self._silent_s = self._silent_s + len(frame) / RATE if peak < DEAD_LEVEL else None
+            if self._silent_s is not None and self._silent_s >= 10:  # said once
+                self._silent_s = None
+                self.say(NO_SOUND)
+        if self.wake and self._kws is not None and self.clock() >= self.armed_until:
+            # The spotter needs an even level; a quiet microphone is raised.
+            self._level = max(self._level * 0.998, peak, 0.01)
+            try:
+                if self._kws.feed(frame * min(30.0, 0.5 / self._level)):
+                    self.arm("Hey Bro")
+                    self._spotted = bool(self._gate.speech)
+            except Exception:
+                self._kws = None  # a KWS fault drops to Whisper wake
+        done = self._gate.feed(frame)
+        if self._gate.speech or done is not None:
+            self._own = self._own or own
+        else:  # nothing being said, or too short to count
+            self._own = self._spotted = False
+        if done is not None:
+            try:
+                self.utterance(done)
+            except Exception as exc:  # a model load failure, say
+                self.say(f"Voice unavailable: {exc}")
+
     def _mic(self) -> None:  # pragma: no cover - needs a microphone
         import sounddevice
 
         frames: queue.Queue = queue.Queue()
-        gate = Utterances()
         if self.wake and not self._kws_tried:
             self._kws_tried = True
             try:
@@ -344,29 +482,14 @@ class Listener:
                 channels=1,
                 dtype="float32",
                 blocksize=FRAME,
-                callback=lambda data, *_: frames.put(data[:, 0].copy()),
+                callback=lambda data, *_: frames.put((data[:, 0].copy(), self.own_voice())),
             ):
                 while not self._stop.is_set():
                     try:
-                        frame = frames.get(timeout=0.2)
+                        frame, own = frames.get(timeout=0.2)
                     except queue.Empty:
                         continue
-                    held = self.held
-                    if held is not None:
-                        held.append(frame)  # hold-to-talk owns the microphone
-                        continue
-                    if self._kws is not None and self.clock() >= self.armed_until:
-                        try:
-                            if self._kws.feed(frame):
-                                self.arm("Hey Bro")
-                        except Exception:
-                            self._kws = None  # a KWS fault drops to Whisper wake
-                    done = gate.feed(frame)
-                    if done is not None:
-                        try:
-                            self.utterance(done)
-                        except Exception as exc:  # a model load failure, say
-                            self.say(f"Voice unavailable: {exc}")
+                    self.frame(frame, own)
         except Exception as exc:
             self.say(f"Microphone unavailable: {exc}")
 

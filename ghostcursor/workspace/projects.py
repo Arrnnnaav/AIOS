@@ -206,6 +206,43 @@ def asked_to_open(message: str, among=None) -> tuple[Project, bool] | None:
     return (project, bool(found["said"]) or found["verb"].lower() not in ("open", "show")) if project else None
 
 
+#: "Claude Code", and what speech recognition makes of it.
+_CLAUDE = r"(?:claude(?:[ -]?code)?|(?:cloud|clawed|clod|claud|quad|clot) ?code)"
+_LEAD = re.compile(
+    r"^(?:(?:hey|ok|okay)\s+(?:bro|orbyn)[\s,]+)?(?:(?:please|now|can you|could you|let'?s|i want (?:you )?to)[\s,]+)*", re.I)  # fmt: skip
+_QUESTION = re.compile(r"^(?:how|what|why|who|when|where|which|is|are|do|does|did|should|can|could)\b|\?\s*$", re.I)
+_WITH = re.compile(
+    rf"^(?:open|work on|start on|start|continue|resume)\s+(?P<name>.+?)\s+(?:with|in|using)\s+{_CLAUDE}"
+    r"(?:\s*[,:.]?\s*(?:(?:and|to|then)\s+)*(?P<task>.+))?$", re.I)  # fmt: skip
+_TELL = re.compile(rf"^(?:ask|tell|get|use|let|have|open|start|run)\s+{_CLAUDE}(?:\s*[,:]?\s*(?:(?:to|and|then)\s+)*(?P<task>.+))?$", re.I)
+_BY = re.compile(rf"^(?P<task>.+?)\s+(?:with|using)\s+{_CLAUDE}$", re.I)
+_WHERE = re.compile(r"^(?P<task>.*?)\s*\b(?:in|on|for)\s+(?:my\s+|the\s+)?(?P<name>[^,:]+?)(?:\s+(?:project|repo|repository))?$", re.I)
+
+
+def asked_claude(message: str, current: str | None = None, among=None) -> tuple[Project | None, str] | None:
+    """(project, request) when MESSAGE asks for Claude Code to work on one;
+    the project is None when it cannot be told which. CURRENT is the one the
+    chat is about. None: not such a message."""
+
+    text = _LEAD.sub("", message.strip()).rstrip(" .!")
+    if len(text) > 2000 or "\n" in text or _QUESTION.search(text):
+        return None
+    if (found := _WITH.match(text)) and (project := find(re.sub(r"^(?:my|the)\s+|\s+(?:project|repo|repository)$", "", found["name"], flags=re.I), among)):
+        return project, (found["task"] or "").strip()
+    told = _TELL.match(text)
+    found = told or _BY.match(text)
+    if not found or (told and re.match(r"(?:open|start|run)\s", text, re.I) and not re.match(r"\w+\s+\w+[ -]?code\b", text, re.I)):
+        return None  # "open Claude" is the desktop app
+    task = (found["task"] or "").strip()
+    where = _WHERE.match(task)
+    if where and (project := find(where["name"], among)):
+        rest = where["task"].strip()
+        return project, "" if rest.lower() in ("", "work", "work on", "continue", "start") else rest
+    if not told:
+        return None  # "write a poem with claude": not about a project
+    return find(current, among) if current else None, task
+
+
 def named_in(message: str, among=None) -> Project | None:
     """The project MESSAGE is about. A name that is an ordinary word
     ("tracker", "location") counts only when they say it is a project."""

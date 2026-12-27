@@ -3532,6 +3532,9 @@ def test_projects_are_connected_opened_and_kept_private_from_the_page(served, mo
     monkeypatch.setattr(settings, "set_private_project", lambda name, on: private.append(name))
     monkeypatch.setattr(projects, "suggested_folder", lambda: str(work))
     monkeypatch.setattr(act, "open_project", lambda path, editor=True: opened.append(path.name) or "VS Code")
+    asked = []
+    monkeypatch.setattr(act, "_claude", lambda: "claude.exe")
+    monkeypatch.setattr(act, "open_claude", lambda path, task: asked.append((path.name, task)))
     _, port = served
     with playwright.sync_playwright() as browser:
         edge = browser.chromium.launch(executable_path=str(appmod.EDGE), headless=True)
@@ -3547,6 +3550,11 @@ def test_projects_are_connected_opened_and_kept_private_from_the_page(served, mo
             page.get_by_text("add charts").wait_for()
             assert opened == ["MarketHub"] and page.locator("#aboutProj").inner_text().startswith("About")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.get_by_role("button", name="Work on it with Claude Code").click()
+            page.locator("#askInput").fill("add a price chart")
+            page.get_by_role("button", name="Open Claude Code").click()
+            page.get_by_text("Claude Code is open in MarketHub").wait_for()
+            assert asked == [("MarketHub", "add a price chart")]
             page.evaluate("openProjects()")
             page.get_by_role("button", name="Keep MarketHub private").click()
             page.get_by_text("A new chat was started").wait_for()

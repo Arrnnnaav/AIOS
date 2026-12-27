@@ -310,6 +310,7 @@ class App:
         self.pending_point = None
         self.memories: list[dict] = []
         self.seen = time.monotonic()  # the page's last poll
+        self.listener = None  # the wake-word Listener, when it runs
         self.voice_to = None  # the island's voice(text), when it is shown
         #: A file handed over by "Ask Orbyn about this file" (name, text),
         #: waiting for the page to open it. In memory only; taken once.
@@ -880,8 +881,14 @@ class App:
 
     def heard(self, text: str) -> None:
         """A spoken request ("Hey Bro ..." or the hotkey, D182): a message to
-        Orbyn, like typing it. Only open, close and type commands act (D215)."""
+        Orbyn, like typing it. Only direct commands act (D215, D217)."""
 
+        from ghostcursor.listen import STOP_WORDS
+
+        if re.sub(r"[^a-z ]", "", text.casefold()).strip() in STOP_WORDS:
+            self.handle("stop", {})  # by voice too; ESC and the button as always
+            self.say("Stopped.")
+            return
         if self.voice_to is not None:  # the island shows it and the reply on its card
             self.say(f"Heard: {text}")
             self.voice_to(text)
@@ -1003,6 +1010,8 @@ class App:
             "natural_voice": self.natural_voice(),
             "autostart": autostart_on(),
             "read_aloud": settings.read_aloud(),
+            "wake_word": settings.listening()[0],
+            "claude_code": _claude_ready(),
             "teamwork": settings.teamwork(),
             "act_without_mouse": settings.act_without_mouse(),
             "guides": [
@@ -1051,6 +1060,12 @@ class App:
         if action == "act_without_mouse":  # D196: off until the person turns it on
             settings.set_act_without_mouse(body.get("on") is True)
             return {}
+        if action == "wake_word":
+            on = body.get("on") is True
+            settings._set("wake_word", on, None)
+            if self.listener is not None:
+                self.listener.wake, self.listener.armed_until = on, 0.0
+            return {"restart": on and self.listener is None}
         if action == "read_aloud":  # say chat replies with Windows' voice
             settings.set_read_aloud(body.get("on") is True)
             if not settings.read_aloud() and self._speaker is not None:
@@ -2002,6 +2017,10 @@ class App:
                 raise ValueError("Nothing came back: the model is not available.")
             if (did := self._command(text, spoken=body.get("spoken") is True)) is not None:
                 return did
+            if (web := _LOOK_UP.match(text)):
+                answer = self.run("Researching", lambda: ws.research(web["q"], cancelled=self.stop.is_set))
+                self.speak(answer.split("\nSources:")[0])
+                return {"reply": answer, "did": "research"}
             reply = self.run("Thinking", lambda: ws.discuss(text, cancelled=self.stop.is_set))
             if reply.rstrip().endswith("?") or (
                 ws.suggestion == "research" and "http" in reply
@@ -2557,11 +2576,21 @@ class App:
         return _escape_pressed() or self.stop.is_set()
 
     def _command(self, text: str, guide: bool = False, **how) -> dict | None:
-        """Do TEXT now if it is only open, close and type commands, else None.
+        """Do TEXT now if it is only direct commands, else None.
         TEXT is the person's own message and nothing else (rule 2)."""
 
         from ghostcursor.workspace import commands, projects
 
+        claude = None if guide else projects.asked_claude(text, self.ws.current_project())
+        if claude:
+            self.ws._say("user", text)
+            if claude[0] is None:
+                reply = "Which project? Say, for example, \u201cwork on " + (next((p.name for p in projects.scan()), "") or "my project") + " with Claude Code\u201d."
+                self.ws._say("assistant", reply)
+            else:
+                reply = self.run("Doing it", lambda: self._open_claude(*claude))
+            self.speak(reply)
+            return {"reply": reply, "did": "command", "planned": False}
         found = self._commands(text, **how)
         try:
             asked = projects.asked_to_open(text) if projects.roots() and not guide else None
@@ -2598,6 +2627,24 @@ class App:
         else:
             reply += "\n" + projects.left_off(project)
         self.ws._say("assistant", reply)  # inside the job: "Keep private" waits for it
+        return reply
+
+    def _open_claude(self, project, task: str) -> str:
+        """Claude Code in that project, with the person's own words (D217)."""
+
+        from ghostcursor.harness import act
+
+        self.say("Opening Claude Code")
+        try:
+            act.open_claude(project.path, task)
+            self.ws.project = project.name
+            reply = f"Claude Code is open in {project.name}" + (
+                " with your request. It starts in the mode that asks you before changes."
+                if task else ". It is looking at where you left off."
+            )  # fmt: skip
+        except (ValueError, PermissionError) as exc:
+            reply = str(exc)
+        self.ws._say("assistant", reply)
         return reply
 
     def _projects(self, action: str, body: dict) -> dict:
@@ -2637,6 +2684,9 @@ class App:
                 self.ws.proposal = None
                 return {"new_chat": True}
             return {}
+        if action == "project_claude":  # a press; the words are the person's own
+            task = " ".join(str(body.get("task") or "").split())
+            return {"reply": self.run("Doing it", lambda: self._open_claude(project, task))}
         if action == "project_open":
             reply = self.run("Doing it", lambda: self._open_project(project, editor=body.get("folder") is not True))
             return {"reply": reply}
@@ -2826,6 +2876,9 @@ class App:
 
         if not isinstance(text, str) or not text.strip() or not settings.read_aloud():
             return
+        ear = self.listener
+        if ear is not None and (ear.held is not None or ear.clock() < ear.armed_until):
+            return  # the person is about to talk; the reply is on the screen
         if self._speaker is None:
             from ghostcursor.speech import Speaker
 
@@ -2962,6 +3015,7 @@ class App:
 
     def _voice(self):
         from ghostcursor.harness.teach_live import _escape_pressed
+        from ghostcursor import speech
         from ghostcursor.listen import record_utterance
         from ghostcursor.voice import dictate_goal, transcribe
 
@@ -2969,6 +3023,8 @@ class App:
         # draft goes to the composer for the user to correct and send, so
         # ``ask`` keeps it as is.
         pressed, failed = [True], []
+        speech.silence_all()  # a reply being read must not end up in the message
+        time.sleep(0.15)
 
         def write_down(samples):
             try:
@@ -3429,6 +3485,17 @@ def _clear_lock() -> None:
         pass
 
 
+#: "Search the web for ...": the person asked for the web in so many words.
+_LOOK_UP = re.compile(
+    r"(?:(?:hey bro|orbyn|please|can you|could you)[\s,]+)*(?:search|look)(?: on| in)?(?: the)? (?:web|internet|online)(?: for| about)?\s+(?P<q>.+)", re.I | re.S)  # fmt: skip
+
+
+def _claude_ready() -> bool:
+    from ghostcursor.harness import act
+
+    return act._claude() is not None
+
+
 def _voice_ready() -> bool:
     """Are speech recognition and microphone capture part of this Orbyn?"""
 
@@ -3580,7 +3647,7 @@ def main(argv: list[str] | None = None) -> int:
     island = None
     if windowed:
         open_window(url, docked=docked)
-    else:
+    if not windowed or wake:  # "Hey Bro" must go on working when the window is closed
         from ghostcursor.workspace.island import Island
 
         island = Island(app, url, open_window, voice_hotkey=hotkey)
@@ -3591,9 +3658,10 @@ def main(argv: list[str] | None = None) -> int:
     threading.Thread(target=commands.warm, daemon=True, name="orbyn-app-list").start()
     listener = None
     if wake or hotkey:
-        from ghostcursor.listen import Listener
+        from ghostcursor.listen import Listener, chime
 
-        listener = Listener(app.heard, say=app.say, hotkey=hotkey, wake=wake)
+        listener = Listener(app.heard, say=app.say, hotkey=hotkey, wake=wake, sound=chime)
+        app.listener = listener
         listener.start()
         if island is not None:
             island.listener = listener

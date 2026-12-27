@@ -56,16 +56,24 @@ application (D193).
 - **Open, close, type** — say or type "open PowerPoint", "close it" or "open
   Notepad and type hello" and it is done, no plan needed (D215). Closing still
   lets the app ask about unsaved work; typing never presses Enter.
-  In the chat, put the words to type in quotes, or press Do it.
+  In the chat, put the words to type in quotes, or press Do it. Also "volume to
+  40%", "pause the music", "minimise it", "lock my PC", "search YouTube for ..."
+  and "what time is it" (D217); "search the web for ..." answers with sources.
 - **Your projects** — add the folder your projects are in once. The start
   screen shows the ones you worked on last; press one, or say "work on
   MarketHub", and it opens with where you left off. The chat then knows that
   project from its notes and Git history, never its code; "Keep private" stops
   its notes going to any model (D216).
+- **Work on it with Claude Code** — press it on a project, or say "work on
+  MarketHub with Claude Code and add a price chart". Claude Code opens in that
+  project with your request, in the mode that asks before changes (D217).
+- **Hey Bro** — say it at any time while Orbyn runs, window open or not. Two soft
+  notes mean it heard you; or say the whole thing in one go. "Hey Bro, stop"
+  stops. Settings › This computer turns it off.
 - **Replies aloud** — the speaker button says replies in a natural voice made
   on this PC (Settings › Setup › This computer to get it, about 70 MB).
 - **Speak** — press the microphone and talk; it stops by itself when you pause
-  and puts your words in the box (a command like the ones above is just done). Or hold Ctrl+Alt+Space, or say "Hey Bro".
+  and puts your words in the box (a command like the ones above is just done). Or hold Ctrl+Alt+Space.
 - **History** — today (when there is something on it), recent runs with Undo,
   saved plans, research, and the folded routines and reusable agents. Unfinished work is marked interrupted after restart.
 - **Settings** — Memory (with an Add box; a key or password is refused),

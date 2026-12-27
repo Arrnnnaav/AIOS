@@ -1,6 +1,8 @@
-"""Open, close and type, as said (D215, owner decision).
+"""Direct commands, done as said (D215, D217, owner decisions).
 
-"Open PowerPoint", "close it", "open Notepad and type hello": the person's own
+"Open PowerPoint", "close it", "open Notepad and type hello", and as a whole
+message the sound, playback, "minimise it", "lock my PC", a search page and the
+time: the person's own
 words, typed or spoken, are the whole plan, so they are done at once. Nothing
 here asks a model, and nothing but the person's own message may be passed in:
 a sentence that is not exactly such a command is not one (``parse`` returns
@@ -64,7 +66,7 @@ _DOMAIN = re.compile(r"(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|in|
 
 @dataclass(frozen=True)
 class Command:
-    kind: str  # open | close | type
+    kind: str  # open | close | type, or one that is a whole message (_whole)
     name: str  # as shown: the app, folder or site; "" is the window in front
     target: str = ""  # open: what Windows is asked to open
     text: str = ""  # type: exactly what is typed
@@ -144,6 +146,52 @@ def find(said: str, apps: dict[str, str]) -> tuple[str, str] | None:
     return (near[0], "shell:AppsFolder\\" + apps[near[0]]) if len(near) == 1 else None
 
 
+_IT = r"(?:it|this|that|(?:this|the|that) window|this app)"
+_MUSIC = r"(?:the |this |my )?(?:music|song|video|track|playback)"
+_WHOLE = [(re.compile(p, re.I), kind, target) for p, kind, target in (
+    (r"(?:set |turn |put |change )?(?:the |my )?(?:volume|sound) (?:up |down )?(?:to|at) (\d{1,3})(?: ?%| percent)?", "sound", "to"),
+    (r"(?:(?:turn|put) )?(?:up(?: the| my)? (?:volume|sound)|(?:(?:the|my) )?(?:volume|sound) up|it up)|(?:increase|raise)(?: the| my)? (?:volume|sound)|(?:make it )?louder", "sound", "up"),
+    (r"(?:(?:turn|put) )?(?:down(?: the| my)? (?:volume|sound)|(?:(?:the|my) )?(?:volume|sound) down|it down)|(?:decrease|lower|reduce)(?: the| my)? (?:volume|sound)|(?:make it )?quieter", "sound", "down"),
+    (r"mute(?: it| (?:the |my )?(?:sound|volume|pc|computer|laptop))?|turn (?:the )?(?:sound|volume) off", "sound", "mute"),
+    (r"unmute(?: it| (?:the |my )?(?:sound|volume|pc|computer|laptop))?|turn (?:the )?(?:sound|volume) on", "sound", "unmute"),
+    (rf"pause(?: it| {_MUSIC})?|(?:play|resume)(?: {_MUSIC})?|stop {_MUSIC}", "media", "play_pause"),
+    (r"(?:next|skip)(?: the| this)?(?: song| track| video)?", "media", "next"),
+    (r"(?:previous|last)(?: song| track| video)|previous|go back a (?:song|track)", "media", "previous"),
+    (rf"minimi[sz]e(?: {_IT})?", "window", "minimise"),
+    (rf"maximi[sz]e(?: {_IT})?|make (?:it|this) (?:full|big)(?: screen)?", "window", "maximise"),
+    (r"(?:show|go to)(?: me)?(?: the| my)? desktop|minimi[sz]e (?:everything|all(?: windows)?)", "desktop", ""),
+    (r"lock (?:it|(?:the |my |this )?(?:pc|computer|laptop|screen))", "lock", ""),
+    (r"what(?:'s| is)(?: the)? time(?: is it)?(?: now)?|what time is it(?: now)?", "tell", "time"),
+    (r"what(?:'s| is)(?: the| today's)? (?:date|day)(?: is it)?(?: today)?|what (?:day|date) is it(?: today)?", "tell", "date"),
+)]  # fmt: skip
+#: A page the person's own words are searched on. "google cloud prices" typed
+#: in the chat is a question, so a bare "google ..." is one only by voice.
+_SEARCH = re.compile(
+    r"^(?:search|look)(?: on| in)? (?P<a>google|youtube) for (?P<qa>.+)$|^search for (?P<qb>.+) (?:on|in) (?P<b>google|youtube)$|"
+    r"^(?:play|find|put on) (?P<qc>.+) on (?P<c>youtube)$|^google for (?P<qd>.+)$|^google (?P<said>.+)$", re.I)  # fmt: skip
+
+
+def _whole(rest: str, bare: bool) -> Command | None:
+    """REST when all of it is one of the short commands. ``bare``: it was
+    spoken or Do it was pressed, so a lone "next" or "play" is meant."""
+
+    said = re.sub(r"[\s,]+(?:please|now|for me)$", "", rest.strip(" .!?"), flags=re.I)
+    for pattern, kind, target in _WHOLE:
+        if found := pattern.fullmatch(said):
+            if " " not in said and not bare:
+                return None
+            return Command(kind, said, target, next((g for g in found.groups() if g), "") if target == "to" else "")
+    found = _SEARCH.match(said)
+    if not found or (found["said"] and not bare):
+        return None
+    from urllib.parse import quote_plus
+
+    site = (found["a"] or found["b"] or found["c"] or "google").lower()
+    words = found["qa"] or found["qb"] or found["qc"] or found["qd"] or found["said"]
+    page = "www.youtube.com/results?search_query=" if site == "youtube" else "www.google.com/search?q="
+    return Command("page", site.title().replace("Youtube", "YouTube"), "https://" + page + quote_plus(words[:300]), words)
+
+
 def parse(message: str, *, do_it: bool = False, spoken: bool = False, apps=None) -> tuple[Command, ...] | None:
     """The commands MESSAGE is made of, or None if any part is not one.
     ``do_it``: the person pressed Do it, so "how to open X" asks for it.
@@ -155,6 +203,8 @@ def parse(message: str, *, do_it: bool = False, spoken: bool = False, apps=None)
     asked = bool(_HOW_TO.match(rest))
     if do_it:
         rest = _POLITE.sub("", _HOW_TO.sub("", rest))
+    if rest and len(rest) <= 400 and (one := _whole(rest, do_it or spoken)):
+        return (one,)
     if not rest or len(rest) > 2000 or not _VERB.match(rest):
         return None  # most messages end here, before the app list is read
     apps = installed() if apps is None else apps
@@ -404,6 +454,43 @@ def _type(text: str, hwnd: int, stop) -> str:
     return f"Typed \u201c{text}\u201d."
 
 
+def _do(command: Command, say) -> str:
+    """One of the short commands (``_whole``)."""
+
+    from ghostcursor.harness import act
+
+    kind, target = command.kind, command.target
+    if kind == "sound":
+        from ghostcursor import sound
+
+        act.may_act()
+        how = {"up": {"by": 10}, "down": {"by": -10}, "mute": {"mute": True}, "unmute": {"mute": False}}
+        return sound.change(**(how.get(target) or {"to": int(command.text)}))
+    if kind == "media":
+        act.media_key(target)
+        return {"play_pause": "Done: play or pause.", "next": "Skipped to the next one.", "previous": "Went back one."}[target]
+    if kind == "window":
+        window = meant()
+        act.resize_window(window.hwnd, target)
+        return f"{'Minimised' if target == 'minimise' else 'Maximised'} {app_name(window)}."
+    if kind == "desktop":
+        act.show_desktop()
+        return "Here is your desktop."
+    if kind == "lock":
+        act.lock_pc()
+        return "Locked."
+    if kind == "page":
+        from ghostcursor import policy
+
+        if policy.max_egress() <= policy.LOCAL:  # the words themselves would leave
+            raise PermissionError(f"Not searched: {policy.why_offline('searching the web')}.")
+        say(f"Opening {command.name}")
+        act.open_target(target)
+        return f"Searched {command.name} for \u201c{command.text}\u201d."
+    now = time.localtime()
+    return f"It is {time.strftime('%I:%M %p', now).lstrip('0')}." if target == "time" else f"It is {time.strftime('%A', now)}, {now.tm_mday} {time.strftime('%B %Y', now)}."
+
+
 def run(commands, *, stop, say=lambda _line: None) -> str:
     """Do them in order; the first that fails ends it, and is said."""
 
@@ -449,6 +536,8 @@ def run(commands, *, stop, say=lambda _line: None) -> str:
                     if gone else f"{name} is still open: it may be asking about unsaved work. Answer it there."
                 )  # fmt: skip
                 at = 0
+            elif command.kind != "type":
+                done.append(_do(command, say))
             else:
                 say("Typing")
                 done.append(_type(command.text, at or meant().hwnd, stop))
@@ -470,6 +559,8 @@ def explain(commands) -> str:
             how.append(f"To open {command.name}: use File Explorer or your browser.")
         elif command.kind == "close":
             how.append(f"To close {command.name or 'the window'}: press the X at its top right, or Alt+F4.")
+        elif command.kind != "type":
+            how.append("That is one Orbyn can do for you.")
         else:
             how.append(f"Click where the words should go, then type \u201c{command.text}\u201d.")
     return " ".join(how) + " Or press Do it and Orbyn does it."

@@ -426,19 +426,25 @@ def test_offline_never_downloads_voice_or_wake_word_models(monkeypatch):
 
     class Whisper:
         def __init__(self, name, **kw):
-            seen.update(kw)
+            tried.append(kw["local_files_only"])
+            if kw["local_files_only"]:
+                raise OSError("not on this computer")
 
+    tried = []
     monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=Whisper))
     listen._model.cache_clear()
-    listen._model("tiny.en")
-    assert seen.get("local_files_only") is True
+    with pytest.raises(FileNotFoundError):
+        listen._model("tiny.en")
+    with pytest.raises(OSError):
+        listen._model("base.en")
+    assert set(tried) == {True}
     listen._model.cache_clear()
     with pytest.raises(RuntimeError):
         listen_kws._download("https://example.com/x.tar.bz2", "x")
     settings.set_local_only(False)
-    seen.clear()
+    tried.clear()
     listen._model("tiny.en")
-    assert seen.get("local_files_only") is False
+    assert tried == [True, False]  # what is here first, then one download
     listen._model.cache_clear()
 
 

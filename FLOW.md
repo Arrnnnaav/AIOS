@@ -225,8 +225,9 @@ instead. Talk arms the existing voice Listener. Holding the voice hotkey
 (Ctrl+Alt+Space) past 0.35 s records from the Listener's open microphone
 stream until release (`Listener.pressed`, key state read with
 `GetAsyncKeyState`, nothing synthesised) and the island shows "Listening ·
-Release to send"; a tap arms the next utterance as before. Every
-transcription runs faster-whisper's Silero VAD first, so room noise is not
+Release to send"; a tap arms the next utterance as before. The wake words are looked for twice, by the keyword spotter on a levelled signal and by
+Whisper on each short utterance, since each misses voices the other hears (D217).
+Every transcription runs faster-whisper's Silero VAD first, so room noise is not
 read as words. While the island is shown,
 `App.heard` hands every spoken request (Talk, the voice hotkey or "Hey Bro") to
 the island, which asks it on the card like typed text. A finished background
@@ -324,8 +325,7 @@ person presses, nothing starts. A named app without a window is offered as
 "Orbyn opens it" and opened when the run starts. `Workspace._context` adds the
 notes of the project a message names (`workspace/projects.py`, D216), and
 "work on X" opens it through `act.open_project`. Before any of this, `say` and
-`plan` give the message to `workspace/commands.py` (D215): exactly open, close
-and type commands are run there and then, without a model. History reads the latest
+`plan` give the message to `workspace/commands.py` (D215): exactly direct commands (open, close, type and, D217, the short ones in `_whole`) are run there and then, without a model. History reads the latest
 20 generic operation labels and terminal states
 from a per-topic local activity file. `App.run()` writes a running record before
 the worker starts and a terminal record afterward; startup changes stale

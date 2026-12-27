@@ -45,8 +45,9 @@ and read only those entries. Never read the whole of `DECISIONS.md`, `FLOW.md`,
    that exact control, D199), hands back what only the person may do
    (D195), and ESC stops it. The harness is the only Act path (D193). One
    exception (D215, owner decision): a message of the person's own that is
-   exactly open, close or type commands (`workspace/commands.py`) is done as
-   said. No model text ever reaches it; it opens only installed apps, folders
+   exactly direct commands (`workspace/commands.py`: open, close, type, and
+   since D217 the sound, playback, window size, lock and a search page), or
+   asks to open a project or Claude Code in it, is done as said. No model text ever reaches it; it opens only installed apps, folders
    and https pages, asks windows to close, and never presses Enter or types
    into a password field or a command line.
 3. **A pointer that is shown is a pointer at a real, observed control.** Never

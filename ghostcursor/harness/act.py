@@ -591,7 +591,7 @@ def bring_forward(hwnd: int) -> None:
     worker.join(0.4)  # D020: Stop is read again within half a second
 
 
-def _may_act() -> None:
+def may_act() -> None:
     from ghostcursor import policy
 
     if policy.act_disabled():
@@ -606,7 +606,7 @@ def open_target(target: str) -> None:
 
     from ghostcursor import audit, policy
 
-    _may_act()
+    may_act()
     if not target.startswith(("shell:", "https://")):
         raise PermissionError("Orbyn opens only installed apps, your folders and web pages.")
     if policy.allowed_apps() is not None or policy.blocked_apps():
@@ -631,6 +631,22 @@ def _editor() -> str | None:
     return None
 
 
+def _project(folder):
+    """FOLDER, checked: directly inside one the person added."""
+
+    from pathlib import Path
+
+    from ghostcursor import policy, settings
+
+    may_act()
+    path = Path(folder).resolve()
+    if path.parent not in [Path(p).resolve() for p in settings.project_folders()] or not path.is_dir():
+        raise PermissionError("Orbyn opens only projects in the folders you added.")
+    if policy.allowed_apps() is not None or policy.blocked_apps():
+        raise PermissionError("Your organisation limits which apps Orbyn may use: open it yourself.")
+    return path
+
+
 def open_project(folder, *, editor: bool = True) -> str:
     """Open a project's folder (D216) in the code editor, or in Explorer if
     there is none or it was asked for. Only a folder directly inside one the
@@ -639,16 +655,10 @@ def open_project(folder, *, editor: bool = True) -> str:
 
     import os
     import subprocess
-    from pathlib import Path
 
-    from ghostcursor import audit, policy, settings
+    from ghostcursor import audit
 
-    _may_act()
-    path = Path(folder).resolve()
-    if path.parent not in [Path(p).resolve() for p in settings.project_folders()] or not path.is_dir():
-        raise PermissionError("Orbyn opens only projects in the folders you added.")
-    if policy.allowed_apps() is not None or policy.blocked_apps():
-        raise PermissionError("Your organisation limits which apps Orbyn may use: open it yourself.")
+    path = _project(folder)
     exe = _editor() if editor else None
     try:
         if exe:
@@ -663,6 +673,87 @@ def open_project(folder, *, editor: bool = True) -> str:
     return "VS Code" if exe else "File Explorer"
 
 
+def _claude() -> str | None:
+    """Claude Code, from its own install place only (see ``_editor``)."""
+
+    import os
+
+    exe = os.path.expandvars(r"%USERPROFILE%\.local\bin\claude.exe")
+    return exe if os.path.isfile(exe) else None
+
+
+def open_claude(folder, task: str) -> None:
+    """Start Claude Code in a project, in its own visible window, with the
+    person's own words TASK as its first message (D217). It is told to ask
+    before it changes anything, whatever its usual setting; no shell is
+    used, so nothing in TASK is a command or an option."""
+
+    import os
+    import subprocess
+
+    from ghostcursor import audit, policy, settings
+
+    path = _project(folder)
+    if not policy.allows("anthropic"):  # the person's own switch, or the organisation's
+        raise PermissionError(f"Claude Code sends code to Anthropic: {policy.why_offline('that')}.")
+    if path.name in settings.private_projects():
+        raise PermissionError(f"{path.name} is kept private, and Claude Code sends code to Anthropic. Turn off Keep private first.")
+    if len(task) > 2000 or not task.isprintable():
+        raise ValueError("Say the request in one shorter message.")
+    exe = _claude()
+    if exe is None:
+        raise ValueError("Claude Code is not installed on this PC.")
+    look = "First read this project's own notes and last commits to see where it was left off."
+    prompt = f"My request: {task}\n\n{look}" if task else f"{look} Tell me in a few lines, then ask me what to do next."
+    env = {
+        k: v for k, v in os.environ.items()
+        if not k.upper().startswith(("CLAUDE", "_PYI", "_MEI"))
+        and (not k.upper().endswith("_API_KEY") or k.upper() == "ANTHROPIC_API_KEY")  # other providers' keys stay here
+    }  # fmt: skip
+    try:
+        subprocess.Popen([exe, "--permission-mode", "manual", prompt], cwd=str(path), env=env,
+                         close_fds=True, creationflags=subprocess.CREATE_NEW_CONSOLE)  # fmt: skip
+    except OSError:
+        raise ValueError("Windows could not start Claude Code.") from None
+    audit.record("act_step", via="command", action="open", outcome="done")
+
+
+_MEDIA = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1}
+
+
+def media_key(name: str) -> None:
+    """The keyboard's own play, next or previous key; no other."""
+
+    may_act()
+    vk = _MEDIA[name]
+    _send([_key(vk), _key(vk, up=True)])
+
+
+def resize_window(hwnd: int, how: str) -> None:
+    from ghostcursor.harness.binding import denied, identify
+
+    may_act()
+    identity = identify(hwnd)
+    if identity is None:
+        raise ValueError("That window is already gone.")
+    if denied(identity.executable):
+        raise PermissionError(f"Orbyn may not touch {identity.executable}.")
+    _user32.ShowWindowAsync(wintypes.HWND(hwnd), {"minimise": 6, "maximise": 3}[how])
+
+
+def show_desktop() -> None:
+    import win32com.client
+
+    may_act()
+    win32com.client.Dispatch("Shell.Application").MinimizeAll()
+
+
+def lock_pc() -> None:
+    may_act()
+    if not _user32.LockWorkStation():
+        raise ValueError("Windows would not lock.")
+
+
 def close_window(hwnd: int) -> None:
     """Ask the window to close, as its X does: the app may ask about unsaved
     work. Never ends a program by force."""
@@ -670,7 +761,7 @@ def close_window(hwnd: int) -> None:
     from ghostcursor import audit
     from ghostcursor.harness.binding import denied, identify, is_terminal
 
-    _may_act()
+    may_act()
     identity = identify(hwnd)
     if identity is None:
         raise ValueError("That window is already gone.")

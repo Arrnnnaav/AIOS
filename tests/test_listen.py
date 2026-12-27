@@ -198,15 +198,14 @@ def test_kws_availability_is_graceful(monkeypatch, tmp_path):
     assert listen_kws.available() is False
 
 
-def test_the_whisper_wake_path_is_skipped_when_kws_is_active():
-    """With KWS active, utterance() must not run the Whisper wake check; the
-    KWS loop arms the wake instead."""
-    heard = []
-    listener = Listener(lambda t: None, say=lambda s: None, clock=Clock(),
-                        hear=lambda *a: heard.append(a) or "hey bro do it")  # fmt: skip
+def test_whisper_also_checks_for_the_wake_words_when_the_spotter_is_on():
+    """The spotter alone misses some voices completely, measured (D217)."""
+    sent = []
+    listener = Listener(sent.append, say=lambda s: None, clock=Clock(),
+                        hear=lambda *a: "hey bro do it")  # fmt: skip
     listener._kws = object()  # pretend the fast path is active
-    listener.utterance(_tone(2.0, 0.1))  # not armed, KWS active
-    assert heard == []  # Whisper wake check skipped
+    listener.utterance(_tone(2.0, 0.1))  # not armed: the spotter missed it
+    assert sent == ["do it"]
 
 
 @pytest.mark.interactive

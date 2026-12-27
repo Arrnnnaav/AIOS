@@ -7,6 +7,7 @@ once, so ESC, Stop and ``--seconds`` still end a session immediately (rule 4).
 from __future__ import annotations
 
 import threading
+import time
 import weakref
 
 #: SpeechVoiceSpeakFlags: return at once; drop anything still being spoken.
@@ -15,6 +16,17 @@ _ASYNC, _PURGE = 1, 2
 
 #: Every live Speaker, so talking over Orbyn can silence all of them.
 _LIVE: "weakref.WeakSet" = weakref.WeakSet()
+
+
+#: When Orbyn's voice was last coming out of the speakers.
+_spoke = float("-inf")
+
+
+def was_speaking(within: float = 0.4) -> bool:
+    """Orbyn is talking, or was a moment ago: what the microphone hears now
+    may be its own voice, which must never count as the person's (rule 2)."""
+
+    return time.monotonic() - _spoke < within
 
 
 def silence_all() -> None:
@@ -78,10 +90,27 @@ class Speaker:
                 with self._wake:
                     self._sent = asked
                     self._wake.notify_all()
+                self._watch(voice)
         finally:
             voice = None
             if com is not None:
                 com.CoUninitialize()
+
+    def _watch(self, voice) -> None:
+        """Note that Orbyn is talking, until it ends or something else is asked."""
+
+        global _spoke
+        talking = getattr(voice, "speaking", None) or (lambda: not voice.WaitUntilDone(0))
+        while True:
+            try:
+                if not talking():
+                    return
+            except Exception:  # noqa: BLE001 - no voice
+                return
+            _spoke = time.monotonic()
+            with self._wake:
+                if self._wake.wait_for(lambda: self._next is not None or self._closed, 0.1):
+                    return
 
     def _post(self, text: str) -> None:
         with self._wake:

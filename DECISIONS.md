@@ -9108,3 +9108,41 @@ or press, never a model's.
 
 **Voice.** Replies can be said by a Piper voice (`natural.py`, public domain,
 checked by its SHA-256), made on this PC; without it, Windows' own voice.
+
+## D217 — Hey Bro works reliably, more direct commands, and Claude Code in a project
+
+**Decision (27 Dec 2026).** The owner asked to wake Orbyn with "Hey Bro" so that
+it "activates and responds", to add "work on it with Claude Code", and that "any
+command it should be able to handle".
+
+**Hearing it.** The keyword spotter switched the Whisper check off, and alone it
+missed some voices completely. Measured with four Windows voices saying "Hey bro."
+clear, at 3% loudness and in noise (`docs/evidence/voice/2026-12-27-hey-bro.md`):
+the spotter heard 6 of 12, Whisper on a boosted signal 12 of 12. Both now run. A
+quiet microphone is raised, and the speech gate starts lower. Two soft notes and
+"Listening" answer the name. While Orbyn's own voice comes from the speakers, only
+its name and "stop" are taken from what is heard: a reply read aloud can say
+anything, and must never become a command (independent review). When only the spotter heard it and the words do not
+hold it, nothing is sent. "Stop" by voice stops, also while busy.
+
+**Staying there.** Opening the window alone no longer ends the listening when it
+is closed: with the wake word on, the island is always there. A switch in Settings
+turns the wake word off at once. Audio stays in memory on this PC.
+
+**More commands.** As a whole message only, and only the person's own words: volume
+and mute (Windows' volume interface, no key), play/pause, next, previous (those
+three media keys and no other), minimise, maximise, show the desktop, lock, a
+Google or YouTube search page, and the time. "Search the web for ..." is the
+read-only research. A single bare word counts only by voice or with Do it. All of
+them keep the organisation's "no acting" switch. Anything else that acts still
+needs the person's yes on the whole plan.
+
+**Claude Code.** `act.open_claude` starts `claude.exe` from its own install place,
+in a folder directly inside one the person added, in its own visible window. The
+person's words are one argument after fixed words, so they can be neither an option
+nor a slash command, and no shell is used. It always starts in "manual" mode: it
+asks before changes, unless the person's own Claude settings already allow one (a
+voice can be misheard). It is refused for a private project, with "On this computer
+only" on, where an organisation allows no egress or not Anthropic, and where it
+lists apps. The Google and YouTube search pages are refused without egress too. Project notes are not put in the prompt: they may
+come from a stranger's repository; Claude Code is told to read them itself.

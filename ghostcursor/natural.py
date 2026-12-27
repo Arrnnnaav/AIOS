@@ -75,7 +75,7 @@ class Voice:
     def __init__(self, engine=None, stream=None):
         self._engine, self._stream = engine, stream
         self._wake = threading.Condition()
-        self._turn = 0
+        self._turn = self._done = 0
         self._text = ""
         threading.Thread(target=self._run, name="orbyn-voice", daemon=True).start()
 
@@ -113,11 +113,13 @@ class Voice:
                     return
                 out.write(sound[at : at + step].reshape(-1, 1))
 
+    def speaking(self) -> bool:
+        return self._turn != self._done
+
     def _run(self) -> None:
-        done = 0
         while True:
             with self._wake:
-                while self._turn == done:
+                while self._turn == self._done:
                     self._wake.wait()
                 turn, text = self._turn, self._text
             for part in sentences(text):
@@ -130,4 +132,4 @@ class Voice:
                     self._play(made.samples, made.sample_rate, turn)
                 except Exception:  # noqa: BLE001 - no sound device: silence, not a crash
                     break
-            done = turn
+            self._done = turn

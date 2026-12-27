@@ -3497,3 +3497,19 @@ and covered by `test_installer_stages_updates_rolls_back_and_recovers`. Open:
 - A closed `Speaker` leaves its natural `Voice` thread and model loaded.
 - Cursor is not offered as the editor: whether it asks before trusting a
   folder was not confirmed.
+
+## From Hey Bro and Claude Code (D217, 2026-12-27)
+
+- Measured with computer voices only; the owner's own voice and room are not.
+- Codex is not offered beside Claude Code: its npm start file is a `.cmd`,
+  which reads the request as a command line.
+- Orbyn does not see what Claude Code did; it only starts it.
+- No reminders or timers yet.
+- When only the spotter heard the name and Whisper wrote three words or fewer,
+  Orbyn keeps listening for 8 s: the next thing said in the room is sent.
+- The Claude Code box is filled from the message box, which "Ideas for you" and
+  another agent's goal can fill; the person sees it before pressing.
+- Orbyn's own voice saying "Hey bro" can make it listen for 8 s; and what it
+  says in the last moment on slow Bluetooth speakers may not be recognised as
+  its own (0.4 s is allowed, not measured on real speakers).
+- The Google page does not look at AllowedProviders, only at MaxEgress.
