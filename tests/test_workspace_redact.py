@@ -424,6 +424,10 @@ def test_a_password_inside_an_address_is_hidden():
         for host in ("db/shop", "db.example.com/shop"):
             text = redact.scrub(f"x postgres://bob:{secret}@{host} y")[0]
             assert text == f"x postgres://bob:[KEY_1]@{host} y" and redact.scrub(text)[0] == text
+    from ghostcursor.providers.envelope import tainted_chunks
+
+    chunk = tainted_chunks("x", "postgres://bob:pw12345@db.example.com/shop")[1][0].text
+    assert chunk == "postgres://bob:[KEY_1]@db.example.com/shop"  # hidden once, not again
     assert redact.scrub("http://localhost:8000/a")[0] == "http://localhost:8000/a"
     kept = '{"u":"http://localhost:80/","m":"hi"}'
     assert redact.scrub(kept)[0] == kept

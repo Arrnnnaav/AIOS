@@ -408,7 +408,7 @@ def test_a_password_said_in_code_never_leaves(home, shop, line):
     assert "From blog.php" in sent and "done" in sent and "Horse7" not in sent
 
 
-@pytest.mark.parametrize("name", ["wp-config.php", "settings.py", "apiKeys.ts", "dbPassword.py", "config/db.php", "env.ts", "schema.sql"])
+@pytest.mark.parametrize("name", ["wp-config.php", "settings.py", "apiKeys.ts", "stripeKeys.ts", "dbPassword.py", "config/db.php", "env.ts", "schema.sql"])
 def test_a_settings_like_file_is_not_even_named(home, shop, name):
     (shop / name).parent.mkdir(exist_ok=True)
     (shop / name).write_text("zebra", encoding="utf-8")
