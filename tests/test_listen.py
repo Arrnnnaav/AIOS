@@ -76,6 +76,29 @@ def test_nobody_speaking_ends_and_a_dead_microphone_is_named():
         listen.record_utterance(lambda: False, frames=_frames(_tone(60.0, 0.00003)))
 
 
+@pytest.mark.parametrize("works, said", [(True, "Orbyn woke it up"), (False, "only silence")])
+def test_the_microphone_button_wakes_a_stuck_microphone(monkeypatch, works, said):
+    import sys
+    from types import SimpleNamespace
+
+    class Stuck:
+        def __init__(self, callback, **_kw):
+            self.callback = callback
+
+        def __enter__(self):
+            for _ in range(int(5 * RATE / listen.FRAME)):
+                self.callback(np.zeros((listen.FRAME, 1), "float32"))
+
+        def __exit__(self, *_):
+            closed.append(True)
+
+    closed = []
+    monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(InputStream=Stuck))
+    monkeypatch.setattr(listen, "wake_microphone", lambda: closed == [True] and works)  # let go first
+    with pytest.raises(ValueError, match=said):
+        listen.record_utterance(lambda: False)
+
+
 def test_without_the_better_model_the_small_one_writes_the_request(monkeypatch):
     import sys
     import types

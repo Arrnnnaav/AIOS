@@ -103,6 +103,22 @@ def test_a_dead_microphone_is_said_once():
     assert ears.said == [listen.NO_SOUND]
 
 
+def test_a_stuck_microphone_is_woken_before_anyone_is_told():
+    ears = Ears([])
+    ears.hear((9, 0.0))
+    assert not ears.listener._reopen
+    ears.hear((2, 0.0))
+    assert ears.listener._reopen and ears.said == []
+    ears.listener._reopen = False
+    ears.hear((3, 0.0005), (9, 0.0))  # it works again: a quiet room is not a dead one
+    assert not ears.listener._reopen and ears.said == []
+    ears.hear((12, 0.0))
+    assert ears.said == [listen.NO_SOUND]
+    ears.listener._reopen = False
+    ears.hear((60, 0.0))  # switched off by a key, say: it is not opened again and again
+    assert not ears.listener._reopen and len(ears.said) == 1
+
+
 def test_a_steady_noise_becomes_the_floor():
     gate = listen.Utterances(longest=2.0)
     done = [gate.feed(np.full(listen.FRAME, 0.05, "float32")) for _ in range(400)]
