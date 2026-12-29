@@ -50,7 +50,7 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # postgres://name:password@host: the password only, up to the last "@", so
     # one with "/" or "@" goes whole. Before EMAIL, which would take the "@" and
     # the password's end as an address (review of D219). Never past a quote.
-    ("KEY", re.compile(r"""://[^\s/@:"']{0,100}:(?!\[[A-Z]+_\d+\]@)(?P<key>[^\s"\\<>]{1,500})(?=@)""")),
+    ("KEY", re.compile(r"""://[^\s/@:"']{0,100}:(?!\[[A-Z]+_\d+\]@)(?P<key>[^\s"\\]{1,200})(?=@)""")),
     # Starts only where a run of address characters starts (scrub repeats
     # the pass for addresses that follow one another): a start inside a run
     # without "@" retried to its end, so "a-" * 50k took 24 s (review 25 Nov).

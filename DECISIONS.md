@@ -9225,7 +9225,10 @@ kept by name. The scrubber now also hides a password inside an address
 connected folder: its folder is passed over, a folder inside it is private too, and
 Claude Code does not start in a folder around it. Code says a password in more ways
 than the scrubber knows, so on a line that names one, and the next, all that is
-quoted is hidden before anything leaves.
+quoted is hidden before anything leaves. Very long lines are left out: looking
+through them could hold up Stop. **Known limit:** a password on a line that does
+not say in any known way that it is one (no word like password, login, connect or
+mysql, no address) is sent like other code. Keep such a project private.
 
 **Limit.** The search is by words, for at most 1.5 s and 3,000 files: a question in
 other words than the code uses can miss. Claude Code reads the whole project.

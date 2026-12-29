@@ -400,12 +400,14 @@ def _sent(text):
     "const password: string = 'correct-Horse7!'", "os.environ.setdefault('DB_PASSWORD', 'correct-Horse7!')",
     "CREATE USER bob IDENTIFIED BY 'correct-Horse7!'", "password = os.getenv('X') or 'correct-Horse7!'",
     "password = (\n    'correct-Horse7!'\n)", "mysqli_connect(host, user, 'correct-Horse7!')", "# don't lose the password 'correct-Horse7!'",
+    "$db = new mysqli('localhost', 'root', 'correct-Horse7!');", "$pdo = new PDO('x:host=localhost', 'root', 'correct-Horse7!');",
+    "mysqldump -u root -pcorrect-Horse7! shop", "curl -u admin:correct-Horse7! https://x.example/api", "the password for staging: correct-Horse!",
     "Password for staging correct-Horse7!", "url = postgres://bob:correct-Horse7!@db.example.com/x",
 ])  # fmt: skip
 def test_a_password_said_in_code_never_leaves(home, shop, line):
     (shop / "blog.php").write_text("the blog database\n" + line + "\ndone\n", encoding="utf-8")
     sent = _sent(projects.context(projects.connect(str(shop)), "which database does the blog use"))
-    assert "From blog.php" in sent and "done" in sent and "Horse7" not in sent
+    assert "From blog.php" in sent and "done" in sent and "Horse" not in sent
 
 
 @pytest.mark.parametrize("name", ["wp-config.php", "settings.py", "apiKeys.ts", "stripeKeys.ts", "dbPassword.py", "config/db.php", "env.ts", "schema.sql"])
@@ -464,3 +466,14 @@ def test_the_search_ends_and_a_link_put_there_later_is_not_read(home, shop, tmp_
 def test_the_folder_all_users_are_in_cannot_be_connected(home):
     with pytest.raises(ValueError, match="whole drive"):
         projects.connect(str(projects.Path.home().parent))
+
+
+@pytest.mark.parametrize("made", ["://" * 60_000, "\n".join(["://a:" * 199] * 190), "\n".join(["password " * 110] * 190), "x@" * 90_000], ids=["one", "addresses", "words", "mail"])
+def test_a_hostile_file_cannot_hold_up_stop(home, shop, made):
+    """Review of D219: the search holds the interpreter, so Stop with it."""
+
+    (shop / "bundle.js").write_text("discount\n" + made, encoding="utf-8")
+    project = projects.connect(str(shop))
+    start = time.process_time()  # this process only: the machine may be busy
+    assert "From bundle.js" in projects.context(project, "discount")
+    assert time.process_time() - start < 2.5  # 11 s for the first before

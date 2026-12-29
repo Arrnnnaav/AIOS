@@ -374,8 +374,9 @@ _BUILT = frozenset("node_modules venv dist build out target vendor __pycache__ s
 _SECRET = re.compile(
     r"settings|config|secret|credential|passw|(?:^|[\W_])(?:env|environments?|creds?|pass|pwd|private|tokens?|(?:api)?keys?)(?:[\W_]|$)", re.I)  # fmt: skip
 #: A line that may give a password: what it quotes, and the next line's, is hidden.
-_GIVES = re.compile(redact._SECRET_NAME + r"|pass\b|\bpw\b|creds?\b|auth(?!or)|log[_ ]?in|connect|identified\s+by|salt|://\S*@", re.I)
+_GIVES = re.compile(redact._SECRET_NAME + r"|pass\b|\bpw\b|creds?\b|auth(?!or)|log[_ ]?in|connect|identified\s+by|salt|sqli|pdo\b|mysql|://[^\s@]{0,200}@|\s-u\s?\S+:", re.I)
 MAX_FILES, MAX_FILE_BYTES, SEARCH_S = 3000, 200_000, 1.5
+MAX_LINE = 1000  # longer is made by a tool, and slow to look through
 _ONLINE = 0x1000 | 0x40000 | 0x400000  # kept in the cloud: opening it would download it
 
 
@@ -409,12 +410,13 @@ def _masked(text: str) -> str:
     ``name = "value"``, code has many more ways to say it. Hides too much
     rather than too little."""
 
+    text = "\n".join(line for line in text.splitlines() if len(line) <= MAX_LINE)
     lines, after = [], False
     for line in redact.scrub(text, redact.SECRETS)[0].splitlines():
         gives = bool(_GIVES.search(line))
         if gives or after:
             line = re.sub(r"[\"'`].*", "[hidden]", line)
-            line = re.sub(r"\S{6,}", lambda m: "[hidden]" if re.search(r"\d", m[0]) and re.search(r"[^\W\d_]", m[0]) else m[0], line)
+            line = re.sub(r"\S{6,}", lambda m: "[hidden]" if re.search(r"[\d!$%^&*~?#@]", m[0]) and re.search(r"[^\W\d_]", m[0]) else m[0], line)
         lines.append(line)
         after = gives
     return "\n".join(lines)
