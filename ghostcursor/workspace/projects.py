@@ -20,7 +20,7 @@ import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from ghostcursor import settings
+from ghostcursor import redact, settings
 
 MAX_PROJECTS = 200
 MAX_NOTE_BYTES = 60_000
@@ -136,7 +136,7 @@ def scan(*, fresh: bool = False) -> tuple[Project, ...]:
     with _lock:
         if not fresh and _seen["roots"] == (folders, single) and time.monotonic() - _seen["at"] < FRESH_S:
             return _seen["found"]
-        paths = [p for p in single if p.is_dir()]
+        paths = [p for p in single if p.is_dir() and p.resolve() == p]  # not a link put there since
         for folder in folders:
             try:
                 paths += [p for p in folder.iterdir()
@@ -162,7 +162,8 @@ def _checked(folder: str) -> Path:
     path = Path(str(folder).strip().strip('"'))
     if not path.is_absolute() or str(path).startswith("\\\\") or not path.is_dir():
         raise ValueError("That folder was not found. Paste its full path, like D:\\Projects.")
-    if path == Path(path.anchor) or path.resolve() in (Path.home().resolve(), Path(os.environ.get("SystemRoot", "C:\\Windows")).resolve()):
+    whole = (Path.home().resolve(), Path(os.environ.get("SystemRoot", "C:\\Windows")).resolve())
+    if path == Path(path.anchor) or any(w.is_relative_to(path.resolve()) for w in whole):  # C:\\Users too
         raise ValueError("Choose the folder of your project or projects, not a whole drive or your home folder.")
     return path
 
@@ -356,20 +357,33 @@ def left_off(project: Project) -> str:
 
 
 def is_private(name: str) -> bool:
-    return name in settings.private_projects()
+    """Marked so, or inside a project that is."""
+
+    if name in settings.private_projects():
+        return True
+    folders = settings.private_folders()
+    project = find(name) if folders else None
+    return bool(project) and any(project.path.resolve().is_relative_to(p) for p in folders)
 
 
-#: Read in a connected folder. Settings and data (json, yaml, ini, csv, env)
+#: Read in a connected folder. Settings and data (json, yaml, ini, csv, sql)
 #: are where keys and other people's details are kept: never.
-_CODE = frozenset(".py .js .jsx .ts .tsx .mjs .vue .svelte .html .css .scss .java .kt .go .rs .c .h .cpp .hpp .cs .rb .php .swift .dart .r .sql .sh .ps1 .md .rst .tex".split())  # fmt: skip
-_BUILT = frozenset("node_modules venv env dist build out target vendor __pycache__ site-packages coverage".split())
-_SECRET = re.compile(r"(?:^|[\W_])(?:secrets?|credentials?|creds?|pass(?:word|wd)?s?|private|tokens?|(?:api)?keys?)(?:[\W_]|$)", re.I)
+_CODE = frozenset(".py .js .jsx .ts .tsx .mjs .vue .svelte .html .css .scss .java .kt .go .rs .c .h .cpp .hpp .cs .rb .php .swift .dart .r .sh .ps1 .md .rst .tex".split())  # fmt: skip
+_BUILT = frozenset("node_modules venv dist build out target vendor __pycache__ site-packages coverage".split())
+#: Nor a file or folder of such a name (wp-config.php, settings.py, apiKeys.ts).
+_SECRET = re.compile(
+    r"settings|config|secret|credential|passw|(?:^|[\W_])(?:env|environments?|creds?|pass|pwd|private|tokens?|(?:api)?keys?)(?:[\W_]|$)", re.I)  # fmt: skip
+#: A line that may give a password: what it quotes, and the next line's, is hidden.
+_GIVES = re.compile(redact._SECRET_NAME + r"|pass\b|\bpw\b|creds?\b|auth(?!or)|log[_ ]?in|connect|identified\s+by|salt|://\S*@", re.I)
 MAX_FILES, MAX_FILE_BYTES, SEARCH_S = 3000, 200_000, 1.5
+_ONLINE = 0x1000 | 0x40000 | 0x400000  # kept in the cloud: opening it would download it
 
 
-def _files(path: Path):
-    """(name inside the project, file) of what may be read, top folders first."""
+def _files(path: Path, until: float):
+    """(name inside the project, file) of what may be read, top folders first,
+    until then. A folder with a private project's name is passed over."""
 
+    private = {n.casefold() for n in settings.private_projects()}
     folders, seen = [(path, "")], 0
     for folder, inside in folders:  # grows while it is walked
         try:
@@ -377,16 +391,33 @@ def _files(path: Path):
         except OSError:
             continue
         for e in entries:
-            if e.name[0] in ".$" or _SECRET.search(e.name) or e.is_symlink() or e.is_junction():
+            if time.monotonic() > until or seen >= MAX_FILES:
+                return
+            name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", e.name)
+            if e.name[0] in ".$" or _SECRET.search(name) or e.is_symlink() or e.is_junction():
                 continue
             if e.is_dir(follow_symlinks=False):
-                if e.name.casefold() not in _BUILT:
+                if e.name.casefold() not in _BUILT | private:
                     folders.append((Path(e.path), f"{inside}{e.name}/"))
             elif os.path.splitext(e.name)[1].lower() in _CODE:
                 seen += 1
-                if seen > MAX_FILES:
-                    return
                 yield inside + e.name, e
+
+
+def _masked(text: str) -> str:
+    """Source code without what may be a password in it: the scrubber knows
+    ``name = "value"``, code has many more ways to say it. Hides too much
+    rather than too little."""
+
+    lines, after = [], False
+    for line in redact.scrub(text, redact.SECRETS)[0].splitlines():
+        gives = bool(_GIVES.search(line))
+        if gives or after:
+            line = re.sub(r"[\"'`].*", "[hidden]", line)
+            line = re.sub(r"\S{6,}", lambda m: "[hidden]" if re.search(r"\d", m[0]) and re.search(r"[^\W\d_]", m[0]) else m[0], line)
+        lines.append(line)
+        after = gives
+    return "\n".join(lines)
 
 
 def _in_files(path: Path, question: str, limit: int) -> str:
@@ -396,13 +427,14 @@ def _in_files(path: Path, question: str, limit: int) -> str:
     from ghostcursor.workspace.session import _STOP, relevant
 
     words = set(re.findall(r"[^\W_]{3,}", question.casefold())) - _STOP
-    until, names, best = time.monotonic() + SEARCH_S, [], []
-    for name, entry in _files(path):
+    names, best = [], []
+    for name, entry in _files(path, time.monotonic() + SEARCH_S):
         names.append(name)
-        if not words or time.monotonic() > until or name in NOTES:
+        if not words or name in NOTES:
             continue
         try:
-            if entry.stat().st_size > MAX_FILE_BYTES:
+            about = entry.stat(follow_symlinks=False)
+            if about.st_size > MAX_FILE_BYTES or about.st_file_attributes & _ONLINE:
                 continue
             with open(entry.path, "rb") as file:
                 text = file.read(MAX_FILE_BYTES).decode("utf-8", "replace")
@@ -414,8 +446,8 @@ def _in_files(path: Path, question: str, limit: int) -> str:
     if not names:
         return ""
     parts = [f"Files ({len(names)}): " + ", ".join(names)[: limit // 6]]
-    parts += [f"From {name}:\n" + relevant(text, question, limit // 5) for _, name, text in best]
-    return "\n\n".join(parts)[:limit]
+    parts += [f"From {name}:\n" + relevant(_masked(text), question, limit // 5) for _, name, text in best]
+    return "\n\n".join(parts)
 
 
 def context(project: Project, question: str, limit: int = CONTEXT_CHARS) -> str:
@@ -435,8 +467,7 @@ def context(project: Project, question: str, limit: int = CONTEXT_CHARS) -> str:
 def overview(limit: int = 25) -> str:
     """The person's projects in one line each, private ones left out."""
 
-    hidden = settings.private_projects()
     return "\n".join(
         f"{p.name} ({ago(p.changed)}): {(p.about or p.last or p.kind)[:140]}"
-        for p in [p for p in scan() if p.name not in hidden][:limit]
+        for p in [p for p in scan() if not is_private(p.name)][:limit]
     )

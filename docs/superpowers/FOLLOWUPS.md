@@ -3527,3 +3527,12 @@ and covered by `test_installer_stages_updates_rolls_back_and_recovers`. Open:
 - Choosing Claude Code's model, and undoing its changes, are done in its window.
 - `git` is not run to compare before and after: Orbyn never runs Git in a
   project folder (D216).
+
+## From connecting a folder (D219, 2026-12-29)
+
+- When connecting ends, the panel takes the caret, also if the person has gone
+  on typing elsewhere.
+- Stop does not end the search of a connected folder's files; it ends by itself
+  within 1.5 s.
+- A private project whose added folder was removed is still passed over by name
+  when files are read, but a folder around it can then be given to Claude Code.

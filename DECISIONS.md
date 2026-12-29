@@ -9213,13 +9213,19 @@ permission (D218). Connecting gives no lasting permission to change anything.
 **What is read, and what leaves.** Besides its notes, its code and Markdown files
 are searched when a question is asked: the file names, and the matching parts of
 at most four files, go with the chat as tainted, scrubbed text, by names inside
-the project. Never read: settings and data files (json, yaml, ini, csv, env...), a
-name that says secret, password, token or key, hidden folders, links, and what
+the project. Never read: settings and data files (json, yaml, ini, csv, sql, env...),
+a name that says settings, config, secret, password, token or key, hidden folders, links, and what
 tools put there (`node_modules`...). "Keep private" and "On this computer only"
 work as before. A folder that is no project itself but holds several is added
 as in D216, notes only. Two projects of one name are refused, because privacy is
 kept by name. The scrubber now also hides a password inside an address
 (`postgres://name:password@host`).
+
+**From the independent review.** A private project keeps its privacy inside a
+connected folder: its folder is passed over, a folder inside it is private too, and
+Claude Code does not start in a folder around it. Code says a password in more ways
+than the scrubber knows, so on a line that names one, and the next, all that is
+quoted is hidden before anything leaves.
 
 **Limit.** The search is by words, for at most 1.5 s and 3,000 files: a question in
 other words than the code uses can miss. Claude Code reads the whole project.

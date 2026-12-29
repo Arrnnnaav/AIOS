@@ -47,6 +47,10 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         ),
     ),
     ("JWT", re.compile(r"(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")),
+    # postgres://name:password@host: the password only, up to the last "@", so
+    # one with "/" or "@" goes whole. Before EMAIL, which would take the "@" and
+    # the password's end as an address (review of D219). Never past a quote.
+    ("KEY", re.compile(r"""://[^\s/@:"']{0,100}:(?!\[[A-Z]+_\d+\]@)(?P<key>[^\s"\\<>]{1,500})(?=@)""")),
     # Starts only where a run of address characters starts (scrub repeats
     # the pass for addresses that follow one another): a start inside a run
     # without "@" retried to its end, so "a-" * 50k took 24 s (review 25 Nov).
@@ -84,8 +88,6 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             r"(?i)(?:(?<=secret_access_key)|(?<=secretaccesskey))(?:[\s\"':=]|\\[\"nrt])+(?P<key>[A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])"
         ),
     ),
-    # postgres://name:password@host: the password only.
-    ("KEY", re.compile(r"""://[^\s/@:"']{0,100}:(?P<key>[^\s/@"']{1,200})(?=@)""")),
     ("KEY", re.compile(r"(?i)(?<![A-Za-z0-9])(?:bearer|authorization:?)\s+[A-Za-z0-9._~+/=-]{8,}")),
     # A value assigned to a name that says it is a secret, however short:
     # DB_PASSWORD=prod_admin_2024, "api_key": "abc123", token: xyz (live run

@@ -684,19 +684,29 @@ def _claude() -> str | None:
     return exe if os.path.isfile(exe) else None
 
 
+def private_part(path) -> str:
+    """The private project PATH is, is inside of, or has inside it; else ""."""
+
+    from ghostcursor import settings
+
+    path = path.resolve()
+    near = [p for p in settings.private_folders() if path.is_relative_to(p) or p.is_relative_to(path)]
+    return near[0].name if near else ""
+
+
 def claude_ready(folder) -> tuple:
     """(claude.exe, the project's folder, its environment), or the reason why
     Claude Code may not work there. Every start goes through here."""
 
     import os
 
-    from ghostcursor import policy, settings
+    from ghostcursor import policy
 
     path = _project(folder)
     if not policy.allows("anthropic"):  # the person's own switch, or the organisation's
         raise PermissionError(f"Claude Code sends code to Anthropic: {policy.why_offline('that')}.")
-    if path.name in settings.private_projects():
-        raise PermissionError(f"{path.name} is kept private, and Claude Code sends code to Anthropic. Turn off Keep private first.")
+    if private := private_part(path):
+        raise PermissionError(f"{private} is kept private, and Claude Code sends code to Anthropic. Turn off Keep private first.")
     exe = _claude()
     if exe is None:
         raise ValueError("Claude Code is not installed on this PC.")

@@ -2782,6 +2782,7 @@ class App:
         return {}
 
     def _projects(self, action: str, body: dict) -> dict:
+        from ghostcursor.harness import act
         from ghostcursor.workspace import projects
 
         name = body.get("name")
@@ -2815,7 +2816,8 @@ class App:
         if action == "project_private":
             on = body.get("on") is True
             settings.set_private_project(project.name, on)
-            if on and self.claude and self.claude.project == project.name:
+            working = projects.find(self.claude.project) if on and self.claude else None
+            if on and self.claude and (working is None or act.private_part(working.path)):
                 self._end_claude()  # it sends code to Anthropic
             # What this chat holds of it, or a reply or plan made from it (which
             # need not name it), would go with the next message: always start

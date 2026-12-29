@@ -387,3 +387,80 @@ def test_only_the_connected_folder_itself_is_opened(home, shop, monkeypatch, tmp
     with pytest.raises(PermissionError):
         act.open_project(shop)
     assert len(ran) == 1
+
+
+def _sent(text):
+    from ghostcursor.workspace.session import tainted_chunks
+
+    return tainted_chunks("project_notes", text)[0]
+
+
+@pytest.mark.parametrize("line", [
+    "define( 'DB_PASSWORD', 'correct-Horse7!' );", "'password' => 'correct-Horse7!',", 'password := "correct-Horse7!"',
+    "const password: string = 'correct-Horse7!'", "os.environ.setdefault('DB_PASSWORD', 'correct-Horse7!')",
+    "CREATE USER bob IDENTIFIED BY 'correct-Horse7!'", "password = os.getenv('X') or 'correct-Horse7!'",
+    "password = (\n    'correct-Horse7!'\n)", "mysqli_connect(host, user, 'correct-Horse7!')", "# don't lose the password 'correct-Horse7!'",
+    "Password for staging correct-Horse7!", "url = postgres://bob:correct-Horse7!@db.example.com/x",
+])  # fmt: skip
+def test_a_password_said_in_code_never_leaves(home, shop, line):
+    (shop / "blog.php").write_text("the blog database\n" + line + "\ndone\n", encoding="utf-8")
+    sent = _sent(projects.context(projects.connect(str(shop)), "which database does the blog use"))
+    assert "From blog.php" in sent and "done" in sent and "Horse7" not in sent
+
+
+@pytest.mark.parametrize("name", ["wp-config.php", "settings.py", "apiKeys.ts", "dbPassword.py", "config/db.php", "env.ts", "schema.sql"])
+def test_a_settings_like_file_is_not_even_named(home, shop, name):
+    (shop / name).parent.mkdir(exist_ok=True)
+    (shop / name).write_text("zebra", encoding="utf-8")
+    assert "zebra" not in projects.context(projects.connect(str(shop)), "zebra") and name not in projects.context(projects.find("Shop"), "x")
+
+
+def test_a_private_project_stays_private_in_and_around_a_connected_folder(home, shop, monkeypatch):
+    """Review of D219: a folder above it was connected."""
+
+    root, kept = home
+    (root / "MarketHub" / "src").mkdir()
+    (root / "MarketHub" / "src" / "pay.py").write_text("salary = 1  # ashaword", encoding="utf-8")
+    kept["private"] = ["MarketHub"]
+    outer = root.parent / "outer"
+    (outer / "deep" / "MarketHub").mkdir(parents=True)
+    (outer / "deep" / "MarketHub" / "pay.py").write_text("salary = 1  # ashaword", encoding="utf-8")
+    (outer / "a.py").write_text("salary = total", encoding="utf-8")
+    said = projects.context(projects.connect(str(outer)), "salary")
+    assert "a.py" in said and "ashaword" not in said and "MarketHub" not in said
+    # Inside it: private too, for the chat, the overview and Claude Code.
+    inside = projects.connect(str(root / "MarketHub" / "src"))
+    assert projects.is_private("src") and "pay.py" not in projects.context(inside, "salary") and "src (" not in projects.overview()
+    monkeypatch.setattr(settings, "local_only", lambda *a: False)
+    monkeypatch.setattr(act, "_claude", lambda: "claude.exe")
+    kept["connected"].append(str(root.resolve()))  # and the folder around it
+    for folder in (root / "MarketHub", root / "MarketHub" / "src", root):
+        with pytest.raises(PermissionError, match="MarketHub is kept private"):
+            act.claude_ready(folder)
+    assert act.claude_ready(root / "tracker")[1].name == "tracker"
+
+
+def test_making_one_private_ends_claude_code_in_a_folder_around_it(app, home, monkeypatch):
+    root, kept = home
+    kept["connected"] = [str(root.resolve())]
+    monkeypatch.setattr(settings, "set_private_project", lambda name, on: kept.update(private=[name]))
+    ended = []
+    monkeypatch.setattr(app, "_end_claude", lambda: ended.append(1))
+    app.claude = NS(project="work", running=True, close=lambda *a: None)
+    app.handle("project_private", {"name": "tracker", "on": True})
+    assert ended == [1]
+
+
+def test_the_search_ends_and_a_link_put_there_later_is_not_read(home, shop, tmp_path, monkeypatch):
+    project = projects.connect(str(shop))
+    monkeypatch.setattr(projects, "SEARCH_S", -1)
+    assert "cart.py" not in projects.context(project, "discount")
+    shop.rename(shop.parent / "Old")
+    _winapi.CreateJunction(str(tmp_path), str(shop))
+    projects.scan(fresh=True)
+    assert projects.find("Shop") is None
+
+
+def test_the_folder_all_users_are_in_cannot_be_connected(home):
+    with pytest.raises(ValueError, match="whole drive"):
+        projects.connect(str(projects.Path.home().parent))

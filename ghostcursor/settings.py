@@ -280,6 +280,15 @@ def private_projects(path: Path | None = None) -> list[str]:
     return _strings("private_projects", path)
 
 
+def private_folders(path: Path | None = None) -> list[Path]:
+    """Where the private projects are: what is inside one is private too, and
+    a folder around one may not be handed over whole (review of D219)."""
+
+    names = private_projects(path)
+    places = [Path(f) / n for f in project_folders(path) for n in names]
+    return [p.resolve() for p in (*places, *map(Path, connected_projects(path))) if p.name in names]
+
+
 def set_private_project(name: str, on: bool, path: Path | None = None) -> None:
     kept = [n for n in private_projects(path) if n != name]
     _set("private_projects", [*kept, name] if on else kept, path)
