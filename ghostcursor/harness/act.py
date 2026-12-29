@@ -632,7 +632,8 @@ def _editor() -> str | None:
 
 
 def _project(folder):
-    """FOLDER, checked: directly inside one the person added."""
+    """FOLDER, checked: directly inside one the person added, or itself one
+    they connected (D219; kept resolved, so a link put there later is not it)."""
 
     from pathlib import Path
 
@@ -640,8 +641,9 @@ def _project(folder):
 
     may_act()
     path = Path(folder).resolve()
-    if path.parent not in [Path(p).resolve() for p in settings.project_folders()] or not path.is_dir():
-        raise PermissionError("Orbyn opens only projects in the folders you added.")
+    added = path.parent in [Path(p).resolve() for p in settings.project_folders()]
+    if not (added or path in [Path(p) for p in settings.connected_projects()]) or not path.is_dir():
+        raise PermissionError("Orbyn opens only projects in the folders you added or connected.")
     if policy.allowed_apps() is not None or policy.blocked_apps():
         raise PermissionError("Your organisation limits which apps Orbyn may use: open it yourself.")
     return path
@@ -650,7 +652,7 @@ def _project(folder):
 def open_project(folder, *, editor: bool = True) -> str:
     """Open a project's folder (D216) in the code editor, or in Explorer if
     there is none or it was asked for. Only a folder directly inside one the
-    person added; the folder is shown, and nothing in it is run. Returns what
+    person added, or one they connected (D219); the folder is shown, and nothing in it is run. Returns what
     it was opened in."""
 
     import os

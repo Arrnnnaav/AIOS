@@ -7,7 +7,7 @@ import time
 import pytest
 
 from ghostcursor.workspace import island as island_module
-from ghostcursor.workspace.island import ASKING, COMPACT, EXPANDED, TUCKED, PEEK_DWELL_S, scaled, HOTKEY_ID, ID_ASK, ID_HIDE, ID_OPEN, ID_QUIT, ID_RESEARCH, ID_SEND, ID_STOP, ID_TALK, SHOW_MESSAGE, Island, _status, _wnd_proc
+from ghostcursor.workspace.island import ASKING, COMPACT, EXPANDED, TUCKED, PEEK_DWELL_S, scaled, HOTKEY_ID, ID_ASK, ID_CONNECT, ID_HIDE, ID_OPEN, ID_QUIT, ID_RESEARCH, ID_SEND, ID_STOP, ID_TALK, SHOW_MESSAGE, Island, _status, _wnd_proc
 
 
 class StubApp:
@@ -472,7 +472,7 @@ def test_bar_shapes_are_anti_aliased_and_sizes_follow_display_scaling(monkeypatc
     import win32gui
 
     monkeypatch.setattr(island_module, "_scale", 1.25)
-    assert scaled(COMPACT) == (408, 70) and island_module._px(10) == 12
+    assert scaled(COMPACT) == (508, 70) and island_module._px(10) == 12
     width, height = 60, 24
     screen = win32gui.GetDC(0)
     memory = win32gui.CreateCompatibleDC(screen)
@@ -606,8 +606,11 @@ def test_a_click_just_after_a_peek_is_left_to_the_app_below():
     island = Island(app, "http://127.0.0.1:1/?t=local", opened.append, clock=lambda: now[0])
     try:
         island.show(automatic=True)  # peeked out
-        for action in (ID_OPEN, ID_ASK, ID_QUIT):
+        chosen = []
+        island.connect = lambda: chosen.append(1)
+        for action in (ID_OPEN, ID_ASK, ID_CONNECT, ID_QUIT):
             _wnd_proc(island.hwnd, win32con.WM_COMMAND, action, 0)
+        assert chosen == []
         assert not island.asking and not island.closed and app.actions == []
         _wnd_proc(island.hwnd, win32con.WM_COMMAND, ID_STOP, 0)
         assert app.stop.is_set()  # Stop always works
@@ -619,6 +622,52 @@ def test_a_click_just_after_a_peek_is_left_to_the_app_below():
         island.show()  # brought out on purpose (shortcut, result): no grace
         _wnd_proc(island.hwnd, win32con.WM_COMMAND, ID_ASK, 0)
         assert island.asking
+    finally:
+        if win32gui.IsWindow(island.hwnd):
+            win32gui.DestroyWindow(island.hwnd)
+
+
+@pytest.mark.interactive
+def test_connect_chooses_a_folder_and_says_what_came_of_it(monkeypatch):
+    """D219: closing the chooser does nothing; Connect makes room for Stop."""
+
+    import win32con
+    import win32gui
+
+    app = StubApp()
+    picked = iter(["", "C:\\work\\Shop", "C:\\"])
+    monkeypatch.setattr(island_module, "choose_folder", lambda: next(picked))
+
+    def handle(action, body):
+        app.actions.append((action, body))
+        if body["folder"] == "C:\\":
+            raise ValueError("not a whole drive")
+        return {"reply": "Connected Shop."}
+
+    app.handle = handle
+    island = Island(app, "http://127.0.0.1:1/?t=local", lambda url: None)
+
+    def press():
+        _wnd_proc(island.hwnd, win32con.WM_COMMAND, ID_CONNECT, 0)
+        until = time.monotonic() + 3
+        while island._choosing.is_set() and time.monotonic() < until:
+            time.sleep(0.01)
+        island.tick()
+
+    try:
+        island.show()
+        assert win32gui.IsWindowVisible(island.connect_button)
+        press()
+        assert app.actions == [] and not island.asking
+        press()
+        assert app.actions == [("project_connect", {"folder": "C:\\work\\Shop"})]
+        assert island.asking and island.transcript.endswith("Connected Shop.")
+        press()
+        assert island.transcript.endswith("Could not connect it: not a whole drive")
+        island.fold()
+        app.busy = "Thinking"
+        island.tick()
+        assert win32gui.IsWindowVisible(island.stop_button) and not win32gui.IsWindowVisible(island.connect_button)
     finally:
         if win32gui.IsWindow(island.hwnd):
             win32gui.DestroyWindow(island.hwnd)

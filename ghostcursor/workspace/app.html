@@ -575,6 +575,7 @@ function render(busyChanged) {
   $("voiceBtn").disabled = !!S.busy && !hearing; $("voiceBtn").classList.toggle("on", hearing);
   $("voiceBtn").setAttribute("aria-label", hearing ? "Stop listening" : "Speak");
   $("aloudBtn").setAttribute("aria-pressed", String(!!S.read_aloud)); $("aloudBtn").title = S.read_aloud ? "Replies are said aloud. Press to keep them silent" : "Say the replies aloud";
+  if (S.project !== projsFor) { projsFor = S.project; projs = null; projsAsked = false; }  // connected from the bar: read the list again
   $("aboutProj").hidden = !S.project || tab !== "chat"; $("aboutProj").querySelector("b").textContent = S.project || ""; $("ccBtn").hidden = !S.claude_code || ccRunning();
   $("input").disabled = !!S.busy && S.busy !== "Listening";
   if (tab === "chat") { if (busyChanged || !typingIn("thread")) renderChat(busyChanged); }
@@ -1545,7 +1546,7 @@ function emptyState() {
 }
 
 // Your projects (D216): the ones worked on last, one press to continue.
-let projs = null, projsAsked = false;
+let projs = null, projsAsked = false, projsFor;
 async function loadProjects(fresh) {
   projsAsked = true;
   try { projs = await api("projects_list", { fresh: !!fresh }); } catch { projsAsked = false; return; }

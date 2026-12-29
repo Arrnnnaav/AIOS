@@ -84,6 +84,8 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             r"(?i)(?:(?<=secret_access_key)|(?<=secretaccesskey))(?:[\s\"':=]|\\[\"nrt])+(?P<key>[A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])"
         ),
     ),
+    # postgres://name:password@host: the password only.
+    ("KEY", re.compile(r"""://[^\s/@:"']{0,100}:(?P<key>[^\s/@"']{1,200})(?=@)""")),
     ("KEY", re.compile(r"(?i)(?<![A-Za-z0-9])(?:bearer|authorization:?)\s+[A-Za-z0-9._~+/=-]{8,}")),
     # A value assigned to a name that says it is a secret, however short:
     # DB_PASSWORD=prod_admin_2024, "api_key": "abc123", token: xyz (live run

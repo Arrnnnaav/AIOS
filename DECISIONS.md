@@ -9196,3 +9196,30 @@ When it ends well, programs it left running end too.
 and one edit, asked its question, fixed the bug, answered a follow-up from the
 same conversation, and stopped when told. The hidden JSON messages are not in the
 public documentation; if they change, nothing is allowed.
+
+## D219 — Connect: any one folder, chosen by the person, is a project Orbyn may read
+
+**Decision (29 Dec 2026).** The owner asked for a Connect button on the desktop
+bar: choose any folder on the laptop, and Orbyn "has access to it", may work in
+it and knows "everything related to it". The button opens Windows' own folder
+chooser; the folder picked there is kept in `connected_projects` and becomes what
+the chat is about. This widens D216 for that folder only.
+
+**Opening and Claude Code.** `act._project` allows a folder directly inside an
+added one, or exactly a connected one (kept resolved, so a link put in its place
+is refused). All other limits stay: Claude Code asks for trust once and for each
+permission (D218). Connecting gives no lasting permission to change anything.
+
+**What is read, and what leaves.** Besides its notes, its code and Markdown files
+are searched when a question is asked: the file names, and the matching parts of
+at most four files, go with the chat as tainted, scrubbed text, by names inside
+the project. Never read: settings and data files (json, yaml, ini, csv, env...), a
+name that says secret, password, token or key, hidden folders, links, and what
+tools put there (`node_modules`...). "Keep private" and "On this computer only"
+work as before. A folder that is no project itself but holds several is added
+as in D216, notes only. Two projects of one name are refused, because privacy is
+kept by name. The scrubber now also hides a password inside an address
+(`postgres://name:password@host`).
+
+**Limit.** The search is by words, for at most 1.5 s and 3,000 files: a question in
+other words than the code uses can miss. Claude Code reads the whole project.

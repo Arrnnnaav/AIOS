@@ -263,6 +263,17 @@ def set_project_folders(folders: list[str], path: Path | None = None) -> None:
     _set("project_folders", list(folders), path)
 
 
+def connected_projects(path: Path | None = None) -> list[str]:
+    """D219: single folders the person connected as projects, whose files
+    (not only notes) Orbyn may read. None until one is chosen."""
+
+    return _strings("connected_projects", path)
+
+
+def set_connected_projects(folders: list[str], path: Path | None = None) -> None:
+    _set("connected_projects", list(folders), path)
+
+
 def private_projects(path: Path | None = None) -> list[str]:
     """Projects whose notes never go to any model (names, D216)."""
 

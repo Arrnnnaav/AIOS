@@ -2609,7 +2609,7 @@ class App:
             return {"reply": reply, "did": "command", "planned": False}
         found = self._commands(text, **how)
         try:
-            asked = projects.asked_to_open(text) if projects.roots() and not guide else None
+            asked = projects.asked_to_open(text) if projects.known() and not guide else None
         except OSError:
             asked = None
         if asked and (asked[1] or not found):  # "open Word" is the app, "open my Word project" is not
@@ -2643,6 +2643,26 @@ class App:
         else:
             reply += "\n" + projects.left_off(project)
         self.ws._say("assistant", reply)  # inside the job: "Keep private" waits for it
+        return reply
+
+    def _connect_project(self, folder: str) -> str:
+        """Make the chosen folder a project and what this chat is about (D219)."""
+
+        from ghostcursor.harness import act
+        from ghostcursor.workspace import projects
+
+        project = projects.connect(folder)
+        if isinstance(project, int):
+            reply = f"That folder holds projects: I now know the {project} in it. Say \u201cwork on\u201d and a name, or connect one of them so I can read its files too."
+        else:
+            self.ws.project = project.name
+            reply = f"Connected {project.name}."
+            if projects.is_private(project.name):  # the chat goes to a model
+                reply += " It is kept private, so only its name is used in answers."
+            else:
+                reply += "\n" + projects.left_off(project) + "\nAsk me anything about it"
+                reply += ", or say \u201cask Claude Code to\u2026\u201d and what to do in it." if act._claude() else "."
+        self.ws._say("assistant", reply)
         return reply
 
     def _open_claude(self, project) -> str:
@@ -2768,6 +2788,9 @@ class App:
         if action == "projects_add":
             count = projects.add_folder(body.get("folder") if isinstance(body.get("folder"), str) else "")
             return {"count": count}
+        if action == "project_connect":  # the person chose it in Windows' own window (D219)
+            folder = body.get("folder") if isinstance(body.get("folder"), str) else ""
+            return {"reply": self.run("Doing it", lambda: self._connect_project(folder))}
         if action == "projects_remove":
             projects.remove_folder(str(body.get("folder") or ""))
             if self.claude and projects.find(self.claude.project) is None:
@@ -2775,8 +2798,8 @@ class App:
             return {}
         if action == "projects_list":
             return {
-                "folders": [str(p) for p in projects.roots()],
-                "suggested": "" if projects.roots() else projects.suggested_folder(),
+                "folders": [str(p) for p in (*projects.roots(), *projects.connected())],
+                "suggested": "" if projects.known() else projects.suggested_folder(),
                 "projects": [
                     {"name": p.name, "about": p.about or p.last, "kind": p.kind, "when": projects.ago(p.changed),
                      "private": projects.is_private(p.name)}

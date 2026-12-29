@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Connect, on the bar at the top of the screen, opens a folder chooser: the
+  folder you pick becomes a project Orbyn knows, code included, and can work on
+  with Claude Code. Files that hold settings, passwords or keys are never read.
 - Orbyn works with Claude Code: give it a request for a project, watch each
   step, answer its questions, allow or refuse what it asks to do, and read
   Orbyn's own judgement of the result. "Hey Bro" wakes Orbyn.

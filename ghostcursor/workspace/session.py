@@ -544,7 +544,7 @@ class Workspace:
 
         if self.project is None:
             self.project = ""
-            if projects.roots():
+            if projects.known():
                 for text in reversed(self._own_messages()[-30:]):
                     if found := projects.named_in(text):
                         self.project = found.name
@@ -557,7 +557,7 @@ class Workspace:
 
         from ghostcursor.workspace import projects
 
-        if not projects.roots():
+        if not projects.known():
             return
         try:
             if named := projects.named_in(query):

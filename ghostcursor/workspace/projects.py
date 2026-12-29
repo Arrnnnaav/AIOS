@@ -4,7 +4,9 @@ knows it.
 
 Everything is read on this computer, when asked. Read are the notes at the top
 of a project (README, CLAUDE, TODO...) and Git's own record of the last
-commits: never code, never a settings or key file, and no program is run. The chat may send the parts
+commits, and no program is run. In a folder the person connected itself (D219)
+also its code and documents that match the question; never a settings or key
+file, a link, or what a tool put there. The chat may send the parts
 that match the question to the person's model, scrubbed like any other text;
 a project marked private never goes. Folder paths are never part of that.
 """
@@ -15,7 +17,7 @@ import os
 import re
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ghostcursor import settings
@@ -40,6 +42,7 @@ class Project:
     kind: str = ""
     changed: float = 0.0  # the last commit, else the folder's own time
     last: str = ""  # the last commit's subject
+    connected: bool = False  # chosen itself (D219): its files may be read too
 
 
 def _norm(text: str) -> str:
@@ -116,51 +119,96 @@ def roots() -> tuple[Path, ...]:
     return tuple(Path(p) for p in settings.project_folders())
 
 
+def connected() -> tuple[Path, ...]:
+    return tuple(Path(p) for p in settings.connected_projects())
+
+
+def known() -> bool:
+    """Whether the person added or connected anything at all."""
+
+    return bool(roots() or connected())
+
+
 def scan(*, fresh: bool = False) -> tuple[Project, ...]:
     """Every project, the one worked on last first. Kept for a minute."""
 
-    folders = roots()
+    folders, single = roots(), connected()
     with _lock:
-        if not fresh and _seen["roots"] == folders and time.monotonic() - _seen["at"] < FRESH_S:
+        if not fresh and _seen["roots"] == (folders, single) and time.monotonic() - _seen["at"] < FRESH_S:
             return _seen["found"]
-        paths = []
+        paths = [p for p in single if p.is_dir()]
         for folder in folders:
             try:
                 paths += [p for p in folder.iterdir()
-                          if not p.is_symlink() and not p.is_junction() and p.is_dir() and p.name[0] not in ".$_"]  # fmt: skip
+                          if not p.is_symlink() and not p.is_junction() and p.is_dir() and p.name[0] not in ".$_" and p.resolve() not in single]  # fmt: skip
             except OSError:
                 continue  # an unplugged drive: its projects are just not there
         from concurrent.futures import ThreadPoolExecutor
 
         def look(path):
             try:
-                return _look(path)
+                return replace(_look(path), connected=path in single)
             except OSError:
                 return None
 
         with ThreadPoolExecutor(8) as pool:
             found = [p for p in pool.map(look, paths[:MAX_PROJECTS]) if p]
         found = tuple(sorted(found, key=lambda p: -p.changed))
-        _seen.update(at=time.monotonic(), roots=folders, found=found)
+        _seen.update(at=time.monotonic(), roots=(folders, single), found=found)
         return found
+
+
+def _checked(folder: str) -> Path:
+    path = Path(str(folder).strip().strip('"'))
+    if not path.is_absolute() or str(path).startswith("\\\\") or not path.is_dir():
+        raise ValueError("That folder was not found. Paste its full path, like D:\\Projects.")
+    if path == Path(path.anchor) or path.resolve() in (Path.home().resolve(), Path(os.environ.get("SystemRoot", "C:\\Windows")).resolve()):
+        raise ValueError("Choose the folder of your project or projects, not a whole drive or your home folder.")
+    return path
 
 
 def add_folder(folder: str) -> int:
     """Add a folder that holds projects; returns how many it has now."""
 
-    path = Path(str(folder).strip().strip('"'))
-    if not path.is_absolute() or str(path).startswith("\\\\") or not path.is_dir():
-        raise ValueError("That folder was not found. Paste its full path, like D:\\Projects.")
-    if path == Path(path.anchor) or path.resolve() in (Path.home().resolve(), Path(os.environ.get("SystemRoot", "C:\\Windows")).resolve()):
-        raise ValueError("Choose the folder your projects are in, not a whole drive or your home folder.")
+    path = _checked(folder)
     kept = [str(p) for p in roots()]
     if path.resolve() not in [Path(p).resolve() for p in kept]:
         settings.set_project_folders([*kept, str(path)])
     return len(scan(fresh=True))
 
 
+def connect(folder: str) -> Project | int:
+    """Connect the one folder the person chose (D219), wherever it is: the
+    project it now is, or, when it only holds projects, how many it has."""
+
+    path = _checked(folder).resolve()
+    if str(path).startswith("\\\\"):  # a drive letter or link that leads to another computer
+        raise ValueError("Choose a folder on this computer.")
+    kept = [p for p in connected() if p.is_dir()]
+    if path not in kept:
+        if path in [p.resolve() for p in roots()] or _holds_projects(path):
+            add_folder(str(path))
+            return sum(p.path.resolve().parent == path for p in scan())
+        if any(p.name.casefold() == path.name.casefold() and p.path.resolve() != path for p in scan(fresh=True)):
+            raise ValueError(f"You already have a project called {path.name}. Rename one of the two folders, then connect it.")
+        settings.set_connected_projects([*map(str, connected()), str(path)])
+    return next(p for p in scan(fresh=True) if p.path == path)
+
+
+def _is_project(path: Path) -> bool:
+    return any((path / n).exists() for n in (".git", *NOTES, *(f for f, _ in _KINDS)))
+
+
+def _holds_projects(path: Path) -> bool:
+    if _is_project(path):
+        return False
+    with os.scandir(path) as inside:
+        return sum(e.is_dir(follow_symlinks=False) and _is_project(Path(e.path)) for e in list(inside)[:MAX_PROJECTS]) > 1
+
+
 def remove_folder(folder: str) -> None:
     settings.set_project_folders([str(p) for p in roots() if str(p) != folder])
+    settings.set_connected_projects([str(p) for p in connected() if str(p) != folder])
     scan(fresh=True)
 
 
@@ -311,6 +359,65 @@ def is_private(name: str) -> bool:
     return name in settings.private_projects()
 
 
+#: Read in a connected folder. Settings and data (json, yaml, ini, csv, env)
+#: are where keys and other people's details are kept: never.
+_CODE = frozenset(".py .js .jsx .ts .tsx .mjs .vue .svelte .html .css .scss .java .kt .go .rs .c .h .cpp .hpp .cs .rb .php .swift .dart .r .sql .sh .ps1 .md .rst .tex".split())  # fmt: skip
+_BUILT = frozenset("node_modules venv env dist build out target vendor __pycache__ site-packages coverage".split())
+_SECRET = re.compile(r"(?:^|[\W_])(?:secrets?|credentials?|creds?|pass(?:word|wd)?s?|private|tokens?|(?:api)?keys?)(?:[\W_]|$)", re.I)
+MAX_FILES, MAX_FILE_BYTES, SEARCH_S = 3000, 200_000, 1.5
+
+
+def _files(path: Path):
+    """(name inside the project, file) of what may be read, top folders first."""
+
+    folders, seen = [(path, "")], 0
+    for folder, inside in folders:  # grows while it is walked
+        try:
+            entries = sorted(os.scandir(folder), key=lambda e: e.name.casefold())
+        except OSError:
+            continue
+        for e in entries:
+            if e.name[0] in ".$" or _SECRET.search(e.name) or e.is_symlink() or e.is_junction():
+                continue
+            if e.is_dir(follow_symlinks=False):
+                if e.name.casefold() not in _BUILT:
+                    folders.append((Path(e.path), f"{inside}{e.name}/"))
+            elif os.path.splitext(e.name)[1].lower() in _CODE:
+                seen += 1
+                if seen > MAX_FILES:
+                    return
+                yield inside + e.name, e
+
+
+def _in_files(path: Path, question: str, limit: int) -> str:
+    """The files of a connected folder in one line, then the parts of up to
+    four that share the most words with QUESTION. Nothing is kept."""
+
+    from ghostcursor.workspace.session import _STOP, relevant
+
+    words = set(re.findall(r"[^\W_]{3,}", question.casefold())) - _STOP
+    until, names, best = time.monotonic() + SEARCH_S, [], []
+    for name, entry in _files(path):
+        names.append(name)
+        if not words or time.monotonic() > until or name in NOTES:
+            continue
+        try:
+            if entry.stat().st_size > MAX_FILE_BYTES:
+                continue
+            with open(entry.path, "rb") as file:
+                text = file.read(MAX_FILE_BYTES).decode("utf-8", "replace")
+        except OSError:
+            continue
+        low, called = text.casefold(), name.casefold()
+        if hits := sum((w in low) + 2 * (w in called) for w in words):
+            best = sorted([*best, (hits, name, text)], key=lambda b: -b[0])[:4]
+    if not names:
+        return ""
+    parts = [f"Files ({len(names)}): " + ", ".join(names)[: limit // 6]]
+    parts += [f"From {name}:\n" + relevant(text, question, limit // 5) for _, name, text in best]
+    return "\n\n".join(parts)[:limit]
+
+
 def context(project: Project, question: str, limit: int = CONTEXT_CHARS) -> str:
     """What a model may be given about it: where they left off, then the parts
     of its notes that match QUESTION. Nothing but the name when private."""
@@ -321,7 +428,8 @@ def context(project: Project, question: str, limit: int = CONTEXT_CHARS) -> str:
         return f"{project.name}: the person keeps this project's details private; say so if they are needed."
     start = left_off(project)[: limit // 2]
     notes = "\n\n".join(t for n in NOTES if (t := _read(project.path / n)))
-    return (start + "\n\n" + relevant(notes, question, limit - len(start))).strip()
+    known = (start + "\n\n" + relevant(notes, question, limit - len(start))).strip()
+    return known + "\n\n" + _in_files(project.path, question, limit) if project.connected else known
 
 
 def overview(limit: int = 25) -> str:

@@ -42,11 +42,12 @@ CLASS = "OrbynWorkspaceIsland"
     ID_REPLY,
     ID_TALK,
     ID_RESEARCH,
-) = range(11, 21)
+    ID_CONNECT,
+) = range(11, 22)
 HOTKEY_ID = 5
 SHOW_MESSAGE = win32con.WM_APP + 1
 DM_GETDEFID, DC_HASDEFID = win32con.WM_USER, 0x534B
-COMPACT = (326, 56)
+COMPACT = (406, 56)
 EXPANDED = (440, 72)
 ASKING = (440, 360)
 #: The tucked pill at the top edge; the whole bar shows only when wanted.
@@ -57,7 +58,7 @@ PEEK_DWELL_S = 0.2
 QUIT_SURE_S = 5.0
 #: The bar tucks away once the pointer has been off it this long.
 TUCK_AFTER_S = 0.8
-#: After the bar peeks out under a resting pointer, Ask, Open and Quit ignore
+#: After the bar peeks out under a resting pointer, Ask, Open, Connect and Quit ignore
 #: clicks this long: a click meant for the app's own top strip (tabs, a
 #: title bar) must not land on them. Stop is never ignored (rule 4).
 CLICK_GRACE_S = 0.6
@@ -261,6 +262,34 @@ class _DrawItem(ctypes.Structure):
     ]
 
 
+def choose_folder():  # pragma: no cover - a Windows dialog
+    """The folder picked in Windows' own chooser, or "" when it was closed.
+    It has no owner, so the bar and its Stop stay usable meanwhile."""
+
+    import pythoncom
+    import pywintypes
+    from win32com.shell import shell, shellcon
+
+    pythoncom.CoInitialize()
+    try:
+        dialog = pythoncom.CoCreateInstance(
+            "{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}", None,  # FileOpenDialog
+            pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IFileOpenDialog,
+        )  # fmt: skip
+        dialog.SetOptions(shellcon.FOS_PICKFOLDERS | shellcon.FOS_FORCEFILESYSTEM | shellcon.FOS_PATHMUSTEXIST)
+        dialog.SetTitle("Choose a project folder. Orbyn may read its files and help work in it")
+        dialog.SetOkButtonLabel("Connect")
+        dialog.Show(0)
+        return dialog.GetResult().GetDisplayName(shellcon.SIGDN_FILESYSPATH)
+    except pywintypes.com_error as exc:
+        if exc.hresult & 0xFFFFFFFF == 0x800704C7:  # closed without choosing
+            return ""
+        raise ValueError("Windows could not show the folder chooser.") from None
+    finally:
+        dialog = None
+        pythoncom.CoUninitialize()
+
+
 def _cursor():
     return win32api.GetCursorPos()
 
@@ -387,7 +416,7 @@ def _wnd_proc(hwnd, msg, wparam, lparam):
             detail = island.detail if island.expanded else island.title
             win32gui.DrawText(hdc, detail, -1, _px(36, middle, edge, middle + 18), line)
             if island.asking:
-                win32gui.DrawText(hdc, island.strip, -1, _px(192, 116, 424, 146), line)
+                win32gui.DrawText(hdc, island.strip, -1, _px(276, 116, 424, 146), line)
             win32gui.SelectObject(hdc, old_font)
         win32gui.EndPaint(hwnd, paint)
         return 0
@@ -414,10 +443,12 @@ def _wnd_proc(hwnd, msg, wparam, lparam):
             and win32api.HIWORD(wparam) == win32con.BN_CLICKED
         ):
             action = win32api.LOWORD(wparam)
-            if action in (ID_ASK, ID_OPEN, ID_QUIT) and island.just_peeked():
+            if action in (ID_ASK, ID_OPEN, ID_CONNECT, ID_QUIT) and island.just_peeked():
                 return 0  # meant for the app under the bar, not for Orbyn
             if action == ID_OPEN:
                 island.open()
+            elif action == ID_CONNECT:
+                island.connect()
             elif action == ID_ASK:
                 island.fold() if island.asking else island.unfold()
             elif action == ID_SEND:
@@ -495,6 +526,8 @@ class Island:
         self.app, self.url, self.open_window = app, url, open_window
         self.clock = clock
         self._opening = threading.Event()
+        self._choosing = threading.Event()  # the folder chooser is open
+        self._connected = None  # what came of it, shown by tick() on the UI thread
         self.closed = False
         self.hidden = False
         self.peek_armed = False  # set once the pointer has left the bar after Hide
@@ -662,6 +695,9 @@ class Island:
         self.quit_button = win32gui.CreateWindowEx(
             0, "BUTTON", "Quit", style, 0, 0, 0, 0, self.hwnd, ID_QUIT, module, None
         )
+        self.connect_button = win32gui.CreateWindowEx(
+            0, "BUTTON", "Connect", style, 0, 0, 0, 0, self.hwnd, ID_CONNECT, module, None
+        )
         for hidden in (self.stop_button, self.send_button, self.hide_button):
             win32gui.ShowWindow(hidden, win32con.SW_HIDE)  # tucking is automatic now
         self.quit_asked = float("-inf")
@@ -693,6 +729,25 @@ class Island:
         threading.Thread(
             target=launch, daemon=True, name="orbyn-open-workspace"
         ).start()
+
+    def connect(self):
+        """Choose a folder in Windows' own window and work on it (D219)."""
+
+        if self._choosing.is_set():
+            return
+        self._choosing.set()
+
+        def choose():
+            try:
+                folder = choose_folder()
+                if folder:
+                    self._connected = str(self.app.handle("project_connect", {"folder": folder})["reply"])
+            except Exception as exc:  # busy, a whole drive, no chooser: say it on the card
+                self._connected = f"Could not connect it: {exc}"
+            finally:
+                self._choosing.clear()
+
+        threading.Thread(target=choose, daemon=True, name="orbyn-connect-folder").start()
 
     def unfold(self):
         """Show the ask panel and put the caret in it."""
@@ -816,7 +871,7 @@ class Island:
         self._tuck()
 
     def _bar_children(self):
-        return (self.ask_button, self.open_button, self.quit_button)
+        return (self.ask_button, self.open_button, self.connect_button, self.quit_button)
 
     def _tuck(self):
         for child in (*self._bar_children(), self.stop_button, *self._panel()):
@@ -893,6 +948,10 @@ class Island:
                 "\r\n", "\n"
             ).replace("\n", "\r\n")
             self._render()
+        connected, self._connected = self._connected, None
+        if connected:
+            self.unfold()
+            self._show(connected)
         heard, self._heard = self._heard, None
         if heard:
             self.unfold()
@@ -1029,6 +1088,7 @@ class Island:
         buttons = (
             self.ask_button,
             self.open_button,
+            self.connect_button,
             self.hide_button,
             self.quit_button,
             self.stop_button,
@@ -1087,7 +1147,8 @@ class Island:
             self.ask_button: (189 if wide else 139, y, 52, 38),
             self.open_button: (247 if wide else 197, y, 56, 38),
             self.hide_button: (0, 0, 0, 0),  # tucking is automatic
-            self.quit_button: (371 if wide else 259, y, 52 if wide else 54, 38),
+            self.connect_button: (188, 114, 78, 30) if wide else (259, y, 74, 38),
+            self.quit_button: (371 if wide else 339, y, 52 if wide else 54, 38),
             self.stop_button: (309, 17, 56, 38),
             self.input: (20, 83, 332, 22),
             self.send_button: (366, 73, 58, 36),
@@ -1097,6 +1158,8 @@ class Island:
         }
         for child, box in places.items():
             win32gui.MoveWindow(child, *_px(*box), True)
+        room = self.asking or not self.expanded  # while it only shows work, Stop has its place
+        win32gui.ShowWindow(self.connect_button, win32con.SW_SHOWNA if room and not self.hidden else win32con.SW_HIDE)
         self._fit_scrollbar()
 
     def _size(self, expanded):

@@ -3,6 +3,7 @@ from there, and known to the chat without a path, code or a private one."""
 
 from __future__ import annotations
 
+import _winapi
 import subprocess
 import time
 from types import SimpleNamespace as NS
@@ -29,6 +30,9 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "project_folders", lambda *a: list(kept["folders"]))
     monkeypatch.setattr(settings, "set_project_folders", lambda f, *a: kept.update(folders=list(f)))
     monkeypatch.setattr(settings, "private_projects", lambda *a: list(kept["private"]))
+    kept["connected"] = []
+    monkeypatch.setattr(settings, "connected_projects", lambda *a: list(kept["connected"]))
+    monkeypatch.setattr(settings, "set_connected_projects", lambda f, *a: kept.update(connected=list(f)))
     projects.scan(fresh=True)
     yield root, kept
     projects._seen["roots"] = None
@@ -296,3 +300,90 @@ def test_a_network_folder_is_refused_even_when_it_is_there(home, monkeypatch):
     monkeypatch.setattr(projects.Path, "is_dir", lambda self: True)
     with pytest.raises(ValueError, match="was not found"):
         projects.add_folder("\\\\server\\share\\work")
+
+
+# --- a folder connected from the bar (D219) -----------------------------------
+
+
+@pytest.fixture
+def shop(home, tmp_path):
+    folder = tmp_path / "elsewhere" / "Shop"
+    for name, text in (
+        ("README.md", "# Shop\n\nA small shop for handmade candles.\n"), ("cart.py", "def discount(total):\n    return total * 0.9\n"),
+        ("db.py", "URL = 'postgres://bob:pw12345@db/shop'  # discount\n"), (".env", "discount=envword"), ("settings.json", "discount jsonword"),
+        ("api_key.py", "discount = 'keyword'"), ("customers.csv", "discount csvword"), ("node_modules/x.js", "discount moduleword"),
+        (".git/hooks.py", "discount gitword"), ("web/page.js", "// nothing here\n"),
+    ):  # fmt: skip
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text, encoding="utf-8")
+    return folder
+
+
+def test_a_connected_folder_is_known_with_its_code_but_never_its_secrets(app, home, shop):
+    reply = app.handle("project_connect", {"folder": str(shop)})["reply"]
+    assert reply.startswith("Connected Shop.") and "handmade candles" in reply and app.ws.project == "Shop"
+    sent = repr(_context(app, "how is the discount worked out"))
+    assert "total * 0.9" in sent and "web/page.js" in sent
+    for hidden in ("envword", "jsonword", "keyword", "csvword", "moduleword", "gitword", "pw12345", "api_key.py", "elsewhere"):
+        assert hidden not in sent
+    home[1]["private"] = ["Shop"]
+    sent = repr(_context(app, "how is the discount worked out"))
+    assert "total * 0.9" not in sent and "cart.py" not in sent
+
+
+def test_code_is_read_only_in_a_connected_folder(app):
+    app.handle("project_open", {"name": "MarketHub"})
+    assert "codeword" not in repr(_context(app, "print the codeword")) and "main.py" not in repr(_context(app, "main"))
+
+
+def test_a_link_in_a_connected_folder_is_not_followed(app, home, shop, tmp_path):
+    (tmp_path / "mine").mkdir()
+    (tmp_path / "mine" / "diary.md").write_text("discount diaryword", encoding="utf-8")
+    _winapi.CreateJunction(str(tmp_path / "mine"), str(shop / "linked"))
+    app.handle("project_connect", {"folder": str(shop)})
+    assert "diary" not in repr(_context(app, "how is the discount worked out"))
+
+
+def test_what_can_be_connected(home, shop, tmp_path):
+    root, kept = home
+    for bad in ("", "Shop", "C:\\", "\\\\server\\share", str(shop / "cart.py"), str(projects.Path.home())):
+        with pytest.raises(ValueError):
+            projects.connect(bad)
+    assert kept["connected"] == []
+    assert projects.connect(str(shop)).connected and projects.connect(str(shop)).name == "Shop"
+    assert projects.connect(str(root / "MarketHub")).connected  # in an added folder: its files may now be read too
+    assert [p.name for p in projects.scan()].count("MarketHub") == 1 and len(kept["connected"]) == 2
+    twin = tmp_path / "other" / "shop"
+    twin.mkdir(parents=True)
+    with pytest.raises(ValueError, match="already have"):
+        projects.connect(str(twin))
+    projects.remove_folder(str(shop))
+    assert projects.find("Shop") is None
+
+
+def test_a_folder_that_only_holds_projects_is_added_as_one(home, tmp_path):
+    for name in ("One", "Two"):
+        (tmp_path / "all" / name).mkdir(parents=True)
+        (tmp_path / "all" / name / "README.md").write_text("x", encoding="utf-8")
+    assert projects.connect(str(tmp_path / "all")) == 2
+    assert home[1]["connected"] == [] and str(tmp_path / "all") in home[1]["folders"]
+
+
+def test_only_the_connected_folder_itself_is_opened(home, shop, monkeypatch, tmp_path):
+    ran = []
+    monkeypatch.setattr(act, "_editor", lambda: "C:\\x\\Code.exe")
+    monkeypatch.setattr(subprocess, "Popen", lambda args, **k: ran.append(args[1]))
+    with pytest.raises(PermissionError):
+        act.open_project(shop)
+    projects.connect(str(shop))
+    act.open_project(shop)
+    assert ran == [str(shop.resolve())]
+    for bad in (shop.parent, shop / "web", shop / "cart.py", tmp_path):
+        with pytest.raises(PermissionError):
+            act.open_project(bad)
+    # Moved away, and a link to another folder put in its place: not it.
+    shop.rename(shop.parent / "Old")
+    _winapi.CreateJunction(str(tmp_path), str(shop))
+    with pytest.raises(PermissionError):
+        act.open_project(shop)
+    assert len(ran) == 1

@@ -416,3 +416,9 @@ def test_a_password_that_contains_a_secret_word_is_still_hidden_whole():
         ("password=secret_key:", "secret_key:"),
     ):
         assert secret not in redact.scrub(text)[0], text
+
+def test_a_password_inside_an_address_is_hidden():
+    from ghostcursor import redact
+
+    text = redact.scrub("postgres://bob:pw12345@db/shop http://localhost:8000/a")[0]
+    assert "pw12345" not in text and "postgres://bob:" in text and "localhost:8000/a" in text
