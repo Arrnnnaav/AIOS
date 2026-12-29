@@ -3289,7 +3289,11 @@ def test_a_connected_account_shows_no_setup_card(served, monkeypatch):
             page = edge.new_page(viewport={"width": 500, "height": 800})
             page.goto(f"http://127.0.0.1:{port}/?t=secret-token#chat")
             page.get_by_role("button", name="Show me how").wait_for()
-            page.wait_for_function("modelReady === true")
+            for _ in range(100):  # wait_for_function needs eval, which the page forbids
+                if page.evaluate("modelReady === true"):
+                    break
+                page.wait_for_timeout(100)
+            assert page.evaluate("modelReady === true")
             assert page.get_by_role("region", name="Getting started").count() == 0
         finally:
             edge.close()

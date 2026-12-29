@@ -477,3 +477,7 @@ def test_a_hostile_file_cannot_hold_up_stop(home, shop, made):
     start = time.process_time()  # this process only: the machine may be busy
     assert "From bundle.js" in projects.context(project, "discount")
     assert time.process_time() - start < 2.5  # 11 s for the first before
+
+
+def test_a_line_only_a_tool_writes_is_left_out():
+    assert projects._masked("x" * (projects.MAX_LINE + 1) + "\nkept") == "kept"
