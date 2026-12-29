@@ -18,6 +18,7 @@ from __future__ import annotations
 import ctypes
 import functools
 import time
+import uuid
 import threading
 
 import win32api
@@ -262,32 +263,51 @@ class _DrawItem(ctypes.Structure):
     ]
 
 
-def choose_folder():  # pragma: no cover - a Windows dialog
+CHOOSER = "Choose a project folder. Orbyn may read its files and help work in it"
+
+
+def _com(pointer, index, *types):
+    """Method INDEX of a COM object; a failure is raised as an OSError."""
+
+    return functools.partial(ctypes.WINFUNCTYPE(ctypes.HRESULT, *types)(index, "com"), pointer)
+
+
+def choose_folder():
     """The folder picked in Windows' own chooser, or "" when it was closed.
-    It has no owner, so the bar and its Stop stay usable meanwhile."""
+    It has no owner, so the bar and its Stop stay usable meanwhile. Called by
+    its place in the interface: pywin32 does not know IFileOpenDialog."""
 
-    import pythoncom
-    import pywintypes
-    from win32com.shell import shell, shellcon
-
-    pythoncom.CoInitialize()
+    ole32, held = ctypes.OleDLL("ole32"), []
+    guid = lambda text: (ctypes.c_byte * 16).from_buffer_copy(uuid.UUID(text).bytes_le)  # noqa: E731
+    text, number, out = ctypes.c_wchar_p, ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)
+    ole32.CoInitializeEx(None, 2)  # its own thread, as a dialog needs
     try:
-        dialog = pythoncom.CoCreateInstance(
-            "{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}", None,  # FileOpenDialog
-            pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IFileOpenDialog,
-        )  # fmt: skip
-        dialog.SetOptions(shellcon.FOS_PICKFOLDERS | shellcon.FOS_FORCEFILESYSTEM | shellcon.FOS_PATHMUSTEXIST)
-        dialog.SetTitle("Choose a project folder. Orbyn may read its files and help work in it")
-        dialog.SetOkButtonLabel("Connect")
-        dialog.Show(0)
-        return dialog.GetResult().GetDisplayName(shellcon.SIGDN_FILESYSPATH)
-    except pywintypes.com_error as exc:
-        if exc.hresult & 0xFFFFFFFF == 0x800704C7:  # closed without choosing
-            return ""
+        dialog = ctypes.c_void_p()
+        ole32.CoCreateInstance(guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7"), None, 1,
+                               guid("D57C7288-D4AD-4768-BE02-9D969532D960"), ctypes.byref(dialog))  # fmt: skip
+        held.append(dialog)
+        _com(dialog, 9, number)(0x20 | 0x40 | 0x800)  # SetOptions: folders, on a disk, that exist
+        _com(dialog, 17, text)(CHOOSER)  # SetTitle
+        _com(dialog, 18, text)("Connect")  # SetOkButtonLabel
+        try:
+            _com(dialog, 3, ctypes.c_void_p)(None)  # Show
+        except OSError as exc:
+            if exc.winerror & 0xFFFFFFFF == 0x800704C7:  # closed without choosing
+                return ""
+            raise
+        item, name = ctypes.c_void_p(), ctypes.c_void_p()
+        _com(dialog, 20, out)(ctypes.byref(item))  # GetResult
+        held.append(item)
+        _com(item, 5, number, out)(0x80058000, ctypes.byref(name))  # GetDisplayName: its path
+        path = ctypes.wstring_at(name.value)
+        ctypes.windll.ole32.CoTaskMemFree(name)
+        return path
+    except OSError:
         raise ValueError("Windows could not show the folder chooser.") from None
     finally:
-        dialog = None
-        pythoncom.CoUninitialize()
+        for pointer in reversed(held):
+            ctypes.WINFUNCTYPE(ctypes.c_ulong)(2, "Release")(pointer)
+        ctypes.windll.ole32.CoUninitialize()
 
 
 def _cursor():

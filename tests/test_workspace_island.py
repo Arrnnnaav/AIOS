@@ -671,3 +671,31 @@ def test_connect_chooses_a_folder_and_says_what_came_of_it(monkeypatch):
     finally:
         if win32gui.IsWindow(island.hwnd):
             win32gui.DestroyWindow(island.hwnd)
+
+
+@pytest.mark.interactive
+@pytest.mark.parametrize("button, picks", [(1, True), (2, False)])  # Connect, Cancel
+def test_the_real_folder_chooser_opens_and_gives_the_folder(tmp_path, monkeypatch, button, picks):
+    """The stand-in above hid that it could not open at all."""
+
+    import win32con
+    import win32gui
+
+    folder = tmp_path / "Shop"
+    folder.mkdir()
+    got = []
+    thread = threading.Thread(target=lambda: got.append(island_module.choose_folder()), daemon=True)
+    thread.start()
+    until, dialog = time.monotonic() + 15, 0
+    while not dialog and time.monotonic() < until and thread.is_alive():
+        time.sleep(0.1)
+        dialog = win32gui.FindWindow("#32770", island_module.CHOOSER)
+    assert dialog, "the chooser did not open"
+    time.sleep(1)
+    assert win32gui.GetWindowText(win32gui.GetDlgItem(dialog, 1)) == "Connect"
+    fields = []
+    win32gui.EnumChildWindows(dialog, lambda h, _: fields.append(h) if win32gui.GetClassName(h) == "Edit" else None, None)
+    win32gui.SendMessage(fields[0], win32con.WM_SETTEXT, 0, str(folder))
+    win32gui.PostMessage(win32gui.GetDlgItem(dialog, button), win32con.BM_CLICK, 0, 0)
+    thread.join(10)
+    assert got == [str(folder) if picks else ""]
