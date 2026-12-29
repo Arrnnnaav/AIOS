@@ -190,6 +190,9 @@ py -3.12 -m pytest tests -m "not interactive and not pixel and not hung" `
   --basetemp=.tmp\pytest-hermetic -p no:cacheprovider
 ```
 
+Measured 2026-12-29: 2,600 hermetic tests pass on a clean clone (67 desktop tests are left out of this lane).
+Close Orbyn first: the installer test fails while the app is running, because the installer refuses to update a running copy.
+
 GitHub Actions runs this lane on Windows for every push to the working branch
 and every pull request (`.github/workflows/hermetic.yml`).
 
