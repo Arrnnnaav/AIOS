@@ -108,30 +108,31 @@ NO_SOUND = (
 )
 
 
-WOKEN = "The microphone had gone quiet. Orbyn woke it up: press and speak again."
-
-
-def wake_microphone() -> bool:  # pragma: no cover - needs a microphone
-    """Some microphone drivers get stuck: Windows' own path gives only zeros
-    until something opens the microphone directly, once (seen on the owner's
-    Intel microphone array, 29 Dec 2026). Nothing heard here is kept. Says
-    whether the normal path hears something afterwards."""
-
-    import contextlib
+def microphone_hears() -> bool:  # pragma: no cover - needs a microphone
+    """Whether the microphone gives any sound without Windows' processing.
+    Noise and echo removal turn a quiet room, or this PC's own music, into
+    exact zeros, which look like a dead microphone but are not (measured
+    29 Dec 2026: 0.00002 processed, 0.4 unprocessed, the same moment). Only the
+    loudness is looked at."""
 
     import sounddevice
 
-    for n, device in enumerate(sounddevice.query_devices()):
-        if device["max_input_channels"] and "WDM-KS" in sounddevice.query_hostapis(device["hostapi"])["name"]:
-            with contextlib.suppress(Exception), sounddevice.InputStream(
-                device=n, channels=min(2, device["max_input_channels"]), samplerate=int(device["default_samplerate"]), callback=lambda *_: None
-            ):  # fmt: skip
-                time.sleep(0.2)
-    with contextlib.suppress(Exception):
-        heard = sounddevice.rec(RATE, samplerate=RATE, channels=1, dtype="float32")
+    lib, ffi = sounddevice._lib, sounddevice._ffi
+
+    class Unprocessed:
+        _streaminfo = ffi.new("PaWasapiStreamInfo*", {
+            "size": ffi.sizeof("PaWasapiStreamInfo"), "hostApiType": lib.paWASAPI, "version": 1,
+            "flags": lib.paWinWasapiAutoConvert, "streamOption": lib.eStreamOptionRaw,
+        })  # fmt: skip
+
+    try:
+        api = next(a for a in sounddevice.query_hostapis() if "WASAPI" in a["name"])
+        heard = sounddevice.rec(RATE // 2, samplerate=RATE, channels=1, dtype="float32",
+                                device=api["default_input_device"], extra_settings=Unprocessed())  # fmt: skip
         sounddevice.wait()
         return float(np.max(np.abs(heard))) >= DEAD_LEVEL
-    return False
+    except Exception:  # noqa: BLE001 - it cannot be told: as before
+        return False
 
 
 def record_utterance(stop, *, frames=None) -> np.ndarray:
@@ -139,7 +140,6 @@ def record_utterance(stop, *, frames=None) -> np.ndarray:
     when the person pauses, or at ``stop()``. ``frames`` replaces the
     microphone in tests."""
 
-    own, dead = frames is None, False
     if frames is None:  # pragma: no cover - needs a microphone
         import sounddevice
 
@@ -171,14 +171,13 @@ def record_utterance(stop, *, frames=None) -> np.ndarray:
             waited = 0.0 if gate.speech else waited + len(frame) / RATE
             loudest = max(loudest, float(np.max(np.abs(frame))))
             if waited >= DEAD_S and loudest < DEAD_LEVEL:
-                dead = True
-                break
+                if not microphone_hears():
+                    raise ValueError(NO_SOUND)
+                loudest = DEAD_LEVEL  # only a quiet room: go on waiting
             if waited >= BUTTON_WAIT_S:
                 break
     finally:
         frames.close()  # the microphone is let go at once
-    if dead:
-        raise ValueError(WOKEN if own and wake_microphone() else NO_SOUND)
     return np.concatenate(gate.speech) if gate.speech else np.zeros(0, "float32")
 
 
@@ -312,7 +311,6 @@ class Listener:
         self.own_voice, self._own = own_voice or speech.was_speaking, False
         self._gate = Utterances()
         self._level, self._silent_s = 0.02, 0.0
-        self._wakes, self._reopen, self._told = 0, False, False
 
     # --- decisions (pure enough to test) ---------------------------------
 
@@ -465,17 +463,12 @@ class Listener:
                 held.append(frame)
             return
         peak = float(np.abs(frame).max())
-        if peak >= DEAD_LEVEL:
-            self._silent_s, self._wakes = 0.0, 0
-        else:
-            self._silent_s += len(frame) / RATE
-        if self._silent_s >= (10 if self._wakes < 2 else 300):
-            # Dead, not only a quiet room: wake it. Still dead: say so once, and
-            # try again now and then.
-            self._silent_s, self._reopen, self._wakes = 0.0, True, self._wakes + 1
-            if self._wakes == 2 and not self._told:
-                self._told = True
-                self.say(NO_SOUND)
+        if self._silent_s is not None:
+            self._silent_s = self._silent_s + len(frame) / RATE if peak < DEAD_LEVEL else None
+            if self._silent_s is not None and self._silent_s >= 10:  # said once
+                self._silent_s = None
+                if not microphone_hears():
+                    self.say(NO_SOUND)
         if self.wake and self._kws is not None and self.clock() >= self.armed_until:
             # The spotter needs an even level; a quiet microphone is raised.
             self._level = max(self._level * 0.998, peak, 0.01)
@@ -511,23 +504,19 @@ class Listener:
             except Exception:
                 self._kws = None  # fall back to the Whisper wake path
         try:
-            while not self._stop.is_set():
-                with sounddevice.InputStream(
-                    samplerate=RATE,
-                    channels=1,
-                    dtype="float32",
-                    blocksize=FRAME,
-                    callback=lambda data, *_: frames.put((data[:, 0].copy(), self.own_voice())),
-                ):
-                    while not self._stop.is_set() and not self._reopen:
-                        try:
-                            frame, own = frames.get(timeout=0.2)
-                        except queue.Empty:
-                            continue
-                        self.frame(frame, own)
-                if self._reopen:
-                    wake_microphone()
-                    self._reopen = False
+            with sounddevice.InputStream(
+                samplerate=RATE,
+                channels=1,
+                dtype="float32",
+                blocksize=FRAME,
+                callback=lambda data, *_: frames.put((data[:, 0].copy(), self.own_voice())),
+            ):
+                while not self._stop.is_set():
+                    try:
+                        frame, own = frames.get(timeout=0.2)
+                    except queue.Empty:
+                        continue
+                    self.frame(frame, own)
         except Exception as exc:
             self.say(f"Microphone unavailable: {exc}")
 

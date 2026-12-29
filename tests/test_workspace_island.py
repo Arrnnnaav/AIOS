@@ -95,6 +95,12 @@ def test_native_island_opens_stops_and_quits_without_acting_on_desktop():
         assert opened == ["http://127.0.0.1:1/?t=local"]
         assert app.stop.is_set()
         _wnd_proc(island.hwnd, win32con.WM_COMMAND, ID_QUIT, 0)
+        assert not island.closed and app.actions == [] and win32gui.GetWindowText(island.quit_button) == "Sure?"
+        now[0] += 6  # left alone, it was an accident
+        island.tick()
+        assert win32gui.GetWindowText(island.quit_button) == "Quit"
+        _wnd_proc(island.hwnd, win32con.WM_COMMAND, ID_QUIT, 0)
+        _wnd_proc(island.hwnd, win32con.WM_COMMAND, ID_QUIT, 0)
         assert island.closed and app.actions == [("quit", {})]
     finally:
         if win32gui.IsWindow(island.hwnd):

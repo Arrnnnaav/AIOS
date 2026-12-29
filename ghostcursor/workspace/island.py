@@ -54,6 +54,7 @@ TUCKED = (110, 6)
 #: The pointer rests on the pill this long before the bar comes out, so
 #: passing over the top of the screen (to a tab, say) does not open it.
 PEEK_DWELL_S = 0.2
+QUIT_SURE_S = 5.0
 #: The bar tucks away once the pointer has been off it this long.
 TUCK_AFTER_S = 0.8
 #: After the bar peeks out under a resting pointer, Ask, Open and Quit ignore
@@ -438,6 +439,11 @@ def _wnd_proc(hwnd, msg, wparam, lparam):
                 island.app.stop.set()
             elif action == ID_HIDE:
                 island.hide()
+            elif action == ID_QUIT and island.clock() - island.quit_asked > QUIT_SURE_S:
+                # The bar slides out under the pointer: one press by accident
+                # must not end "Hey Bro".
+                island.quit_asked = island.clock()
+                win32gui.SetWindowText(island.quit_button, "Sure?")
             elif action == ID_QUIT:
                 island.app.handle("quit", {})
                 win32gui.DestroyWindow(hwnd)
@@ -658,6 +664,7 @@ class Island:
         )
         for hidden in (self.stop_button, self.send_button, self.hide_button):
             win32gui.ShowWindow(hidden, win32con.SW_HIDE)  # tucking is automatic now
+        self.quit_asked = float("-inf")
         self._hover_since = self._left_since = None
         self._shown_at = 0.0
         self._resize(False)  # initial placement must respect a top/side taskbar
@@ -876,6 +883,9 @@ class Island:
         win32gui.ShowWindow(self.hwnd, win32con.SW_SHOWNOACTIVATE)
 
     def tick(self):
+        if self.quit_asked > 0 and self.clock() - self.quit_asked > QUIT_SURE_S:
+            self.quit_asked = float("-inf")
+            win32gui.SetWindowText(self.quit_button, "Quit")
         reply, self._reply = self._reply, None
         if reply is not None:
             # an EDIT control breaks lines only on CRLF
